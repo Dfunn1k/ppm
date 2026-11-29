@@ -98,7 +98,7 @@ test("un gasto compartido con alguien y uno que pagó otra persona se compensan"
   await expect(page.getByText("Salió − S/ 50.00")).toBeVisible();      // tu gasto es tu parte
   // En el detalle, Luis sale una sola vez: con su parte y su vencimiento (boceto Caso19, opción B)
   await page.getByRole("link", { name: /Restaurantes y delivery/ }).first().click();
-  await expect(page.getByRole("region", { name: "Te debe" })).toContainText(/Luis Pérez.*Sin fecha de vencimiento.*S\/ 50\.00.*Poner/);
+  await expect(page.getByRole("region", { name: "Te debe" })).toContainText(/Luis Pérez.*Sin fecha de vencimiento.*S\/ 50\.00/);
   await expect(page.getByText(/Parte de Luis|Parte 1 de/)).toHaveCount(0);
   await expect(page.getByText("Con quién")).toHaveCount(0);           // ya dice con quién arriba
 
@@ -123,6 +123,69 @@ test("un gasto compartido con alguien y uno que pagó otra persona se compensan"
   await page.getByRole("button", { name: "Compensar S/ 30.00" }).click();
   await expect(page.getByRole("region", { name: "Te debe" })).toContainText("S/ 20.00");
   await expect(page.getByRole("region", { name: "Le debes" })).toHaveCount(0);
+});
+
+test("en un gasto compartido se ve quién ya pagó y se cobra desde su fila", async ({ page }) => {
+  await readyUser(page);
+  const api = page.request;
+  const find = (tree: unknown, name: string): number => {
+    const stack = [tree];
+    while (stack.length) {
+      const x = stack.pop();
+      if (Array.isArray(x)) stack.push(...x);
+      else if (x && typeof x === "object") {
+        const o = x as Record<string, unknown>;
+        if (o.name === name && typeof o.id === "number") return o.id;
+        stack.push(...Object.values(o));
+      }
+    }
+    throw new Error(name);
+  };
+  const bcp = find(await (await api.get("/api/accounts")).json(), "BCP");
+  const cat = find(await (await api.get("/api/categories?kind=expense")).json(), "Restaurantes y delivery");
+  const person = async (name: string) => (await (await api.post("/api/partners", { data: { name } })).json()).id as number;
+  const [luis, rosa, jorge] = [await person("Luis Pérez"), await person("Rosa Díaz"), await person("Jorge Salas")];
+  // Luis ya te debía de antes: su pago suelto va a lo más antiguo y la pollada le sigue pendiente
+  await api.post("/api/moves", { data: { kind: "lend", account_id: bcp, amount: "100", partner_id: luis, date: "2026-01-05", splits: [], lines: [] } });
+  const pollada = (await (await api.post("/api/moves", { data: { kind: "expense", account_id: bcp, amount: "160", ref: "Pollada del sábado", splits: [
+    { category_id: cat, amount: "40" }, { partner_id: luis, amount: "40" }, { partner_id: rosa, amount: "40" }, { partner_id: jorge, amount: "40" }] } })).json()).summary.id;
+  const pay = (partner_id: number, amount: string) =>
+    api.post("/api/moves", { data: { kind: "collect", account_id: bcp, amount, partner_id, splits: [], lines: [] } });
+  await pay(rosa, "40");
+  await pay(jorge, "15");
+  await pay(luis, "40");
+
+  await page.goto(`/movimientos/${pollada}`);
+  const deben = page.getByRole("region", { name: "Te deben" });
+  await expect(deben).toContainText("Falta cobrar S/ 65.00 de S/ 120.00");
+  await expect(deben.getByRole("button", { name: /Rosa Díaz/ })).toContainText(/Te pagó todo el/);
+  await expect(deben.getByRole("button", { name: /Jorge Salas/ })).toContainText(/Te pagó S\/ 15\.00.*S\/ 25\.00.*por cobrar/);
+  await expect(deben.getByRole("button", { name: /Luis Pérez/ })).toContainText(/Sin fecha de vencimiento.*S\/ 40\.00/);
+  await expect(page.getByText("Lo pagado")).toHaveCount(0);   // los pagos van en la hoja de cada persona
+
+  // Rosa: su pago y nada que cobrar
+  await deben.getByRole("button", { name: /Rosa Díaz/ }).click();
+  const hoja = page.getByRole("dialog", { name: "Rosa Díaz" });
+  await expect(hoja).toContainText("Rosa ya te pagó su parte");
+  await expect(hoja.getByRole("link", { name: /me pagó/ })).toContainText("S/ 40.00");
+  await expect(hoja.getByRole("link", { name: "Registrar que te pagó" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Luis: se cobra desde su fila y el pago va a la pollada, no a lo más antiguo
+  await deben.getByRole("button", { name: /Luis Pérez/ }).click();
+  await page.getByRole("dialog", { name: "Luis Pérez" }).getByRole("link", { name: "Registrar que te pagó" }).click();
+  await expect(page.getByRole("textbox", { name: "¿Cuánto te pagaron?" })).toHaveValue("40.00");
+  await expect(page.getByText("Se descuenta de")).toBeVisible();
+  await expect(page.getByText("Pollada del sábado")).toBeVisible();      // la elegida, no el préstamo de enero
+  await page.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page).toHaveURL(`/movimientos/${pollada}`);
+  await expect(deben.getByRole("button", { name: /Luis Pérez/ })).toContainText(/Te pagó todo el/);
+  await expect(deben).toContainText("Falta cobrar S/ 25.00 de S/ 120.00");
+
+  // Jorge: «Poner vencimiento» desde su hoja abre la fecha
+  await deben.getByRole("button", { name: /Jorge Salas/ }).click();
+  await page.getByRole("dialog", { name: "Jorge Salas" }).getByRole("button", { name: "Poner vencimiento" }).click();
+  await expect(page.getByRole("dialog", { name: "¿Hasta cuándo te paga Jorge?" })).toBeVisible();
 });
 
 test("el asiento manual no deja guardar hasta que cuadre", async ({ page }) => {

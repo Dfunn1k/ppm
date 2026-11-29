@@ -93,6 +93,9 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   const shared = (await move({ kind: "expense", account_id: bcp, amount: "120", date: day(7), ref: "Cena de cumpleaños", splits: [
     { category_id: cat("Restaurantes y delivery"), amount: "40" }, { partner_id: partner, amount: "40" },
     { partner_id: sandra, amount: "25" }, { partner_id: carla, amount: "15" }] })).summary.id as number;
+  // Sandra ya pagó su parte y Carla una parte: el detalle marca quién ya pagó (boceto Caso24)
+  await move({ kind: "collect", account_id: bcp, amount: "25", partner_id: sandra, date: day(3) });
+  await move({ kind: "collect", account_id: bcp, amount: "5", partner_id: carla, date: day(2) });
 
   let recurringId: number | null = null;
   const rec = await api.post("/api/recurring", { data: {

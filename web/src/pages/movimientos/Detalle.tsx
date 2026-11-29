@@ -20,7 +20,7 @@ import { WithPartnerRow } from "@/components/WithPartner";
 import { Activities } from "@/components/Pending";
 import { type Maturity, MaturitySheet, maturityText } from "@/components/MaturitySheet";
 import { Avatar } from "@/components/MoveBits";
-import { Row } from "@/components/Row";
+import { type Line as DebtLine, SharedDebtSheet, SharedDebts } from "@/components/SharedDebts";
 import { Sheet } from "@/components/Sheet";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
@@ -55,6 +55,9 @@ export function DetalleMovimiento() {
   const undoCancel = useDeleteMove(move.data?.plan?.canceled?.move_id ?? 0);
   const [classifying, setClassifying] = useState(false);
   const [dating, setDating] = useState<(Maturity & { owesMe: boolean; who?: string | null }) | null>(null);
+  // La persona del gasto compartido que tocaste (sigue puesta mientras su hoja baja)
+  const [picked, setPicked] = useState<DebtLine | null>(null);
+  const [pickedOpen, setPickedOpen] = useState(false);
   const { keys, hints } = useShortcuts();
   if (move.isPending || !me) return <DetailSkeleton back="/movimientos" rows={3} />;
   if (move.isError) {
@@ -243,26 +246,8 @@ export function DetalleMovimiento() {
           </div>
         )}
         {shared && (
-          <section aria-label={owedLabel} className="flex flex-col border-b border-border py-2">
-            <h2 className="text-caption text-muted-foreground">{owedLabel}</h2>
-            {debts.map((l) => {
-              const m = maturityText(l);
-              const owesMe = Number(l.debit) > 0;
-              return (
-                <Row key={l.line_id}
-                  onClick={() => setDating({ line_id: l.line_id!, date_maturity: l.date_maturity, maturity_manual: l.maturity_manual, maturity_closing: l.maturity_closing, owesMe, who: l.partner })}
-                  leading={<Avatar name={l.partner} size={32} />}
-                  title={l.partner}
-                  subtitle={<span className={m?.late ? "text-attention" : undefined}>{m?.text ?? "Sin fecha de vencimiento"}</span>}
-                  trailing={
-                    <span className="flex flex-col items-end">
-                      <span className="tabular-nums">{formatAmount(l.amount.replace("-", ""), symbolOf(l.currency), lang)}</span>
-                      <span className="text-caption font-semibold text-primary-strong">{m ? "Cambiar" : "Poner"}</span>
-                    </span>
-                  } />
-              );
-            })}
-          </section>
+          <SharedDebts debts={debts} settled={d.settled} owesMe={owedToMe} label={owedLabel} lang={lang}
+            onPick={(l) => { setPicked(l); setPickedOpen(true); }} />
         )}
         {/* En un gasto compartido, las personas ya salen arriba: «Con quién: Nadie» se contradiría */}
         {((s.kind === "expense" && !shared) || s.kind === "income" || s.kind === "refund" || d.with_partner_id) && (
@@ -286,7 +271,7 @@ export function DetalleMovimiento() {
             ))}
           </div>
         )}
-        {d.settled.length > 0 && (
+        {d.settled.length > 0 && !shared && (
           <div className="flex flex-col border-b border-border py-2">
             <span className="text-caption text-muted-foreground">{s.kind === "collect" || s.kind === "repay" || s.kind === "offset" ? "Cancela" : "Lo pagado"}</span>
             {d.settled.map((x) => (
@@ -491,6 +476,14 @@ export function DetalleMovimiento() {
         }]} />
       )}
 
+      {shared && (
+        <SharedDebtSheet open={pickedOpen} line={picked} settled={d.settled} owesMe={owedToMe} title={s.ref} lang={lang}
+          onClose={() => setPickedOpen(false)}
+          onDate={(l) => {
+            setPickedOpen(false);
+            setDating({ line_id: l.line_id!, date_maturity: l.date_maturity, maturity_manual: l.maturity_manual, maturity_closing: l.maturity_closing, owesMe: Number(l.debit) > 0, who: l.partner });
+          }} />
+      )}
       {dating && (
         <MaturitySheet key={dating.line_id} open onClose={() => setDating(null)} item={dating}
           title={(() => { const who = dating.who ?? s.partner; return dating.owesMe ? `¿Hasta cuándo te paga${who ? ` ${who.split(" ")[0]}` : ""}?` : `¿Hasta cuándo le pagas${who ? ` a ${who.split(" ")[0]}` : ""}?`; })()} />

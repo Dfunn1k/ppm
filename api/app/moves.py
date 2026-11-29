@@ -951,6 +951,7 @@ class LineOut:
     date_maturity: dt.date | None = None     # vence: el de a mano o la fecha de pago del ciclo de su corte
     maturity_manual: dt.date | None = None   # el puesto a mano
     maturity_closing: dt.date | None = None  # parte de una compra en cuotas: el corte de su cuota
+    residual: Decimal | None = None          # una deuda confirmada: lo que falta pagar de ella, en su moneda
 
 
 @dataclass(frozen=True)
@@ -961,6 +962,7 @@ class Settled:
     date: dt.date
     ref: str
     amount: Decimal
+    debt_line_id: int | None = None   # el apunte de este movimiento que concilia (en un gasto compartido, de quién)
 
 
 @dataclass(frozen=True)
@@ -1475,19 +1477,24 @@ def _detail(user_id: int, move_id: int) -> MoveDetail:
         lines = conn.execute(_LINES_SQL, ([move_id],)).fetchall()
         base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
         settled = [Settled(*r) for r in conn.execute("""
-            SELECT o.id, o.move_id, m.date, m.ref, r.amount
+            SELECT o.id, o.move_id, m.date, m.ref, r.amount, l.id
               FROM account_move_line l
               JOIN account_partial_reconcile r ON l.id IN (r.debit_move_line_id, r.credit_move_line_id)
               JOIN account_move_line o ON o.id = CASE WHEN r.debit_move_line_id = l.id
                                                       THEN r.credit_move_line_id ELSE r.debit_move_line_id END
               JOIN account_move m ON m.id = o.move_id
              WHERE l.move_id = %s ORDER BY m.date, o.id""", (move_id,))]
+        # Lo que falta de cada deuda confirmada (en un gasto compartido, quién ya pagó su parte)
+        residual = dict(conn.execute("""
+            SELECT r.id, abs(r.amount_residual) FROM account_move_line_residual r
+             WHERE r.move_id = %s AND r.partner_id IS NOT NULL""", (move_id,)).fetchall())
         plan = _plan_detail(conn, move_id)
         part = conn.execute(_PARTS_SQL, ([move_id],)).fetchone()
     summary, cash = _classify(head, lines)
     if part:
         summary = replace(summary, part=part[1], parts=part[2])
-    all_lines = [LineOut(x[1], x[2], x[13], x[14], x[7], x[8], x[10], x[11], x[12], x[15], x[16], x[17]) for x in lines]
+    all_lines = [LineOut(x[1], x[2], x[13], x[14], x[7], x[8], x[10], x[11], x[12], x[15], x[16], x[17], residual.get(x[12]))
+                 for x in lines]
     kind, _cash, persons, cats, _fx = _kind(lines)
     pid = persons[0][10] if persons else None
 
@@ -1511,7 +1518,7 @@ def _detail(user_id: int, move_id: int) -> MoveDetail:
         splits = [SplitOut(Category(x[1], x[2], x[5], x[6]), a) if x[3] in ("income", "expense")
                   else SplitOut(None, a, x[10], x[11]) for x, a in zip(parts, amounts, strict=True)]
         return MoveDetail(summary, cash[0][1] if cash else None, None, rate, splits,
-                          paid_by_partner_id=paid_by, lines=all_lines, plan=plan)
+                          paid_by_partner_id=paid_by, settled=settled, lines=all_lines, plan=plan)
 
     m = cash[0] if cash else None
     rate = (_round6(abs(m[9] / m[8])) if m is not None and m[7] != base and m[8] and summary.to_currency is None

@@ -175,6 +175,7 @@ class LineOut(BaseModel):
     date_maturity: dt.date | None = None     # vence: el de a mano o la fecha de pago del ciclo de su corte
     maturity_manual: dt.date | None = None   # el puesto a mano
     maturity_closing: dt.date | None = None  # parte de una compra en cuotas: el corte de su cuota
+    residual: Decimal | None = None          # una deuda confirmada: lo que falta pagar de ella, en su moneda
 
 
 class SettledOut(BaseModel):
@@ -183,6 +184,7 @@ class SettledOut(BaseModel):
     date: dt.date
     ref: str
     amount: Decimal
+    debt_line_id: int | None = None   # el apunte de este movimiento que concilia
 
 
 class PlanLineOut(BaseModel):
