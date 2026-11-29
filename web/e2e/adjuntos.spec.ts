@@ -32,7 +32,7 @@ test("adjuntar la boleta al registrar y verla en el detalle", async ({ page }) =
   await page.getByRole("button", { name: /En qué/ }).click();
   await page.getByRole("dialog").getByRole("radio", { name: "Supermercado y mercado" }).click();
   await page.getByLabel("Nota").fill("Plaza Vea");
-  await page.getByLabel("Elegir un archivo").setInputFiles(JPG);
+  await page.getByLabel("Elegir de la galería").setInputFiles(JPG);
   const adjuntos = page.getByRole("region", { name: "Adjuntos" });
   await expect(adjuntos).toContainText("boleta-plaza-vea.jpg");
   await expect(adjuntos.getByRole("button", { name: "Adjuntar otro" })).toBeVisible();
@@ -43,7 +43,7 @@ test("adjuntar la boleta al registrar y verla en el detalle", async ({ page }) =
   await page.getByRole("link", { name: /Plaza Vea/ }).click();
   const seccion = page.getByRole("region", { name: "Adjuntos" });
   await expect(seccion.getByRole("button", { name: "Ver boleta-plaza-vea.jpg" })).toBeVisible();
-  await page.getByLabel("Elegir un archivo").setInputFiles(PDF);
+  await page.getByLabel("Elegir un PDF").setInputFiles(PDF);
   await expect(seccion.getByRole("button", { name: "Ver comprobante.pdf" })).toBeVisible();
 
   await seccion.getByRole("button", { name: "Ver boleta-plaza-vea.jpg" }).click();
@@ -58,8 +58,25 @@ test("adjuntar la boleta al registrar y verla en el detalle", async ({ page }) =
 test("lo que no es foto ni PDF no se adjunta", async ({ page }) => {
   await readyUser(page);
   await page.goto("/registrar");
-  await page.getByLabel("Elegir un archivo").setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
+  await page.getByLabel("Elegir de la galería").setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
   await expect(page.getByRole("alert")).toContainText("«nota.txt» no es una foto ni un PDF");
+});
+
+// Si un mismo campo pide fotos y PDF, Android abre el gestor de archivos en vez de la galería
+// (decisión «Adjuntar desde la galería»): cada botón pide una sola cosa
+test("la galería pide solo fotos y el PDF va aparte", async ({ page }) => {
+  await readyUser(page);
+  await page.goto("/registrar");
+  await page.getByRole("button", { name: "Adjuntar boleta o foto" }).click();
+  const hoja = page.getByRole("dialog", { name: "Adjuntar" });
+  await expect(hoja.getByRole("button", { name: /Tomar una foto/ })).toBeVisible();
+  await expect(hoja.getByRole("button", { name: /Elegir de la galería/ })).toBeVisible();
+  await expect(hoja.getByRole("button", { name: /Elegir un PDF/ })).toBeVisible();
+  const galeria = page.getByLabel("Elegir de la galería");
+  await expect(galeria).toHaveAttribute("accept", "image/*");
+  await expect(galeria).not.toHaveAttribute("capture");
+  await expect(page.getByLabel("Elegir un PDF")).toHaveAttribute("accept", "application/pdf,.pdf");
+  await expect(page.getByLabel("Tomar una foto")).toHaveAttribute("capture", "environment");
 });
 
 /** Una boleta de verdad (PNG dibujado en un canvas) y un PDF de 2 páginas impreso por el navegador. */
