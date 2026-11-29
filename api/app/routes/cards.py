@@ -289,6 +289,10 @@ class StatementCurrencyOut(BaseModel):
     bank_billed: Decimal | None
     bank_installments: Decimal | None
     read: Decimal
+    consumed: Decimal                  # compras y cuotas del ciclo en PPM
+    previous: Decimal | None = None    # si el subtotal del banco arrastra lo que debías antes: cuánto
+    paid: Decimal                      # …y lo que pagaste en el ciclo, en esta moneda
+    previous_ppm: Decimal | None = None
 
 
 class StatementFeeOut(BaseModel):

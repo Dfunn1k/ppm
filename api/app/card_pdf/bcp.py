@@ -105,6 +105,11 @@ def parse(text: str) -> ParsedStatement:
             continue
 
         if text_.startswith("SALDO ANTERIOR"):
+            # Lo que debías del estado anterior (su monto total facturado): el SUB TOTAL lo arrastra. Sin
+            # monto (la primera vez) es cero
+            found = _amounts(line, cols)
+            for c in ("PEN", "USD"):
+                cur[c]["previous"] = found.get(c, Decimal("0.00"))
             section = "moves"
             continue
         if text_.startswith("SUB TOTAL"):
@@ -167,7 +172,7 @@ def parse(text: str) -> ParsedStatement:
 
     if limit is None or used is None or available is None:
         raise AccountError(400, "No encontramos la línea de crédito en el estado de cuenta")
-    currencies = [ParsedCurrency(c, v.get("subtotal"), v.get("billed"), v.get("installments"))
-                  for c, v in cur.items() if v]
+    currencies = [ParsedCurrency(c, v.get("subtotal"), v.get("billed"), v.get("installments"), v.get("previous"))
+                  for c, v in cur.items() if set(v) - {"previous"}]
     return ParsedStatement("BCP", last4, date_from, closing, date_due, limit, used, available, currencies,
                            moves, plans, unread)

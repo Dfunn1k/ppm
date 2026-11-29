@@ -161,8 +161,9 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
             continue
         conn.execute("""
             INSERT INTO account_credit_card_statement_currency (card_account_id, closing_date, currency_id,
-                                                                bank_subtotal, bank_billed, bank_installments)
-            VALUES (%s, %s, %s, %s, %s, %s)""", (*key, cid, c.subtotal, c.billed, c.installments))
+                                                                bank_subtotal, bank_billed, bank_installments,
+                                                                bank_previous)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)""", (*key, cid, c.subtotal, c.billed, c.installments, c.previous))
     for x in p.lines:
         cid = _currency(conn, x.currency)
         if cid is not None and x.amount:
@@ -239,11 +240,18 @@ class Unmatched:
 @dataclass(frozen=True)
 class StatementCurrency:
     currency: str
-    subtotal: Decimal            # compras y cuotas del ciclo según PPM (sin cargos del banco)
+    subtotal: Decimal            # lo que PPM espera en el subtotal del banco: consumos (y, si el banco
+                                 # arrastra la deuda anterior, + previous − paid)
     bank_subtotal: Decimal | None
     bank_billed: Decimal | None
     bank_installments: Decimal | None
-    read: Decimal                # la suma de los movimientos que se leyeron del PDF
+    read: Decimal                # la suma de los movimientos que se leyeron del PDF (con lo que debías antes)
+    consumed: Decimal = ZERO     # compras y cuotas del ciclo según PPM (sin cargos del banco)
+    # Si el subtotal del banco arrastra lo que debías antes (el BCP): cuánto debías y cuánto pagaste en
+    # PPM en el ciclo, en esta moneda. previous es None si no se sabe (el subtotal es solo de consumos)
+    previous: Decimal | None = None
+    paid: Decimal = ZERO
+    previous_ppm: Decimal | None = None   # el total facturado del estado anterior en PPM, para comparar
 
 
 @dataclass(frozen=True)
@@ -303,6 +311,13 @@ def _money(v: Decimal, symbol: str) -> str:
     return f"{symbol} {abs(v):,.2f}"
 
 
+_MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic")
+
+
+def _short(d: dt.date) -> str:
+    return f"{d.day} {_MONTHS[d.month - 1]}"
+
+
 @dataclass(frozen=True)
 class _Item:
     move_id: int
@@ -347,12 +362,24 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
         date_from, date_due, filename, limit, used, available, unread = st
         last = conn.execute("SELECT card_last_closing(%s, user_today())", (card_id,)).fetchone()[0]
         nxt = conn.execute("SELECT card_closing_for(%s, %s + 1)", (card_id, last)).fetchone()[0]
-        cycle = next((c for c in cards._cycles(conn, card_id, last, nxt, {}) if c.closing_date == closing), None)
+        cycles = cards._cycles(conn, card_id, last, nxt, {})
+        cycle = next((c for c in cycles if c.closing_date == closing), None)
+        # Por moneda, lo que dice el banco y el total facturado del estado anterior en PPM (el de justo
+        # antes de este ciclo), que es lo que el BCP arrastra como «SALDO ANTERIOR»
         bank_cur = conn.execute("""
-            SELECT trim(c.name), sc.bank_subtotal, sc.bank_billed, sc.bank_installments
+            SELECT trim(c.name), sc.bank_subtotal, sc.bank_billed, sc.bank_installments, sc.bank_previous,
+                   (SELECT p.bank_billed FROM account_credit_card_statement_currency p
+                     WHERE p.card_account_id = sc.card_account_id AND p.currency_id = sc.currency_id
+                       AND p.closing_date = %(from)s - 1)
               FROM account_credit_card_statement_currency sc JOIN res_currency c ON c.id = sc.currency_id
-             WHERE sc.card_account_id = %s AND sc.closing_date = %s ORDER BY sc.currency_id <> %s, c.name""",
-                                (card_id, closing, limit_cur_id)).fetchall()
+             WHERE sc.card_account_id = %(card)s AND sc.closing_date = %(closing)s
+             ORDER BY sc.currency_id <> %(cur)s, c.name""",
+                                {"card": card_id, "closing": closing, "cur": limit_cur_id, "from": date_from}).fetchall()
+        # Un estado del BCP importado antes de que se leyera el SALDO ANTERIOR: su subtotal igual lo arrastra
+        bcp = conn.execute("""SELECT b.name = 'BCP' FROM account_credit_card cc JOIN res_bank b ON b.id = cc.bank_id
+                              WHERE cc.account_id = %s""", (card_id,)).fetchone()
+        carries_by_bank = bool(bcp and bcp[0])
+        before = next((c for c in cycles if c.closing_date == date_from - dt.timedelta(days=1)), None)
         rows = conn.execute("""
             SELECT l.date, l.name, l.amount, trim(c.name), l.kind FROM account_credit_card_statement_line l
               JOIN res_currency c ON c.id = l.currency_id
@@ -383,15 +410,18 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
     fees = [StatementFee(n, a, c) for _, n, a, c, k in rows if k == "fee"]
     bank_lines = [StatementLine(d, n, a, c, payment=k == "payment") for d, n, a, c, k in rows if k != "fee"]
 
-    # Lo que dice PPM del ciclo: compras y cuotas (subtotal) y cargos del banco, por moneda
-    subtotal: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    # Lo que dice PPM del ciclo: compras y cuotas (consumos), pagos y cargos del banco, por moneda
+    consumed: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    paid: dict[str, Decimal] = defaultdict(lambda: ZERO)
     charges: dict[str, Decimal] = defaultdict(lambda: ZERO)
     items: list[_Item] = []
     for i in (cycle.items if cycle else []):
         if not i.posted or i.kind == "opening":
             continue
-        if i.kind != "payment":
-            (charges if i.bank else subtotal)[i.currency] += i.amount
+        if i.kind == "payment":
+            paid[i.currency] -= i.amount          # el pago baja la deuda: viene en negativo
+        else:
+            (charges if i.bank else consumed)[i.currency] += i.amount
         if not i.bank:
             items.append(_Item(i.move_id, i.date, i.ref, i.amount, i.currency,
                                closing if i.kind == "installment" else None, i.kind == "payment"))
@@ -399,15 +429,28 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
     for b in bank_lines:
         if not b.payment:
             read[b.currency] += b.amount
-    currencies = [StatementCurrency(cur, _cents(subtotal[cur]), sub, billed, inst, read[cur])
-                  for cur, sub, billed, inst in bank_cur]
+    currencies = []
+    for cur, sub, billed, inst, bank_prev, prev_ppm in bank_cur:
+        # El subtotal del BCP es deuda anterior + consumos − pagos (decisión «Conciliación con la deuda
+        # anterior», 29-nov): lo que debías sale del PDF o, si no se leyó, del estado anterior en PPM
+        carries = bank_prev is not None or (carries_by_bank and sub is not None)
+        prev = bank_prev if bank_prev is not None else prev_ppm if carries else None
+        expected = consumed[cur] + prev - paid[cur] if prev is not None else consumed[cur]
+        currencies.append(StatementCurrency(cur, _cents(expected), sub, billed, inst, read[cur] + (prev if carries and prev is not None else ZERO),
+                                            _cents(consumed[cur]), prev, _cents(paid[cur]) if carries else ZERO,
+                                            prev_ppm if carries else None))
+    unknown = {cur for cur, sub, _b, _i, bank_prev, prev_ppm in bank_cur
+               if sub is not None and bank_prev is None and carries_by_bank and prev_ppm is None}
     lines, free = _match(bank_lines, items)
     unmatched = [Unmatched(i.move_id, i.date, i.ref, i.amount, i.currency) for i in free]
+    # Los pagos cerca del corte: en PPM en un ciclo y en el banco en el otro (solo cuentan si el subtotal
+    # del banco resta los pagos)
+    near = _near_closing(closing, date_from, lines, free, before.items if before else [])
     # Lo que explica una diferencia del subtotal: sin los pagos del banco (si los marca) ni los de PPM
     explain = _explain(currencies, [x for x in lines if not x.payment],
                        [Unmatched(i.move_id, i.date, i.ref, i.amount, i.currency) for i in free
                         if not (i.payment and any(b.payment for b in bank_lines))],
-                       fees, charges, unread)
+                       fees, charges, unread, near, unknown)
     # Las cuotas en un periodo cerrado (not_split) las explica la app, con el nombre en negrita y la cuota en pastilla
     return Reconciliation(closing, date_from, date_due, filename, limit, limit_cur, used, available, currencies,
                           fees, _cents(charges[limit_cur]), plans, explain, lines, unmatched, unread)
@@ -476,14 +519,61 @@ def reject_installment_guess(user_id: int, card_id: int, closing: dt.date, row_i
             raise AccountError(404, "No encontramos esa cuota del estado de cuenta")
 
 
+@dataclass(frozen=True)
+class _Near:
+    """Un pago cerca del corte: en PPM en este ciclo y en el banco en el siguiente (out), o al revés (in)."""
+    currency: str
+    amount: Decimal              # como lo cuenta el ciclo: el pago en negativo
+    date: dt.date
+    out: bool
+
+
+def _near_closing(closing: dt.date, date_from: dt.date, lines: list[StatementLine], free: list[_Item],
+                  before: list) -> list[_Near]:
+    out = [_Near(i.currency, i.amount, i.date, True) for i in free
+           if i.payment and (closing - i.date).days <= MATCH_DAYS]
+    prev = [i for i in before if i.posted and i.kind == "payment" and (date_from - i.date).days <= MATCH_DAYS + 1]
+    for b in lines:
+        if b.move_id is not None or b.amount >= 0 or (b.date - date_from).days > MATCH_DAYS:
+            continue
+        twin = next((i for i in prev if i.currency == b.currency and abs(i.amount) == abs(b.amount)), None)
+        if twin is not None:
+            prev.remove(twin)
+            out.append(_Near(b.currency, b.amount, twin.date, False))
+    return out
+
+
+def _paid_text(c: StatementCurrency, s: str) -> str:
+    """Cómo quedó lo que debías del estado anterior con lo que pagaste en el ciclo."""
+    d, p = c.previous, c.paid
+    if d is None:
+        return ""
+    if d < 0:
+        return (f" Tenías {_money(d, s)} a favor del estado anterior: el banco los aplicó contra tus consumos."
+                + (f" Además pagaste {_money(p, s)}." if p else ""))
+    if d == 0:
+        return f" Pagaste {_money(p, s)} sin deber nada del estado anterior: el banco lo aplicó a favor contra tus consumos." if p > 0 else ""
+    if p > d:
+        return (f" Pagaste {_money(p, s)} y debías {_money(d, s)} del estado anterior: el banco aplicó "
+                f"{_money(p - d, s)} a favor contra tus consumos.")
+    if p == d:
+        return f" Pagaste {_money(p, s)}, justo lo que debías del estado anterior."
+    if p > 0:
+        return (f" Pagaste {_money(p, s)} de los {_money(d, s)} que debías del estado anterior: los "
+                f"{_money(d - p, s)} que faltaban pasan a este estado.")
+    return f" No hay pagos en este ciclo: los {_money(d, s)} que debías del estado anterior pasan a este estado."
+
+
 def _explain(currencies: list[StatementCurrency], lines: list[StatementLine], unmatched: list[Unmatched],
-             fees: list[StatementFee], charges: dict[str, Decimal], unread: list[str]) -> list[str]:
+             fees: list[StatementFee], charges: dict[str, Decimal], unread: list[str],
+             near: list[_Near] | None = None, unknown: set[str] | None = None) -> list[str]:
     """La lectura del PDF y de dónde sale cada diferencia del subtotal y de los cargos del banco."""
     sym = {"PEN": "S/", "USD": "US$"}
+    near, unknown = near or [], unknown or set()
     out: list[str] = []
     for c in currencies:
         s = sym.get(c.currency, c.currency)
-        if c.bank_subtotal is not None and c.read != c.bank_subtotal:
+        if c.bank_subtotal is not None and c.read != c.bank_subtotal and c.currency not in unknown:
             out.append(f"Lectura en {s}: los movimientos leídos suman {_money(c.read, s)} y el subtotal del banco "
                        f"es {_money(c.bank_subtotal, s)}."
                        + (" Revisa las líneas que no se pudieron leer." if unread else ""))
@@ -491,22 +581,39 @@ def _explain(currencies: list[StatementCurrency], lines: list[StatementLine], un
         if c.bank_subtotal is None:
             continue
         s = sym.get(c.currency, c.currency)
-        gap = c.bank_subtotal - c.subtotal
-        if gap == 0:
-            out.append(f"Subtotal en {s}: cuadra al céntimo.")
+        if c.currency in unknown:
+            out.append(f"Subtotal en {s}: el banco suma lo que debías del estado anterior y no sabemos cuánto era. "
+                       "Vuelve a importar el PDF para leerlo.")
             continue
-        missing = sum((x.amount for x in lines if x.currency == c.currency and x.move_id is None), ZERO)
-        extra = sum((x.amount for x in unmatched if x.currency == c.currency), ZERO)
+        if c.previous is not None and c.previous_ppm is not None and c.previous != c.previous_ppm:
+            out.append(f"El banco dice que debías {_money(c.previous, s)} del estado anterior y en PPM ese estado "
+                       f"facturó {_money(c.previous_ppm, s)}: la diferencia de {_money(c.previous - c.previous_ppm, s)} "
+                       "viene del ciclo anterior.")
+        gap = c.bank_subtotal - c.subtotal
+        paid = _paid_text(c, s)
+        if gap == 0:
+            out.append(f"Subtotal en {s}: cuadra al céntimo.{paid}")
+            continue
+        here = [n for n in near if n.currency == c.currency] if c.previous is not None else []
+        near_out = sum((n.amount for n in here if n.out), ZERO)
+        near_in = sum((n.amount for n in here if not n.out), ZERO)
+        missing = sum((x.amount for x in lines if x.currency == c.currency and x.move_id is None), ZERO) - near_in
+        extra = sum((x.amount for x in unmatched if x.currency == c.currency), ZERO) - near_out
         parts = []
+        for n in here:
+            parts.append(f"el pago de {_money(n.amount, s)} del {_short(n.date)} está en PPM en "
+                         + ("este ciclo y el banco lo puso en el siguiente" if n.out
+                            else "el ciclo anterior y el banco lo puso en este")
+                         + ": es un pago cerca del corte")
         if missing:
             parts.append(f"{_money(missing, s)} de movimientos del banco que no están en PPM")
         if extra:
             parts.append(f"{_money(extra, s)} de movimientos de PPM que el banco no tiene en este ciclo")
-        rest = gap - missing + extra
+        rest = gap - missing - near_in + extra + near_out
         if rest:
             parts.append(f"{_money(rest, s)} sin explicar: revisa montos o fechas")
         out.append(f"Subtotal en {s}: {'faltan' if gap > 0 else 'sobran'} {_money(gap, s)}"
-                   + (f" ({'; '.join(parts)})." if parts else "."))
+                   + (f" ({'; '.join(parts)})." if parts else ".") + paid)
     bank_fees: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for f in fees:
         bank_fees[f.currency] += f.amount

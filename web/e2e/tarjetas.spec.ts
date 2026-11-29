@@ -203,3 +203,57 @@ test("importar el PDF del estado de cuenta: la foto del banco y la cuota en capi
     await expect(estado).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
 });
+
+test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de dónde sale", async ({ page }) => {
+  await readyUser(page);
+  const api = page.request;
+  const json = async (r: Awaited<ReturnType<typeof api.post>>) => { if (!r.ok()) throw new Error(await r.text()); return r.json(); };
+  const card = (await json(await api.post("/api/cards", { data: { name: "Visa Qore", closing_day: 25, credit_limit: "7010.91", brand: "Visa", last4: "1111" } }))).account.id as number;
+  const banks = (await (await api.get("/api/catalog")).json()).banks as { id: number; name: string }[];
+  const dolares = (await json(await api.post("/api/accounts/bank", { data: { name: "Cuenta digital Dolar", currency: "USD",
+    bank_id: banks.find((b) => b.name === "BCP")!.id, opening: { amount: "500", date: "2026-01-01", rate: "3.70" } } }))).account.id as number;
+  const groups = (await (await api.get("/api/categories?kind=expense")).json()).groups as { children: { id: number; name: string }[] }[];
+  const cat = (n: string) => groups.flatMap((g) => g.children).find((k) => k.name === n)!.id;
+  const buy = (amount: string, date: string, extra: object = {}) => api.post("/api/moves", { data: { kind: "expense", account_id: card, amount, date,
+    splits: [{ category_id: cat("Hogar"), amount }], ...extra } }).then(json);
+  const pdf = async (name: string) => {
+    const text = readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+    const printer = await page.context().newPage();
+    await printer.setContent(`<pre style="font: 7px/9px monospace; margin: 0">${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`);
+    const out = await printer.pdf({ format: "A4", landscape: true });
+    await printer.close();
+    return out;
+  };
+  const upload = async (name: string) => json(await api.post(`/api/cards/${card}/statements`,
+    { multipart: { file: { name: "EECC_VISA.pdf", mimeType: "application/pdf", buffer: await pdf(name) } } }));
+
+  // Octubre: sus compras, la cuota de Unipiel y el desgravamen, y su estado
+  for (const [d, a] of [["2026-10-03", "22.30"], ["2026-10-04", "16.00"], ["2026-10-06", "126.00"], ["2026-10-08", "266.30"], ["2026-10-07", "49.80"],
+    ["2026-10-09", "98.60"], ["2026-10-10", "97.00"], ["2026-10-13", "19.90"], ["2026-10-16", "79.90"], ["2026-10-17", "80.00"]]) await buy(a!, d!);
+  for (const [d, a] of [["2026-10-12", "6.83"], ["2026-10-17", "24.01"]]) await buy(a!, d!, { currency: "USD", rate: "3.500" });
+  await buy("693.00", "2026-10-14", { ref: "Unipiel", installments: 3, installment_amount: "262.02" });
+  await api.post("/api/moves", { data: { kind: "expense", account_id: card, amount: "2.41", date: "2026-10-25", splits: [{ category_id: cat("Seguros"), amount: "2.41" }] } }).then(json);
+  await upload("bcp_visa_2026-10.txt");
+  // Noviembre: compras, los pagos (US$ 134 desde la cuenta en dólares, más de lo que debías) y el desgravamen
+  for (const [d, a] of [["2026-10-29", "88.90"], ["2026-10-31", "169.90"], ["2026-10-31", "233.90"], ["2026-10-31", "446.70"], ["2026-11-03", "32.90"],
+    ["2026-11-05", "17.00"], ["2026-11-05", "76.00"], ["2026-11-06", "22.90"], ["2026-11-09", "22.90"], ["2026-11-15", "46.83"], ["2026-11-15", "28.49"],
+    ["2026-11-21", "15.80"], ["2026-11-21", "63.00"]]) await buy(a!, d!);
+  for (const [d, a] of [["2026-11-01", "23.60"], ["2026-11-02", "7.60"], ["2026-11-04", "133.38"], ["2026-11-09", "1.50"], ["2026-11-09", "3.99"],
+    ["2026-11-17", "24.11"]]) await buy(a!, d!, { currency: "USD", rate: "3.500" });
+  const bcp = ((await (await api.get("/api/accounts")).json()).have as { id: number; name: string }[]).find((a) => a.name === "BCP")!.id;
+  for (const [a, d] of [["200.00", "2026-11-02"], ["920.23", "2026-11-20"]]) await api.post("/api/moves", { data: { kind: "transfer", account_id: bcp, to_account_id: card, amount: a, date: d } }).then(json);
+  await api.post("/api/moves", { data: { kind: "transfer", account_id: dolares, to_account_id: card, amount: "134.00", currency: "USD", date: "2026-11-04" } }).then(json);
+  await api.post("/api/moves", { data: { kind: "expense", account_id: card, amount: "6.73", date: "2026-11-25", splits: [{ category_id: cat("Seguros"), amount: "6.73" }] } }).then(json);
+  await upload("bcp_visa_2026-11.txt");
+
+  await page.goto(`/tarjetas/${card}/estado/2026-11-25`);
+  const tabla = page.getByRole("region", { name: "PPM y el banco" });
+  await expect(tabla).toContainText(/Subtotal US\$\s*US\$ 91\.02\s*US\$ 91\.02\s*Cuadra/);
+  await expect(tabla).toContainText(/Subtotal S\/\s*S\/ 1,527\.24\s*S\/ 1,527\.24\s*Cuadra/);
+  await expect(page.getByLabel("De dónde sale el subtotal en US$ de PPM")).toContainText(
+    /Debías del estado anterior\s*US\$ 30\.84\s*Consumos del ciclo\s*US\$ 194\.18\s*Pagaste\s*− US\$ 134\.00/);
+  const sale = page.getByRole("region", { name: "De dónde sale" });
+  await expect(sale).toContainText("Pagaste US$ 134.00 y debías US$ 30.84 del estado anterior: el banco aplicó US$ 103.16 a favor contra tus consumos.");
+  await expect(sale).not.toContainText("sin explicar");
+  await expect(sale).not.toContainText("Lectura");
+});
