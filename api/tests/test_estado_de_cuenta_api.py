@@ -65,8 +65,10 @@ def test_el_caso_qore_toma_la_foto_del_banco_y_divide_la_cuota(ana: Con, pdf):
         ("1117.82", "1117.82", "30.84", "30.84")
     assert "Subtotal en S/: cuadra al céntimo." in r["explanations"]
     assert "Subtotal en US$: cuadra al céntimo." in r["explanations"]
-    assert any("Cargos del banco en S/" in e and "2.41" in e for e in r["explanations"])
-    assert [(f["name"], f["amount"]) for f in r["fees"]] == [("Gasto mensual por seguro de desgravamen", "2.41")]
+    # El desgravamen del estado de cuenta se registra solo en la fecha de corte (0046): los cargos cuadran
+    assert not any(e.startswith("Cargos del banco") for e in r["explanations"])
+    assert [(f["name"], f["amount"], f["settled"], f["ref"]) for f in r["fees"]] == \
+        [("Gasto mensual por seguro de desgravamen", "2.41", "created", "Seguro de desgravamen")]
     assert all(x["move_id"] is not None for x in r["lines"]) and r["unmatched"] == [] and r["unread"] == []
     cuota = r["installments"][0]
     assert (cuota["capital"], cuota["interest"], cuota["move_id"], cuota["mine"]) == ("221.43", "40.59", unipiel, True)
@@ -198,7 +200,8 @@ def test_la_cuota_del_banco_distinta_se_avisa_y_se_usa(ana: Con, pdf):
     assert (plan["principal"], plan["installment_amount"], plan["price"]) == ("786.06", "262.02", "693.00")
     assert [x["principal"] for x in plan["lines"]] == ["262.02"] * 3
     assert (plan["lines"][0]["interest"], plan["lines"][1]["interest"]) == ("40.59", None)
-    assert next(s for s in ana.detail(card)["status"] if s["currency"] == "PEN")["total_debt"] == "786.06"
+    # Las cuotas (786.06) y el desgravamen del corte, que se registró solo al importar (2.41)
+    assert next(s for s in ana.detail(card)["status"] if s["currency"] == "PEN")["total_debt"] == "788.47"
 
 
 def test_no_es_esta_compra(ana: Con, pdf):

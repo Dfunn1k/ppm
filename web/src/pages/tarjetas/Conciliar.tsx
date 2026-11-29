@@ -4,7 +4,7 @@
 import { useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation } from "@/api/hooks";
+import { type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation, useSettleFee } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon, Screen, Segments, Spinner, Status } from "@/components/ui";
@@ -50,6 +50,11 @@ export function Conciliar() {
 function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliation; lang: string }) {
   const panel = usePanel();
   const bankInstallment = useBankInstallment(id, r.closing_date);
+  const settleFee = useSettleFee(id, r.closing_date);
+  // Los cargos del banco que PPM registró solo al importar, y los que tienen otro monto en PPM
+  // (decisión «Cargos del banco al importar el estado de cuenta», boceto Caso25)
+  const settled = r.fees.filter((f) => f.settled === "confirmed" || f.settled === "created" || f.settled === "existing");
+  const differs = r.fees.filter((f) => f.settled === "differs");
   const money = (v: string, cur = r.limit_currency) => formatAmount(v, symbolOf(cur), lang);
   const missing = r.lines.filter((l) => l.move_id === null);
   const notSplit = r.installments.filter((x) => x.not_split);
@@ -145,6 +150,24 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         );
       })}
 
+      {differs.map((f) => (
+        <section key={f.id} aria-label="El cargo del banco es distinto"
+          className="mt-4 flex flex-col gap-2 rounded-lg bg-attention-soft p-3.5 text-attention">
+          <span className="flex items-center gap-1.5 text-label"><Icon name="error" size="sm" />El cargo del banco es distinto</span>
+          <p className="text-body-sm text-foreground">
+            Ya tienes {f.ref ? <>«{f.ref}»</> : "un cargo"} de <b>{money(f.ppm_amount ?? "0", f.currency)}</b> en este ciclo
+            y el banco cobró <b>{money(f.amount, f.currency)}</b>.
+          </p>
+          {settleFee.error && <ErrorAlert>{settleFee.error.message}</ErrorAlert>}
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button size="sm" disabled={settleFee.isPending} onClick={() => settleFee.mutate({ lineId: f.id, useBank: true })}
+              className="flex-1 basis-48">Cambiarlo a {money(f.amount, f.currency)}</Button>
+            <Button variant="secondary" size="sm" disabled={settleFee.isPending} className="whitespace-nowrap text-foreground"
+              onClick={() => settleFee.mutate({ lineId: f.id, useBank: false })}>Dejarlo así</Button>
+          </div>
+        </section>
+      ))}
+
       <section aria-label="PPM y el banco" className="mt-5 flex flex-col">
         <div className="grid grid-cols-currency-table gap-x-3 border-b border-border pb-1 text-label text-muted-foreground">
           <span /><span className="text-right">PPM</span><span className="text-right">Banco</span><span className="text-right">Diferencia</span>
@@ -187,10 +210,19 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         )}
       </section>
 
-      {(r.explanations.length > 0 || notSplit.length > 0) && (
+      {(r.explanations.length > 0 || notSplit.length > 0 || settled.length > 0) && (
         <section aria-label="De dónde sale" className="mt-5 flex flex-col gap-2 rounded-lg bg-muted p-3.5">
           <span className="text-label text-muted-foreground">De dónde sale</span>
           {r.explanations.map((t) => <p key={t} className="text-body-sm">{t}</p>)}
+          {settled.map((f) => (
+            <p key={f.id} className="text-body-sm">
+              {f.settled === "existing"
+                ? <>{f.ref ? <>«{f.ref}»</> : "El cargo"} de {money(f.amount, f.currency)} ya estaba registrado.</>
+                : <>{f.settled === "confirmed" ? "Confirmamos" : "Registramos"} «{f.ref}» de {money(f.amount, f.currency)}
+                  {f.date ? ` del ${shortDate(f.date)}` : ""} con el monto del estado de cuenta.</>}
+              {f.move_id != null && <> <Link to={`/movimientos/${f.move_id}`} className="font-semibold underline">Ver el movimiento</Link></>}
+            </p>
+          ))}
           {/* Una cuota en un periodo cerrado: el nombre en negrita y la cuota en pastilla (caso 10, opción C) */}
           {notSplit.map((x) => (
             <p key={`${x.name}-${x.sequence}`} className="text-body-sm">

@@ -690,6 +690,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cards/{card_id}/statements/{closing}/fees/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Un cargo del banco con otro monto en PPM: cambiarlo al del banco o dejarlo así */
+        post: operations["settle_fee_cards__card_id__statements__closing__fees__line_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cards/{card_id}/statements/{closing}/installments/{row_id}/reject": {
         parameters: {
             query?: never;
@@ -4614,6 +4631,11 @@ export interface components {
             /** Post Id */
             post_id: number | null;
         };
+        /** SettleFeeIn */
+        SettleFeeIn: {
+            /** Use Bank */
+            use_bank: boolean;
+        };
         /** SettledOut */
         SettledOut: {
             /** Line Id */
@@ -4767,6 +4789,18 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+            /** Id */
+            id: number;
+            /** Settled */
+            settled?: ("confirmed" | "created" | "existing" | "differs" | "kept" | "locked") | null;
+            /** Move Id */
+            move_id?: number | null;
+            /** Ref */
+            ref?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Ppm Amount */
+            ppm_amount?: string | null;
         };
         /** StatementInstallmentOut */
         StatementInstallmentOut: {
@@ -6712,6 +6746,45 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconciliationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settle_fee_cards__card_id__statements__closing__fees__line_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: number;
+                closing: string;
+                line_id: number;
+            };
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettleFeeIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

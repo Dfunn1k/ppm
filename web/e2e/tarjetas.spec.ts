@@ -243,7 +243,8 @@ test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de d�
   const bcp = ((await (await api.get("/api/accounts")).json()).have as { id: number; name: string }[]).find((a) => a.name === "BCP")!.id;
   for (const [a, d] of [["200.00", "2026-11-02"], ["920.23", "2026-11-20"]]) await api.post("/api/moves", { data: { kind: "transfer", account_id: bcp, to_account_id: card, amount: a, date: d } }).then(json);
   await api.post("/api/moves", { data: { kind: "transfer", account_id: dolares, to_account_id: card, amount: "134.00", currency: "USD", date: "2026-11-04" } }).then(json);
-  await api.post("/api/moves", { data: { kind: "expense", account_id: card, amount: "6.73", date: "2026-11-25", splits: [{ category_id: cat("Seguros"), amount: "6.73" }] } }).then(json);
+  // El desgravamen del corte, a mano y con otro monto: al importar, PPM pregunta
+  await api.post("/api/moves", { data: { kind: "expense", account_id: card, amount: "5.00", date: "2026-11-25", ref: "Desgravamen", splits: [{ category_id: cat("Seguros"), amount: "5.00" }] } }).then(json);
   await upload("bcp_visa_2026-11.txt");
 
   await page.goto(`/tarjetas/${card}/estado/2026-11-25`);
@@ -256,4 +257,13 @@ test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de d�
   await expect(sale).toContainText("Pagaste US$ 134.00 y debías US$ 30.84 del estado anterior: el banco aplicó US$ 103.16 a favor contra tus consumos.");
   await expect(sale).not.toContainText("sin explicar");
   await expect(sale).not.toContainText("Lectura");
+
+  // «El cargo del banco es distinto»: se cambia al monto del banco y queda uno solo
+  const distinto = page.getByRole("region", { name: "El cargo del banco es distinto" });
+  await expect(distinto).toContainText("Ya tienes «Desgravamen» de S/ 5.00 en este ciclo y el banco cobró S/ 6.73.");
+  await distinto.getByRole("button", { name: "Cambiarlo a S/ 6.73" }).click();
+  await expect(distinto).toBeHidden();
+  await expect(sale).toContainText("«Desgravamen» de S/ 6.73 ya estaba registrado.");
+  await sale.getByRole("link", { name: "Ver el movimiento" }).click();
+  await expect(page.getByText("− S/ 6.73").first()).toBeVisible();
 });

@@ -164,13 +164,17 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
                                                                 bank_subtotal, bank_billed, bank_installments,
                                                                 bank_previous)
             VALUES (%s, %s, %s, %s, %s, %s, %s)""", (*key, cid, c.subtotal, c.billed, c.installments, c.previous))
+    fees: list[tuple[int, card_pdf.ParsedLine]] = []
     for x in p.lines:
         cid = _currency(conn, x.currency)
         if cid is not None and x.amount:
-            conn.execute("""
+            line_id = conn.execute("""
                 INSERT INTO account_credit_card_statement_line (card_account_id, closing_date, date, name, amount,
                                                                 currency_id, kind)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)""", (*key, x.date, x.name or "Movimiento", x.amount, cid, x.kind))
+                VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                   (*key, x.date, x.name or "Movimiento", x.amount, cid, x.kind)).fetchone()[0]
+            if x.kind == "fee" and x.amount > 0:
+                fees.append((line_id, x))
 
     # Las fechas del banco: el ciclo, la fecha de pago y la línea (si es el último estado de cuenta)
     conn.execute("SELECT realign_card_closings(%s)", (card_id,))
@@ -214,6 +218,147 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
                    currency_id, price, sequence, n_installments, capital, interest, plan_id)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                      (*key, x.date, x.name, cid, x.price, x.sequence, x.n_installments, x.capital, x.interest, plan_id))
+
+    # Al final, con las cuotas ya divididas: registrar un cargo revisa el cuadre de todo lo de antes
+    _settle_fees(conn, card_id, p, fees)
+
+
+# --- Los cargos del banco al importar ---------------------------------------------------------
+
+def _fee_category(conn: psycopg.Connection, name: str) -> tuple[int, str] | None:
+    """La categoría de un cargo del banco (la misma que usa «Agregar cargo del banco») y su nombre en PPM."""
+    upper = name.upper()
+    cat, ref = (("Seguros", "Seguro de desgravamen") if "DESGRAVAMEN" in upper
+                else ("Comisiones bancarias", "Membresía anual") if "MEMBRES" in upper
+                else ("Comisiones bancarias", name))
+    row = conn.execute("""
+        SELECT a.id FROM account_account a JOIN account_account g ON g.id = a.parent_id
+         WHERE a.name = %s AND g.name = 'Gastos financieros' AND a.active""", (cat,)).fetchone()
+    return (row[0], ref) if row else None
+
+
+def _settle_fees(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement,
+                 fees: list[tuple[int, card_pdf.ParsedLine]]) -> None:
+    """Cada cargo del banco del estado de cuenta, en PPM (decisión «Cargos del banco al importar el estado
+    de cuenta», 29-nov): si ya está con ese monto, nada; si hay uno por confirmar, se confirma con el monto
+    del banco en la fecha de corte; si no hay ninguno, se registra; si ya hay uno con otro monto, se pregunta.
+    Nunca quedan dos."""
+    from app import moves
+    claimed: set[int] = set()
+    for line_id, f in fees:
+        found = _fee_category(conn, f.name)
+        cid = _currency(conn, f.currency)
+        if found is None or cid is None:
+            continue
+        cat, ref = found
+        # Lo confirmado del ciclo en esa categoría, en la tarjeta y en esa moneda
+        posted = conn.execute("""
+            SELECT m.id, abs(c.amount_currency) FROM account_move m
+              JOIN account_move_line c ON c.move_id = m.id AND c.account_id = %(card)s AND c.currency_id = %(cur)s
+             WHERE m.state = 'posted' AND m.date BETWEEN %(from)s AND %(closing)s AND NOT (m.id = ANY(%(claimed)s))
+               AND EXISTS (SELECT 1 FROM account_move_line k WHERE k.move_id = m.id AND k.account_id = %(cat)s)
+             ORDER BY abs(c.amount_currency) = %(amount)s DESC, m.date DESC, m.id""",
+                              {"card": card_id, "cur": cid, "from": p.date_from, "closing": p.closing_date,
+                               "claimed": list(claimed), "cat": cat, "amount": f.amount}).fetchone()
+        if posted is not None:
+            claimed.add(posted[0])
+            settled = "existing" if posted[1] == f.amount else "differs"
+            conn.execute("UPDATE account_credit_card_statement_line SET move_id = %s, settled = %s WHERE id = %s",
+                         (posted[0], settled, line_id))
+            continue
+        # El por confirmar que dejó el cargo que se repite (el día del corte), o uno nuevo
+        draft = conn.execute("""
+            SELECT m.id FROM account_move m JOIN account_recurring r ON r.id = m.recurring_id AND r.bank_charge
+              JOIN account_move_line c ON c.move_id = m.id AND c.account_id = %(card)s AND c.currency_id = %(cur)s
+             WHERE m.state = 'draft' AND m.date BETWEEN %(from)s AND %(closing)s + 7 AND NOT (m.id = ANY(%(claimed)s))
+               AND EXISTS (SELECT 1 FROM account_move_line k WHERE k.move_id = m.id AND k.account_id = %(cat)s)
+             ORDER BY abs(m.date - %(closing)s), m.id LIMIT 1""",
+                             {"card": card_id, "cur": cid, "from": p.date_from, "closing": p.closing_date,
+                              "claimed": list(claimed), "cat": cat}).fetchone()
+        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        try:
+            with conn.transaction():
+                if draft is not None:
+                    move_id = draft[0]
+                    old_ref = conn.execute("SELECT ref FROM account_move WHERE id = %s", (move_id,)).fetchone()[0]
+                    m = moves.MoveInput(kind="expense", account_id=card_id, amount=f.amount, date=p.closing_date,
+                                        ref=old_ref, pending=True, currency=None if f.currency == base else f.currency,
+                                        splits=[moves.Split(cat, f.amount)])
+                    _rewrite(conn, move_id, m)
+                    # Confirmarlo aparte: así la plantilla del cargo toma el monto del banco para el próximo
+                    conn.execute("UPDATE account_move SET state = 'posted' WHERE id = %s", (move_id,))
+                    settled = "confirmed"
+                else:
+                    m = moves.MoveInput(kind="expense", account_id=card_id, amount=f.amount, date=p.closing_date,
+                                        ref=ref, currency=None if f.currency == base else f.currency,
+                                        splits=[moves.Split(cat, f.amount)])
+                    move_id = moves._create(conn, m)
+                    settled = "created"
+                conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        except (psycopg.Error, AccountError):
+            move_id, settled = None, "locked"     # en un periodo cerrado: queda para registrarlo a mano
+        if move_id is not None:
+            claimed.add(move_id)
+        conn.execute("UPDATE account_credit_card_statement_line SET move_id = %s, settled = %s WHERE id = %s",
+                     (move_id, settled, line_id))
+
+
+def _rewrite(conn: psycopg.Connection, move_id: int, m) -> None:
+    """Los apuntes de un movimiento con otro monto (como Editar, dentro de esta transacción)."""
+    from app import moves
+    before = moves._pairs(conn, move_id)
+    on, state = moves._state(conn, m)
+    default_ref, lines = moves._build(conn, m, on, move_id)
+    conn.execute("DELETE FROM account_move_line WHERE move_id = %s", (move_id,))
+    conn.execute("UPDATE account_move SET date = %s, ref = %s, state = %s WHERE id = %s",
+                 (on, (m.ref or "").strip() or default_ref, state, move_id))
+    moves._write(conn, move_id, lines)
+    moves.reconcile(conn, before | moves._pairs(conn, move_id))
+
+
+def settle_fee(user_id: int, card_id: int, closing: dt.date, line_id: int, use_bank: bool) -> None:
+    """«Cambiarlo» (el cargo que ya tenías pasa al monto del banco y se omite el por confirmar de ese
+    cargo en el ciclo) o «Dejarlo así»."""
+    from app import moves
+    with user_transaction(user_id) as conn:
+        _card(conn, card_id)
+        row = conn.execute("""
+            SELECT l.move_id, l.amount, trim(c.name), s.date_from
+              FROM account_credit_card_statement_line l JOIN res_currency c ON c.id = l.currency_id
+              JOIN account_credit_card_statement s ON s.card_account_id = l.card_account_id AND s.closing_date = l.closing_date
+             WHERE l.id = %s AND l.card_account_id = %s AND l.closing_date = %s AND l.settled = 'differs'""",
+                           (line_id, card_id, closing)).fetchone()
+        if row is None:
+            raise AccountError(404, "No encontramos ese cargo del banco")
+        move_id, amount, cur, date_from = row
+        if not use_bank:
+            conn.execute("UPDATE account_credit_card_statement_line SET settled = 'kept' WHERE id = %s", (line_id,))
+            return
+        head = conn.execute("""
+            SELECT m.date, m.ref, k.account_id FROM account_move m
+              JOIN account_move_line k ON k.move_id = m.id JOIN account_account a ON a.id = k.account_id
+             WHERE m.id = %s AND a.account_type = 'expense' LIMIT 1""", (move_id,)).fetchone()
+        if head is None:
+            raise AccountError(404, "No encontramos ese movimiento")
+        on, ref, cat = head
+        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        m = moves.MoveInput(kind="expense", account_id=card_id, amount=amount, date=on, ref=ref,
+                            currency=None if cur == base else cur, splits=[moves.Split(cat, amount)])
+        try:
+            with conn.transaction():
+                _rewrite(conn, move_id, m)
+                # El por confirmar de ese mismo cargo en el ciclo ya no hace falta
+                conn.execute("""
+                    DELETE FROM account_move m USING account_recurring r
+                     WHERE r.id = m.recurring_id AND r.bank_charge AND m.state = 'draft'
+                       AND m.date BETWEEN %(from)s AND %(closing)s + 7
+                       AND EXISTS (SELECT 1 FROM account_move_line c WHERE c.move_id = m.id AND c.account_id = %(card)s)
+                       AND EXISTS (SELECT 1 FROM account_move_line k WHERE k.move_id = m.id AND k.account_id = %(cat)s)""",
+                             {"from": date_from, "closing": closing, "card": card_id, "cat": cat})
+                conn.execute("UPDATE account_credit_card_statement_line SET settled = 'existing' WHERE id = %s", (line_id,))
+                conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        except psycopg.Error as e:
+            raise _translate(e) from None
 
 
 # --- La conciliación --------------------------------------------------------------------------
@@ -259,6 +404,14 @@ class StatementFee:
     name: str
     amount: Decimal
     currency: str
+    id: int = 0
+    # Qué hizo PPM con él al importar (0046): confirmed, created, existing, differs, kept o locked; y su
+    # movimiento, con su nota, su fecha y lo que tiene en PPM (si es distinto, se pregunta)
+    settled: str | None = None
+    move_id: int | None = None
+    ref: str | None = None
+    date: dt.date | None = None
+    ppm_amount: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -381,8 +534,12 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
         carries_by_bank = bool(bcp and bcp[0])
         before = next((c for c in cycles if c.closing_date == date_from - dt.timedelta(days=1)), None)
         rows = conn.execute("""
-            SELECT l.date, l.name, l.amount, trim(c.name), l.kind FROM account_credit_card_statement_line l
+            SELECT l.date, l.name, l.amount, trim(c.name), l.kind, l.id, l.settled, l.move_id, m.ref, m.date,
+                   (SELECT abs(x.amount_currency) FROM account_move_line x
+                     WHERE x.move_id = m.id AND x.account_id = l.card_account_id LIMIT 1)
+              FROM account_credit_card_statement_line l
               JOIN res_currency c ON c.id = l.currency_id
+              LEFT JOIN account_move m ON m.id = l.move_id
              WHERE l.card_account_id = %s AND l.closing_date = %s ORDER BY l.date, l.id""", (card_id, closing)).fetchall()
         plans = []
         taken: set[int] = set()
@@ -407,8 +564,8 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
             out.append(StatementInstallment(*r[:10], r[10], guess, bool(r[14])))
         plans = out
 
-    fees = [StatementFee(n, a, c) for _, n, a, c, k in rows if k == "fee"]
-    bank_lines = [StatementLine(d, n, a, c, payment=k == "payment") for d, n, a, c, k in rows if k != "fee"]
+    fees = [StatementFee(n, a, c, *rest) for _, n, a, c, k, *rest in rows if k == "fee"]
+    bank_lines = [StatementLine(d, n, a, c, payment=k == "payment") for d, n, a, c, k, *_ in rows if k != "fee"]
 
     # Lo que dice PPM del ciclo: compras y cuotas (consumos), pagos y cargos del banco, por moneda
     consumed: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -617,9 +774,19 @@ def _explain(currencies: list[StatementCurrency], lines: list[StatementLine], un
     bank_fees: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for f in fees:
         bank_fees[f.currency] += f.amount
+    for f in fees:
+        if f.settled == "locked":
+            s = sym.get(f.currency, f.currency)
+            out.append(f"{f.name} de {_money(f.amount, s)}: cae en un periodo cerrado y no se pudo registrar. "
+                       "Regístralo a mano si reabres el periodo.")
+    asked = {f.currency for f in fees if f.settled in ("differs", "kept")}
     for cur in sorted(set(bank_fees) | {k for k, v in charges.items() if v}):
         s = sym.get(cur, cur)
         gap = bank_fees[cur] - charges[cur]
+        if cur in asked:      # ya se preguntó con su cuadro («El cargo del banco es distinto») o lo dejaste así
+            if gap and all(f.settled != "differs" for f in fees if f.currency == cur):
+                out.append(f"Cargos del banco en {s}: los dejaste como están, con {_money(gap, s)} de diferencia con el banco.")
+            continue
         if gap > 0:
             out.append(f"Cargos del banco en {s}: el banco cobró {_money(bank_fees[cur], s)} y en PPM hay "
                        f"{_money(charges[cur], s)}. Agrega el que falta en «Cargos del banco» de la tarjeta.")

@@ -42,7 +42,7 @@ def desgravamen(ana: Con, card: int, amount: str, on: str) -> None:
 
 
 def noviembre(ana: Con, *, pagos: tuple = (("200.00", "2026-11-02"), ("920.23", "2026-11-20")),
-              usd: str | None = "134.00", octubre: bool = True) -> int:
+              usd: str | None = "134.00", octubre: bool = True, cargo: bool = True) -> int:
     """La tarjeta con octubre (importado) y los consumos y pagos de noviembre en PPM."""
     card, _ = qore(ana)
     desgravamen(ana, card, "2.41", "2026-10-25")
@@ -56,7 +56,8 @@ def noviembre(ana: Con, *, pagos: tuple = (("200.00", "2026-11-02"), ("920.23", 
         ana.register(kind="transfer", account_id=ana.bcp, to_account_id=card, amount=amount, date=on)
     if usd:   # desde la cuenta en dólares: cuenta en US$, la moneda en la que el banco lo abona
         ana.register(kind="transfer", account_id=ana.bbva, to_account_id=card, amount=usd, currency="USD", date="2026-11-04")
-    desgravamen(ana, card, "6.73", CORTE)
+    if cargo:   # el desgravamen del corte, registrado a mano
+        desgravamen(ana, card, "6.73", CORTE)
     return card
 
 
