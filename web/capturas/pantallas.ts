@@ -20,6 +20,7 @@ export function screens(ids: Ids): Screen[] {
     s("movimiento", `/movimientos/${ids.move}`),
     s("movimiento-editar", `/movimientos/${ids.move}/editar`, true),
     s("movimiento-compartido", `/movimientos/${ids.shared}`),
+    s("movimiento-prestamo", `/movimientos/${ids.lent}`),
     s("movimiento-compartido-editar", `/movimientos/${ids.shared}/editar`, true),
     s("cuentas", "/cuentas"),
     s("cuenta-banco", `/cuentas/${ids.bank}`),

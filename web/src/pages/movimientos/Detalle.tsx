@@ -18,9 +18,9 @@ import { MoveTagsRow } from "@/components/Tags";
 import { keyLabel, useShortcuts } from "@/lib/shortcuts";
 import { WithPartnerRow } from "@/components/WithPartner";
 import { Activities } from "@/components/Pending";
-import { type Maturity, MaturitySheet, maturityText } from "@/components/MaturitySheet";
+import { type Maturity, MaturitySheet } from "@/components/MaturitySheet";
 import { Avatar } from "@/components/MoveBits";
-import { type Line as DebtLine, SharedDebtSheet, SharedDebts } from "@/components/SharedDebts";
+import { DebtParts, type Line as DebtLine, SharedDebtSheet, SharedDebts } from "@/components/SharedDebts";
 import { Sheet } from "@/components/Sheet";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
@@ -58,6 +58,7 @@ export function DetalleMovimiento() {
   // La persona del gasto compartido que tocaste (sigue puesta mientras su hoja baja)
   const [picked, setPicked] = useState<DebtLine | null>(null);
   const [pickedOpen, setPickedOpen] = useState(false);
+  const [pickedPart, setPickedPart] = useState<string | null>(null);   // en un préstamo en partes, cuál
   const { keys, hints } = useShortcuts();
   if (move.isPending || !me) return <DetailSkeleton back="/movimientos" rows={3} />;
   if (move.isError) {
@@ -84,6 +85,8 @@ export function DetalleMovimiento() {
   const splits = shared ? d.splits.filter((x) => x.category) : d.splits;
   const owedToMe = debts.every((l) => Number(l.debit) > 0);
   const owedLabel = owedToMe ? (debts.length > 1 ? "Te deben" : "Te debe") : "Le debes";
+  const dateOf = (l: DebtLine) => setDating({ line_id: l.line_id!, date_maturity: l.date_maturity, maturity_manual: l.maturity_manual,
+    maturity_closing: l.maturity_closing, owesMe: Number(l.debit) > 0, who: shared ? l.partner : undefined });
   const sign = d.deferral ? (d.deferral.kind === "income" ? "+ " : "− ") : f === "in" ? "+ " : f === "out" ? "− " : "";
   const tone = d.deferral ? toneOf(d.deferral.kind) : f === "none" ? "" : toneOf(s.kind);
   const person = isPersonKind(s.kind) || s.kind === "offset" || s.kind === "write_off" || s.kind === "opening" || d.paid_by_partner_id;
@@ -291,26 +294,9 @@ export function DetalleMovimiento() {
       </div>
 
       {debts.length > 0 && !shared && (
-        <section aria-label="Vencimiento" className="mt-1 flex flex-col">
-          {debts.map((l, k) => {
-            const m = maturityText(l);
-            const owesMe = Number(l.debit) > 0;
-            return (
-              <button key={l.line_id} type="button"
-                onClick={() => setDating({ line_id: l.line_id!, date_maturity: l.date_maturity, maturity_manual: l.maturity_manual, maturity_closing: l.maturity_closing, owesMe })}
-                className="flex min-h-row-sm items-center gap-3 border-b border-border text-left">
-                <Icon name={m?.late ? "schedule" : "event_available"} className={`w-9 text-center ${m?.late ? "text-attention" : "text-muted-foreground"}`} />
-                <span className="flex flex-1 flex-col">
-                  <span className="text-caption text-muted-foreground">{debts.length > 1 ? `Parte ${k + 1} de ${debts.length}` : "Vence"}</span>
-                  <span className={`font-semibold ${m?.late ? "text-attention" : ""}`}>{m?.text ?? "Sin fecha de vencimiento"}</span>
-                </span>
-                {/* Con varias partes, el monto de cada una a la derecha (caso 9, opción C) */}
-                {debts.length > 1 && <span className="tabular-nums">{formatAmount(l.amount.replace("-", ""), symbolOf(l.currency), lang)}</span>}
-                <span className="text-caption font-semibold text-primary-strong">{m ? "Cambiar" : "Poner"}</span>
-              </button>
-            );
-          })}
-        </section>
+        <DebtParts debts={debts} settled={d.settled} lang={lang}
+          onPick={(l, k) => { setPicked(l); setPickedPart(debts.length > 1 ? `Parte ${k + 1} de ${debts.length}` : null); setPickedOpen(true); }}
+          onDate={dateOf} />
       )}
 
       {bank.length > 0 && (
@@ -476,13 +462,11 @@ export function DetalleMovimiento() {
         }]} />
       )}
 
-      {shared && (
-        <SharedDebtSheet open={pickedOpen} line={picked} settled={d.settled} owesMe={owedToMe} title={s.ref} lang={lang}
+      {debts.length > 0 && (
+        <SharedDebtSheet open={pickedOpen} line={picked} settled={d.settled} owesMe={picked ? Number(picked.debit) > 0 : owedToMe} lang={lang}
+          heading={shared ? `Su parte de «${s.ref}»` : pickedPart ?? (picked && Number(picked.debit) > 0 ? `Te debe por «${s.ref}»` : `Le debes por «${s.ref}»`)}
           onClose={() => setPickedOpen(false)}
-          onDate={(l) => {
-            setPickedOpen(false);
-            setDating({ line_id: l.line_id!, date_maturity: l.date_maturity, maturity_manual: l.maturity_manual, maturity_closing: l.maturity_closing, owesMe: Number(l.debit) > 0, who: l.partner });
-          }} />
+          onDate={(l) => { setPickedOpen(false); dateOf(l); }} />
       )}
       {dating && (
         <MaturitySheet key={dating.line_id} open onClose={() => setDating(null)} item={dating}
