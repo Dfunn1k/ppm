@@ -28,10 +28,13 @@ export function fileProblem(f: File) {
   return null;
 }
 
-/** La hoja «Adjuntar»: tomar una foto (la cámara del celular) o elegir un archivo. */
+/** La hoja «Adjuntar»: tomar una foto, elegirla de la galería o elegir un PDF. Fotos y PDF van en
+ *  botones aparte porque, si un mismo campo pide las dos cosas, el celular abre el gestor de archivos
+ *  en vez de la galería (decisión «Adjuntar desde la galería»). */
 export function AttachSheet({ open, onClose, onFiles }: { open: boolean; onClose: () => void; onFiles: (files: File[]) => void }) {
   const camera = useRef<HTMLInputElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const pdf = useRef<HTMLInputElement>(null);
   const take = (input: HTMLInputElement) => {
     const files = Array.from(input.files ?? []);
     input.value = "";
@@ -43,7 +46,9 @@ export function AttachSheet({ open, onClose, onFiles }: { open: boolean; onClose
     <>
       <input ref={camera} type="file" accept="image/*" capture="environment" aria-label="Tomar una foto" className="sr-only"
         tabIndex={-1} onChange={(e) => take(e.currentTarget)} />
-      <input ref={picker} type="file" accept="image/*,application/pdf" multiple aria-label="Elegir un archivo" className="sr-only"
+      <input ref={gallery} type="file" accept="image/*" multiple aria-label="Elegir de la galería" className="sr-only"
+        tabIndex={-1} onChange={(e) => take(e.currentTarget)} />
+      <input ref={pdf} type="file" accept="application/pdf,.pdf" multiple aria-label="Elegir un PDF" className="sr-only"
         tabIndex={-1} onChange={(e) => take(e.currentTarget)} />
       <Sheet title="Adjuntar" open={open} onClose={onClose}>
         <button type="button" onClick={() => camera.current?.click()} className={option}>
@@ -51,10 +56,15 @@ export function AttachSheet({ open, onClose, onFiles }: { open: boolean; onClose
           <span className="flex flex-col"><span className="font-semibold">Tomar una foto</span>
             <span className="text-caption text-muted-foreground">La boleta, el voucher o el recibo</span></span>
         </button>
-        <button type="button" onClick={() => picker.current?.click()} className={option}>
-          <Icon name="folder_open" size="md" />
-          <span className="flex flex-col"><span className="font-semibold">Elegir un archivo</span>
-            <span className="text-caption text-muted-foreground">Foto de hasta 20 MB o PDF de hasta 5 MB</span></span>
+        <button type="button" onClick={() => gallery.current?.click()} className={option}>
+          <Icon name="photo_library" size="md" />
+          <span className="flex flex-col"><span className="font-semibold">Elegir de la galería</span>
+            <span className="text-caption text-muted-foreground">Fotos de hasta 20 MB</span></span>
+        </button>
+        <button type="button" onClick={() => pdf.current?.click()} className={option}>
+          <Icon name="picture_as_pdf" size="md" />
+          <span className="flex flex-col"><span className="font-semibold">Elegir un PDF</span>
+            <span className="text-caption text-muted-foreground">De hasta 5 MB, como la boleta electrónica</span></span>
         </button>
       </Sheet>
     </>
