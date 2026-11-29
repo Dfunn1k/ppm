@@ -133,6 +133,7 @@ const MOBILE_BTN = cn(buttonVariants({ variant: "secondary" }), "gap-1.5 text-bo
 
 export function Recurrente() {
   const id = Number(useParams().id);
+  const panel = usePanel();
   const navigate = useNavigate();
   const me = useMe().data;
   const rec = useRecurring(id);
@@ -161,7 +162,7 @@ export function Recurrente() {
       <div className="-mx-2.5 flex min-h-control items-center justify-between lg:hidden">
         <BackLink to="/mas/recurrentes" label="Volver a Recurrentes" />
         {!done && (
-          <Link to={`/mas/recurrentes/${id}/editar`} aria-label="Cambiar la recurrente" className="grid size-control place-items-center rounded-full hover:bg-muted lg:hidden"><Icon name="edit" size="md" /></Link>
+          <Link to={`/mas/recurrentes/${id}/editar`} state={panel} aria-label="Cambiar la recurrente" className="grid size-control place-items-center rounded-full hover:bg-muted lg:hidden"><Icon name="edit" size="md" /></Link>
         )}
       </div>
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between lg:gap-4">
@@ -172,7 +173,7 @@ export function Recurrente() {
         {/* En la computadora las acciones van arriba, como en el detalle de una cuenta */}
         {!done && (
           <span className="hidden flex-none gap-2 lg:flex">
-            <Link to={`/mas/recurrentes/${id}/editar`} className={DESK_BTN}><Icon name="edit" />Cambiar</Link>
+            <Link to={`/mas/recurrentes/${id}/editar`} state={panel} className={DESK_BTN}><Icon name="edit" />Cambiar</Link>
             <button type="button" onClick={() => state.mutate(paused ? "resume" : "pause")} className={DESK_BTN}>
               <Icon name={paused ? "play_circle" : "pause_circle"} />{paused ? "Reanudar" : "Pausar"}
             </button>

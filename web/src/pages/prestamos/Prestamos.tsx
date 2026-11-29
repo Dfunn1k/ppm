@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { usePanel } from "@/components/AppNav";
+
 import { type AccountRow, useAccounts, useCatalog, useCreateLoan, useLoan, useMe, usePayLoan } from "@/api/hooks";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { Segmented, SheetSelect } from "@/components/Sheet";
@@ -145,6 +147,7 @@ export function NuevoPrestamo() {
 
 export function Prestamo() {
   const id = Number(useParams().id);
+  const panel = usePanel();
   const me = useMe().data;
   const loan = useLoan(id);
   if (!me?.currency || loan.isPending) return <Spinner />;
@@ -193,7 +196,7 @@ export function Prestamo() {
             <Icon name="schedule" size="sm" />
             {l.next.move_id ? "Ya está por confirmar: corrígela con la boleta" : `Se crea por confirmar el ${Number(l.next.occurrence.slice(8))}; corrígela con la boleta`}
           </span>
-          <PrimaryLink to={`/prestamos/${id}/pagar`} className="mt-1">Pagar cuota</PrimaryLink>
+          <PrimaryLink to={`/prestamos/${id}/pagar`} state={panel} className="mt-1">Pagar cuota</PrimaryLink>
         </section>
       )}
       {paidOff && (

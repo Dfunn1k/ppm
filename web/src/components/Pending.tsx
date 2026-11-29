@@ -5,6 +5,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
+
+import { usePanelFor } from "./AppNav";
 import { z } from "zod";
 
 import {
@@ -126,11 +128,12 @@ export function NoticeAmounts({ amounts }: { amounts: string[] }) {
  *  (en la computadora) no va la flecha. */
 export function NoticeItem({ n, today, lang, split }: { n: Notice; today: string; lang: string; split?: boolean }) {
   const v = noticeView(n, today, lang);
+  const panelFor = usePanelFor();
   const [snoozing, setSnoozing] = useState(false);
   const done = useReminderDone();
   return (
     <div className="flex flex-col gap-2 border-b border-border py-2.5">
-      <Link to={v.to} className="flex min-h-control items-center gap-3">
+      <Link to={v.to} state={panelFor(v.to)} className="flex min-h-control items-center gap-3">
         <span className={chip(n.late)}><Icon name={v.icon} /></span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-semibold">{v.name}</span>
@@ -142,7 +145,7 @@ export function NoticeItem({ n, today, lang, split }: { n: Notice; today: string
       <div className="flex flex-wrap gap-2 pl-13">
         {n.kind === "recurring" && (
           <>
-            <Link to={v.to} className={`${small} flex items-center border-primary bg-primary text-primary-foreground`}>
+            <Link to={v.to} state={panelFor(v.to)} className={`${small} flex items-center border-primary bg-primary text-primary-foreground`}>
               {n.amounts[0] && !isNegative(n.amounts[0].amount) ? "Registrar el cobro" : "Registrar el pago"}
             </Link>
             <button type="button" disabled={done.isPending} className={small}

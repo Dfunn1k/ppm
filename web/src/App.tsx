@@ -139,7 +139,7 @@ export function App() {
   if (me.data?.formats) setCurrencyFormats(me.data.formats);
   const location = useLocation();
   const rail = useRail();
-  // Desde la tablet el + abre Registrar (y «Editar», el de un movimiento) en un panel sobre la pantalla de la que viniste
+  // Desde la tablet el + abre Registrar (y Editar y los formularios cortos, lib/panel.ts) en un panel sobre la pantalla de la que viniste
   const background = rail ? (location.state as { background?: Location } | null)?.background : undefined;
   useTheme(me.data);
   useEffect(() => applyIconsOf(me.data?.icons), [me.data]);
@@ -191,6 +191,10 @@ export function App() {
             <Route path="/tarjetas/:id" element={<Tarjeta />} />
             <Route path="/prestamos/:id" element={<Prestamo />} />
           </Route>
+          {/* Las pantallas largas para revisar van al lado de su lista (decisión «Formularios en la computadora») */}
+          <Route path="/tarjetas/:id/estado/:closing" element={<Conciliar />} />
+          <Route path="/cuentas/:id/importar" element={<Importar />} />
+          <Route path="/extractos/:id" element={<Extracto />} />
         </Route>
         {/* El presupuesto: la lista del mes a la izquierda; al entrar, Por asignar al lado */}
         <Route element={<Split list={<Presupuesto />} />}>
@@ -199,8 +203,8 @@ export function App() {
             <Route path="/presupuesto/por-asignar" element={<PorAsignar />} />
             <Route path="/presupuesto/sobres/:id" element={<Sobre />} />
           </Route>
+          <Route path="/presupuesto/repartir" element={<Repartir />} />
         </Route>
-        <Route path="/presupuesto/repartir" element={<Repartir />} />
         <Route element={<WithNav />}>
           <Route path="/presupuesto/cuentas" element={<CuentasPresupuesto />} />
         </Route>
@@ -263,10 +267,7 @@ export function App() {
         <Route path="/cuentas/nueva/tarjeta" element={<NuevaTarjeta />} />
         <Route path="/tarjetas/:id/pagar" element={<PagarTarjeta />} />
         <Route path="/tarjetas/:id/cuotas-antes" element={<CuotasAntes />} />
-        <Route path="/tarjetas/:id/estado/:closing" element={<Conciliar />} />
         <Route path="/cuentas/:id/editar" element={<EditarBanco />} />
-        <Route path="/cuentas/:id/importar" element={<Importar />} />
-        <Route path="/extractos/:id" element={<Extracto />} />
       </Route>
       </Route>
       <Route path="*" element={me.isPending ? <Spinner /> : <Navigate to={home(me.data)} replace />} />
@@ -280,6 +281,20 @@ export function App() {
         <Route path="/registrar/saldo-inicial" element={<RegisterPanel><YaDebia /></RegisterPanel>} />
         {/* Editar se abre en el mismo panel que Registrar, sobre el movimiento (boceto Caso20, 27-nov) */}
         <Route path="/movimientos/:id/editar" element={<RegisterPanel label="Editar movimiento"><EditarMovimiento /></RegisterPanel>} />
+        {/* Los formularios cortos de crear, cambiar o pagar, también en el panel (boceto Caso23, 29-nov) */}
+        <Route path="/registrar/aviso/:id/:occurrence" element={<RegisterPanel><RegistrarAviso /></RegisterPanel>} />
+        <Route path="/mas/recurrentes/:id/editar" element={<RegisterPanel label="Cambiar la recurrente"><EditarRecurrente /></RegisterPanel>} />
+        <Route path="/cuentas/nueva" element={<RegisterPanel label="Nueva cuenta"><NuevaCuenta /></RegisterPanel>} />
+        <Route path="/cuentas/nueva/banco" element={<RegisterPanel label="Nueva cuenta de banco"><NuevaCuentaForm kind="bank" /></RegisterPanel>} />
+        <Route path="/cuentas/nueva/efectivo" element={<RegisterPanel label="Nueva cuenta de efectivo"><NuevaCuentaForm kind="cash" /></RegisterPanel>} />
+        <Route path="/cuentas/nueva/guardo" element={<RegisterPanel label="Plata que guardo de otros"><NuevaGuardo /></RegisterPanel>} />
+        <Route path="/cuentas/nueva/tarjeta" element={<RegisterPanel label="Nueva tarjeta de crédito"><NuevaTarjeta /></RegisterPanel>} />
+        <Route path="/cuentas/nueva/prestamo" element={<RegisterPanel label="Nuevo préstamo"><NuevoPrestamo /></RegisterPanel>} />
+        <Route path="/cuentas/:id/editar" element={<RegisterPanel label="Datos del banco"><EditarBanco /></RegisterPanel>} />
+        <Route path="/tarjetas/:id/pagar" element={<RegisterPanel label="Pagar tarjeta"><PagarTarjeta /></RegisterPanel>} />
+        <Route path="/tarjetas/:id/cuotas-antes" element={<RegisterPanel label="Cuotas de antes de PPM"><CuotasAntes /></RegisterPanel>} />
+        <Route path="/prestamos/:id/pagar" element={<RegisterPanel label="Pagar cuota"><PagarCuota /></RegisterPanel>} />
+        <Route path="/personas/:id/ya-debia" element={<RegisterPanel label="De antes de PPM"><YaDebia /></RegisterPanel>} />
         <Route path="*" element={null} />
       </Routes>
     )}

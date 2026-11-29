@@ -176,6 +176,42 @@ test("Nuevo recurrente: el + arriba de la lista, sin barra de lado, y abre Regis
   }
 });
 
+test("formularios en la computadora: los cortos en el panel y las pantallas de revisar al lado de su lista", async ({ page }) => {
+  await readyUser(page);
+  await page.goto("/cuentas");
+  const bcp = page.getByRole("link", { name: /^BCP/ });
+  // Nueva cuenta: el tipo y luego sus datos, los dos en el panel con la lista detrás (boceto Caso23, 29-nov)
+  await page.getByRole("link", { name: "Nueva cuenta" }).click();
+  const tipo = page.getByRole("dialog", { name: "Nueva cuenta" });
+  await expect(tipo.getByRole("heading", { name: "¿Qué vas a agregar?" })).toBeVisible();
+  await expect(bcp).toBeVisible();
+  await tipo.getByRole("link", { name: /Efectivo o billetera/ }).click();
+  const efectivo = page.getByRole("dialog", { name: "Nueva cuenta de efectivo" });
+  await expect(efectivo).toBeVisible();
+  await expect(page).toHaveURL("/cuentas/nueva/efectivo");
+  await efectivo.getByRole("button", { name: "Elegir otro tipo" }).click();   // vuelve al tipo, en el panel
+  await expect(tipo).toBeVisible();
+  await tipo.getByRole("button", { name: "Cerrar" }).click();                 // y cerrar vuelve a Cuentas
+  await expect(tipo).toBeHidden();
+  await expect(page).toHaveURL("/cuentas");
+  // Al crear, el panel se cierra y queda la cuenta nueva al lado de la lista
+  await page.getByRole("link", { name: "Nueva cuenta" }).click();
+  await page.getByRole("dialog", { name: "Nueva cuenta" }).getByRole("link", { name: /Efectivo o billetera/ }).click();
+  await efectivo.getByLabel("Nombre").fill("Alcancía");
+  await efectivo.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(efectivo).toBeHidden();
+  await expect(page).toHaveURL(/\/cuentas\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Alcancía" })).toBeVisible();
+  await expect(bcp).toBeVisible();
+  // Importar un extracto: al lado de la lista, sin panel, con la cuenta marcada
+  await bcp.click();
+  await page.getByRole("link", { name: /Importar extracto/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Importar extracto" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(bcp).toBeVisible();
+  expect(await page.locator(".pane-detail").count()).toBe(1);
+});
+
 test("etiquetas en escritorio: el reporte se abre al lado y Más › Etiquetas tiene su pantalla", async ({ page }) => {
   await readyUser(page);
   const tag = (await (await page.request.post("/api/tags", { data: { name: "Mudanza" } })).json()).id as number;
