@@ -55,13 +55,16 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
 
   const [who, setWho] = useState<number | null>(editing?.partner_id ?? initialPerson);
   const [accountId, setAccountId] = useState(editing?.account_id ? String(editing.account_id) : "");
-  const [amount, setAmount] = useState(editing ? formatNumber(editing.summary.amount, lang) : "");
+  // Desde un gasto compartido («Registrar que te pagó»): la persona, lo que falta y esa deuda ya elegidos
+  const fromDebt = Number(search.get("deuda")) || null;
+  const [amount, setAmount] = useState(editing ? formatNumber(editing.summary.amount, lang)
+    : search.get("monto") ? formatNumber(search.get("monto")!, lang) : "");
   const focusAmount = useDesktopFocus<HTMLInputElement>();
   const [date, setDate] = useState(editing?.summary.date ?? todayISO());
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing?.summary.ref ?? "");
   const [pending, setPending] = useState(editing ? !editing.summary.posted : false);
-  const [debt, setDebt] = useState<{ id: number; ref: string } | null>(null);
+  const [debt, setDebt] = useState<{ id: number; ref: string } | null>(fromDebt ? { id: fromDebt, ref: "" } : null);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [cardCurrency, setCardCurrency] = useState(editing?.summary.currency ?? "");
@@ -120,7 +123,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const card = (() => {
     if (!person || !value || Number(value) <= 0 || !debtValue || Number(debtValue) <= 0) return null;
     const after = LIMITED.includes(kind) ? subtract(have, debtValue) : add(have, value);
-    const how = debt ? `Se descuenta primero de «${debt.ref}».` : openDebts[0] ? `Se descuenta de la deuda más antigua: «${openDebts[0].ref}».` : "";
+    const how = debt ? `Se descuenta primero de «${openDebts.find((i) => i.line_id === debt.id)?.ref ?? debt.ref}».` : openDebts[0] ? `Se descuenta de la deuda más antigua: «${openDebts[0].ref}».` : "";
     const fx = cross ? " La diferencia con lo que valía la deuda va a Ganancia por tipo de cambio o Costo del cambio." : "";
     switch (kind) {
       case "lend": return [`${first} te quedará debiendo ${money(add(have, owed ?? value))}`,
@@ -170,7 +173,8 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
       debt_currency: cross ? debtCur : null,
       debt_amount: cross ? debtValue : null,
     };
-    save.mutate(body, { onSuccess: (d) => navigate(editing ? `/movimientos/${d.summary.id}` : `/personas/${who}`, { replace: true }) });
+    // Si vino de un gasto compartido, vuelve a él (ya con la persona marcada)
+    save.mutate(body, { onSuccess: (d) => (fromDebt && !editing ? back() : navigate(editing ? `/movimientos/${d.summary.id}` : `/personas/${who}`, { replace: true })) });
   };
 
   return (

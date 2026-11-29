@@ -156,6 +156,28 @@ test("Editar se abre en el panel de Registrar, sobre el movimiento, y al guardar
   await expect(page.getByText("− S/ 30.00").first()).toBeVisible();
 });
 
+test("en un gasto compartido, «Registrar que te pagó» se abre en el panel y al guardar sigues en el gasto", async ({ page }) => {
+  await readyUser(page);
+  const api = page.request;
+  const accounts = await (await api.get("/api/accounts")).json();
+  const bcp = [...accounts.have, ...accounts.owe].find((a: { name: string }) => a.name === "BCP").id;
+  const cats = (await (await api.get("/api/categories?kind=expense")).json()).groups.flatMap((g: { children: { id: number; name: string }[] }) => g.children);
+  const cat = cats.find((c: { name: string }) => c.name === "Restaurantes y delivery").id;
+  const rosa = (await (await api.post("/api/partners", { data: { name: "Rosa Díaz" } })).json()).id;
+  const move = (await (await api.post("/api/moves", { data: { kind: "expense", account_id: bcp, amount: "80", ref: "Pollada", splits: [
+    { category_id: cat, amount: "40" }, { partner_id: rosa, amount: "40" }] } })).json()).summary.id;
+  await page.goto(`/movimientos/${move}`);
+  await page.getByRole("region", { name: "Te debe" }).getByRole("button", { name: /Rosa Díaz/ }).click();
+  await page.getByRole("dialog", { name: "Rosa Díaz" }).getByRole("link", { name: "Registrar que te pagó" }).click();
+  const panel = page.getByRole("dialog", { name: "Registrar" });
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pollada" })).toBeVisible();   // el gasto sigue detrás
+  await panel.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL(`/movimientos/${move}`);
+  await expect(page.getByRole("region", { name: "Te debe" })).toContainText("Ya te pagaron todo");
+});
+
 test("Nuevo recurrente: el + arriba de la lista, sin barra de lado, y abre Registrar en el panel", async ({ page }) => {
   await readyUser(page);
   for (const width of [1024, 1440]) {

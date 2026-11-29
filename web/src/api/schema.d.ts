@@ -4629,6 +4629,8 @@ export interface components {
             ref: string;
             /** Amount */
             amount: string;
+            /** Debt Line Id */
+            debt_line_id?: number | null;
         };
         /** SetupIn */
         SetupIn: {
@@ -5149,6 +5151,8 @@ export interface components {
             maturity_manual?: string | null;
             /** Maturity Closing */
             maturity_closing?: string | null;
+            /** Residual */
+            residual?: string | null;
         };
         /** PendingIn */
         app__routes__moves__PendingIn: {
