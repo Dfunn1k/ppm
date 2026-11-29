@@ -1,9 +1,10 @@
 // La barra de abajo del diseño final: Inicio, Movimientos, el + para registrar (con la cuenta que estás
 // mirando), Cuentas y Más.
-import { Link, NavLink, useLocation } from "react-router";
+import { type Location, Link, NavLink, useLocation } from "react-router";
 
 import { useMe } from "@/api/hooks";
 import { movesLink, rememberMoves } from "@/lib/movesFilter";
+import { opensInPanel } from "@/lib/panel";
 
 import { Icon } from "./ui";
 
@@ -66,10 +67,19 @@ export function registerLink(path: string, homeAccount: number | null | undefine
 }
 
 /** El estado que abre Registrar en el panel, sobre la pantalla en la que estás (desde la tablet; en el
- *  celular no cambia nada). Todo enlace a /registrar lo lleva (decisiones «Escritorio» y «Editar en la computadora»). */
+ *  celular no cambia nada). Todo enlace a algo del panel lo lleva (`lib/panel.ts`; decisiones «Escritorio»,
+ *  «Editar en la computadora» y «Formularios en la computadora»). Ya dentro del panel (de «Nueva cuenta»
+ *  a «Cuenta de banco»), sigue detrás la misma pantalla. */
 export function usePanel() {
   const location = useLocation();
-  return { background: location };
+  const behind = (location.state as { background?: Location } | null)?.background;
+  return { background: behind ?? location };
+}
+
+/** El estado de un enlace: el del panel si `to` se abre ahí, y nada si no (para listas con destinos mezclados). */
+export function usePanelFor() {
+  const panel = usePanel();
+  return (to: string) => (opensInPanel(to) ? panel : undefined);
 }
 
 export function AppNav() {

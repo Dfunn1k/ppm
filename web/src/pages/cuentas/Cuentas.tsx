@@ -1,6 +1,8 @@
 // C1 · Cuentas: lo que realmente tengo, y debajo lo que tengo, lo que guardo de otros y lo que debo.
 import { Link, NavLink, useLocation } from "react-router";
 
+import { usePanel } from "@/components/AppNav";
+
 import { type AccountRow, useAccounts, useMe } from "@/api/hooks";
 import { Avatar } from "@/components/Avatar";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -97,6 +99,7 @@ function rowAmount(a: AccountRow, base: string, lang: string) {
 
 export function Cuentas() {
   const me = useMe().data;
+  const panel = usePanel();
   const accounts = useAccounts();
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   if (!me?.currency || accounts.isPending) return <ListSkeleton />;
@@ -115,7 +118,7 @@ export function Cuentas() {
           <Link to="/personas" aria-label="Personas" className="grid size-control place-items-center rounded-full hover:bg-muted">
             <Icon name="group" size="md" />
           </Link>
-          <Link to="/cuentas/nueva" aria-label="Nueva cuenta"
+          <Link to="/cuentas/nueva" state={panel} aria-label="Nueva cuenta"
             className="grid size-control place-items-center rounded-full bg-secondary text-secondary-foreground">
             <Icon name="add" size="md" />
           </Link>

@@ -16,6 +16,7 @@ import { DateField } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
 import { currencyOption, divide, formatNumber, parseAmount, symbolOf } from "@/lib/money";
 import { AmountField } from "@/pages/cuentas/CuentaForm";
+import { useInPanel } from "@/lib/panel";
 import { useBack } from "@/lib/transitions";
 
 type Side = "owes_me" | "i_owe";
@@ -36,6 +37,7 @@ export function YaDebia({ editing }: { editing?: MoveDetail }) {
   const id = fixed || chosen || 0;
   const navigate = useNavigate();
   const back = useBack();
+  const inPanel = useInPanel();
   const [search] = useSearchParams();
   const me = useMe().data;
   const person = usePartner(id);
@@ -73,7 +75,8 @@ export function YaDebia({ editing }: { editing?: MoveDetail }) {
   return (
     <Screen className="pt-4">
       <div className="-mx-2.5 flex min-h-control items-center justify-between">
-        <IconButton icon="arrow_back" label="Volver" onClick={back} />
+        {/* En el panel, ✕ como en Registrar: la flecha «Volver» se esconde en la computadora */}
+        {inPanel ? <IconButton icon="close" label="Cerrar" onClick={back} /> : <IconButton icon="arrow_back" label="Volver" onClick={back} />}
         <h1 className="pr-2.5 text-label text-muted-foreground">{editing ? "Editar movimiento" : "Saldo inicial"}</h1>
       </div>
       <form noValidate onSubmit={submit} className="flex flex-1 flex-col">

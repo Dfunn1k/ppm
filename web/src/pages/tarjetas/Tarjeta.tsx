@@ -102,7 +102,7 @@ export function Tarjeta() {
           </button>
         )}
         {anyDebt && (
-          <Link to={`/tarjetas/${id}/pagar`}
+          <Link to={`/tarjetas/${id}/pagar`} state={panel}
             className={noDue ? "flex min-h-button items-center justify-between rounded-lg border border-input-line px-5 font-semibold hover:bg-muted" : buttonVariants({ variant: "primary" })}>
             <span>Pagar tarjeta</span><Icon name="arrow_forward" size="md" />
           </Link>
@@ -171,7 +171,7 @@ export function Tarjeta() {
         {d.plans.length === 0 && (
           <span className="pt-3 pb-1 text-caption text-muted-foreground">Cuando compres en cuotas, aquí ves cuánto falta de cada compra.</span>
         )}
-        <Link to={`/tarjetas/${id}/cuotas-antes`} className="flex min-h-12 items-center gap-1.5 font-semibold">
+        <Link to={`/tarjetas/${id}/cuotas-antes`} state={panel} className="flex min-h-12 items-center gap-1.5 font-semibold">
           <Icon name="add" />Cuotas de antes de PPM
         </Link>
       </section>

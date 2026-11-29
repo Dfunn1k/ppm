@@ -171,7 +171,7 @@ export function Persona() {
           <Link to={to("lend")} state={panel} className="flex min-h-control items-center gap-1.5 text-caption font-semibold text-primary-strong">
             <Icon name="volunteer_activism" />Prestarle
           </Link>
-          <Link to={`/personas/${p.id}/ya-debia`} className="flex min-h-control items-center gap-1.5 text-caption font-semibold text-primary-strong">
+          <Link to={`/personas/${p.id}/ya-debia`} state={panel} className="flex min-h-control items-center gap-1.5 text-caption font-semibold text-primary-strong">
             <Icon name="history" />De antes de PPM
           </Link>
         </div>

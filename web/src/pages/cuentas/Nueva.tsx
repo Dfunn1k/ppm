@@ -2,16 +2,27 @@
 import { Link, useNavigate } from "react-router";
 
 import { ApiError, type BankIn, type CashIn, useCatalog, useCreateBank, useCreateCash, useMe } from "@/api/hooks";
+import { usePanel } from "@/components/AppNav";
 import { Icon, Screen } from "@/components/ui";
+import { opensInPanel, useInPanel } from "@/lib/panel";
+import { useBack } from "@/lib/transitions";
 
 import { CuentaForm } from "./CuentaForm";
 
 function Header({ back, label, icon = "arrow_back" }: { back: string; label: string; icon?: string }) {
+  const inPanel = useInPanel();
+  const goBack = useBack();
+  const cls = "grid size-11 place-items-center rounded-full";
   return (
     <div className="-mx-2.5 flex items-center justify-between">
-      <Link to={back} aria-label={icon === "close" ? "Cerrar y volver a cuentas" : "Volver"} className="grid size-11 place-items-center rounded-full">
-        <Icon name={icon} size="md" />
-      </Link>
+      {/* En el panel se vuelve por el historial: la flecha de «Cuenta de banco» vuelve a «Nueva cuenta»
+          (sigue en el panel) y lo demás se vuelve ✕, como en Registrar: cierra el panel y quedas donde estabas.
+          «Volver» a secas no sirve ahí: en la computadora se esconde (styles.css, .pane) */}
+      {inPanel
+        ? opensInPanel(back)
+          ? <button type="button" onClick={goBack} aria-label="Elegir otro tipo" className={cls}><Icon name="arrow_back" size="md" /></button>
+          : <button type="button" onClick={goBack} aria-label="Cerrar" className={cls}><Icon name="close" size="md" /></button>
+        : <Link to={back} aria-label={icon === "close" ? "Cerrar y volver a cuentas" : "Volver"} className={cls}><Icon name={icon} size="md" /></Link>}
       <span className="pr-2.5 text-label text-muted-foreground">{label}</span>
     </div>
   );
@@ -27,6 +38,7 @@ const TYPES = [
 ];
 
 export function NuevaCuenta() {
+  const panel = usePanel();
   return (
     <Screen className="pt-4">
       <Header back="/cuentas" label="Nueva cuenta" icon="close" />
@@ -36,7 +48,7 @@ export function NuevaCuenta() {
       <ul className="flex flex-col">
         {TYPES.map((t) => (
           <li key={t.to}>
-            <Link to={t.to} className="flex min-h-row items-center gap-3.5 border-b border-border py-2.5">
+            <Link to={t.to} state={panel} className="flex min-h-row items-center gap-3.5 border-b border-border py-2.5">
               <span className="grid size-11 flex-none place-items-center rounded-full bg-secondary text-secondary-foreground">
                 <Icon name={t.icon} size="md" />
               </span>

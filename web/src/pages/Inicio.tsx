@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
+import { usePanelFor } from "@/components/AppNav";
 import { Avatar } from "@/components/Avatar";
 import { CategoryChip } from "@/components/CategorySheet";
 import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
@@ -238,6 +239,7 @@ const AMOUNT = /(S\/|US\$|€)\s?[\d.,]+/g;
 
 function PendingCard({ lang, hidden }: { lang: string; hidden: boolean }) {
   const box = usePending().data;
+  const panelFor = usePanelFor();
   if (!box) return null;
   const items = [
     ...box.notices.map((n) => {
@@ -256,7 +258,7 @@ function PendingCard({ lang, hidden }: { lang: string; hidden: boolean }) {
         Pendientes<Pill>{items.length}</Pill>{box.late > 0 && <Pill attention>{box.late === 1 ? "1 vencido" : `${box.late} vencidos`}</Pill>}
       </h2>
       {items.slice(0, 3).map((i) => (
-        <Link key={i.key} to={i.to} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+        <Link key={i.key} to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border">
           <span aria-hidden="true" className={`size-2 flex-none rounded-full ${i.late ? "bg-attention" : "bg-muted-foreground"}`} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{i.title}</span>

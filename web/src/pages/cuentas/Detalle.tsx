@@ -12,6 +12,7 @@ import {
   useSetOpening,
   useUpdateAccount,
 } from "@/api/hooks";
+import { usePanel } from "@/components/AppNav";
 import { Avatar } from "@/components/Avatar";
 import { Button, IconButton } from "@/components/Button";
 import { type Bit, MoveLine, clipBit, pendingBit } from "@/components/MoveBits";
@@ -66,6 +67,8 @@ export function Detalle() {
   const account = useAccount(id);
   const [menu, setMenu] = useState<Menu>(null);
   const table = useDesktop();
+  const navigate = useNavigate();
+  const panel = usePanel();
   if (!me?.currency || account.isPending) return <DetailSkeleton back="/cuentas" />;
   if (account.isError) {
     return (
@@ -127,7 +130,7 @@ export function Detalle() {
           <MenuItem icon="edit" onClick={() => setMenu("rename")}>Renombrar</MenuItem>
           <MenuItem icon="notification_add" onClick={() => setMenu("reminder")}>Agregar recordatorio</MenuItem>
           <MenuItem icon="flag" onClick={() => setMenu("opening")}>Corregir el saldo inicial</MenuItem>
-          {d.bank && <MenuItem icon="tune" to={`/cuentas/${id}/editar`}>Editar banco, número y CCI</MenuItem>}
+          {d.bank && <MenuItem icon="tune" onClick={() => { close(); navigate(`/cuentas/${id}/editar`, { state: panel }); }}>Editar banco, número y CCI</MenuItem>}
           <MenuItem icon="archive" danger onClick={() => setMenu("archive")}>Archivar cuenta</MenuItem>
         </div>
       </Sheet>
@@ -241,12 +244,12 @@ function LineRow({ line: l, lang, table }: { line: AccountDetail["lines"][number
   );
 }
 
-function MenuItem({ icon, children, onClick, to, danger }: {
-  icon: string; children: React.ReactNode; onClick?: () => void; to?: string; danger?: boolean;
+function MenuItem({ icon, children, onClick, danger }: {
+  icon: string; children: React.ReactNode; onClick: () => void; danger?: boolean;
 }) {
   const cls = `flex min-h-12 items-center gap-3 rounded-md px-3 text-left hover:bg-muted ${danger ? "text-destructive" : ""}`;
   const body = <><Icon name={icon} />{children}</>;
-  return to ? <Link to={to} className={cls}>{body}</Link> : <button type="button" onClick={onClick} className={cls}>{body}</button>;
+  return <button type="button" onClick={onClick} className={cls}>{body}</button>;
 }
 
 function RenameSheet({ open, onClose, detail }: { open: boolean; onClose: () => void; detail: AccountDetail }) {
