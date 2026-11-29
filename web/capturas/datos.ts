@@ -14,6 +14,7 @@ export type Ids = {
   loan: number | null;
   partner: number;
   shared: number;
+  lent: number;                    // un préstamo cobrado a medias (cada parte con su estado)
   move: number;
   recurring: number | null;
   post: number | null;
@@ -84,7 +85,9 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   await move({ kind: "expense", account_id: usd, amount: "45.99", rate: "3.72", date: day(6), ref: "Suscripción anual", splits: [{ category_id: cat("Hogar"), amount: "45.99" }] });
 
   const partner = (await json(await api.post("/api/partners", { data: { name: "Luis Pérez" } }), "partner")).id;
-  await move({ kind: "lend", account_id: bcp, amount: "250", partner_id: partner, date: day(40), ref: "Préstamo para el viaje" });
+  const lent = (await move({ kind: "lend", account_id: bcp, amount: "250", partner_id: partner, date: day(40), ref: "Préstamo para el viaje" })).summary.id as number;
+  // Luis devolvió una parte: va a lo más antiguo, este préstamo
+  await move({ kind: "collect", account_id: bcp, amount: "100", partner_id: partner, date: day(20) });
   await move({ kind: "lend", account_id: bcp, amount: "60", partner_id: partner, date: day(5), ref: "Entradas del concierto" });
   // Un gasto compartido entre cuatro: pagaste tú y cada persona te debe su parte (para medir el detalle
   // con una fila por persona y, al editarlo, el bloque Compartido abierto)
@@ -121,5 +124,5 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   }
 
   const files = browser ? await seedFiles(api, browser, bcp, cat) : null;
-  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, recurring: recurringId, post, files };
+  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, post, files };
 }

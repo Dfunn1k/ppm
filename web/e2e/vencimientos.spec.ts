@@ -120,7 +120,9 @@ test("ponerle fecha de vencimiento a un préstamo y verla vencida", async ({ pag
   await expect(page).toHaveURL(`/personas/${luis}`);
   await expect(page.getByText("Sin fecha de vencimiento")).toHaveCount(0);
   await page.getByRole("link", { name: /Para el pasaje/ }).click();
+  // Tocar la parte abre su hoja (cobrar, vencimiento, ver a Luis; decisión «Quién ya pagó», 29-nov)
   await page.getByRole("button", { name: /Sin fecha de vencimiento/ }).click();
+  await page.getByRole("dialog", { name: "Luis Pérez" }).getByRole("button", { name: "Poner vencimiento" }).click();
   await expect(page.getByRole("dialog", { name: "¿Hasta cuándo te paga Luis?" })).toBeVisible();
   await pickInOpenCalendar(page, lima(-3));
   await page.goto(`/personas/${luis}`);
@@ -130,4 +132,32 @@ test("ponerle fecha de vencimiento a un préstamo y verla vencida", async ({ pag
   await page.getByRole("button", { name: /Vencida hace 3 días/ }).click();
   await page.getByRole("button", { name: "Quitar la fecha" }).click();
   await expect(page.getByText(/Vencida/)).toHaveCount(0);
+});
+
+test("un préstamo dice cuánto te pagaron y se cobra lo que falta desde su detalle", async ({ page }) => {
+  await readyUser(page);
+  const luis = (await (await page.request.post("/api/partners", { data: { name: "Luis Pérez" } })).json()).id;
+  await page.goto(`/registrar/persona/lend?persona=${luis}`);
+  await page.getByRole("textbox", { name: "¿Cuánto le prestaste?" }).fill("100");
+  await chooseAccount(page, "Sale de", "BCP");
+  await page.getByLabel("Nota").fill("Para la mudanza");
+  await page.getByRole("button", { name: "Registrar préstamo" }).click();
+  await page.goto(`/registrar/persona/collect?persona=${luis}`);
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("40");
+  await chooseAccount(page, "Entra a", "BCP");
+  await page.getByRole("button", { name: "Registrar cobro" }).click();
+
+  await expect(page).toHaveURL(`/personas/${luis}`);
+  await page.getByRole("link", { name: /Para la mudanza/ }).click();
+  const parte = page.getByRole("region", { name: "Vencimiento" }).getByRole("button");
+  await expect(parte).toContainText(/Sin fecha de vencimiento.*Te pagó S\/ 40\.00.*S\/ 60\.00.*por cobrar/);
+  await parte.click();
+  const hoja = page.getByRole("dialog", { name: "Luis Pérez" });
+  await expect(hoja).toContainText("Te debe por «Para la mudanza»");
+  await expect(hoja).toContainText("Faltan S/ 60.00");
+  await hoja.getByRole("link", { name: "Registrar que te pagó" }).click();
+  await expect(page.getByRole("textbox", { name: "¿Cuánto te pagaron?" })).toHaveValue("60.00");
+  await page.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page.getByRole("heading", { name: "Para la mudanza" })).toBeVisible();   // de vuelta en el préstamo
+  await expect(parte).toContainText(/Te pagó todo el/);
 });
