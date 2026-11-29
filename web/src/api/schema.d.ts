@@ -4730,6 +4730,14 @@ export interface components {
             bank_installments: string | null;
             /** Read */
             read: string;
+            /** Consumed */
+            consumed: string;
+            /** Previous */
+            previous?: string | null;
+            /** Paid */
+            paid: string;
+            /** Previous Ppm */
+            previous_ppm?: string | null;
         };
         /** StatementDetailOut */
         StatementDetailOut: {

@@ -152,13 +152,28 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         {r.currencies.filter((c) => c.bank_subtotal !== null).map((c) => {
           const gap = subtract(c.bank_subtotal!, c.subtotal);
           return (
-            <div key={c.currency} className="grid min-h-control grid-cols-currency-table items-center gap-x-3 border-b border-border text-body-sm tabular-nums">
-              <span className="font-semibold">Subtotal {symbolOf(c.currency)}</span>
-              <span className="text-right">{money(c.subtotal, c.currency)}</span>
-              <span className="text-right">{money(c.bank_subtotal!, c.currency)}</span>
-              <span className={`text-right font-semibold ${Number(gap) === 0 ? "text-income" : "text-attention"}`}>
-                {Number(gap) === 0 ? "Cuadra" : money(gap, c.currency)}
-              </span>
+            <div key={c.currency} className="flex flex-col border-b border-border">
+              <div className="grid min-h-control grid-cols-currency-table items-center gap-x-3 text-body-sm tabular-nums">
+                <span className="font-semibold">Subtotal {symbolOf(c.currency)}</span>
+                <span className="text-right">{money(c.subtotal, c.currency)}</span>
+                <span className="text-right">{money(c.bank_subtotal!, c.currency)}</span>
+                <span className={`text-right font-semibold ${Number(gap) === 0 ? "text-income" : "text-attention"}`}>
+                  {Number(gap) === 0 ? "Cuadra" : money(gap, c.currency)}
+                </span>
+              </div>
+              {/* El subtotal del BCP arrastra lo que debías antes y resta lo que pagaste: de dónde sale el de
+                  PPM (decisión «Conciliación con la deuda anterior», boceto Caso25, opción A) */}
+              {c.previous != null && (Number(c.previous) !== 0 || Number(c.paid) !== 0) && (
+                <dl aria-label={`De dónde sale el subtotal en ${symbolOf(c.currency)} de PPM`}
+                  className="mb-2 ml-3 grid grid-cols-title-amount gap-y-0.5 text-caption text-muted-foreground tabular-nums">
+                  <dt>{isNegative(c.previous) ? "A favor del estado anterior" : "Debías del estado anterior"}</dt>
+                  <dd className="text-right font-semibold text-foreground">{isNegative(c.previous) ? "− " : ""}{money(c.previous.replace("-", ""), c.currency)}</dd>
+                  <dt>Consumos del ciclo</dt>
+                  <dd className="text-right font-semibold text-foreground">{money(c.consumed, c.currency)}</dd>
+                  <dt>Pagaste</dt>
+                  <dd className="text-right font-semibold text-foreground">{Number(c.paid) ? "− " : ""}{money(c.paid, c.currency)}</dd>
+                </dl>
+              )}
             </div>
           );
         })}

@@ -37,6 +37,7 @@ export function screens(ids: Ids): Screen[] {
     s("tarjeta-pagar", `/tarjetas/${ids.card}/pagar`, true),
     s("tarjeta-cuotas-antes", `/tarjetas/${ids.card}/cuotas-antes`, true),
     ids.files ? s("tarjeta-estado", `/tarjetas/${ids.files.statementCard}/estado/${ids.files.closing}`) : null,
+    ids.files ? s("tarjeta-estado-saldo", `/tarjetas/${ids.files.statementCard}/estado/${ids.files.closingNext}`) : null,
     ids.files ? s("extracto", `/extractos/${ids.files.extract}`) : null,
     ids.loan ? s("prestamo", `/prestamos/${ids.loan}`) : null,
     ids.loan ? s("prestamo-pagar", `/prestamos/${ids.loan}/pagar`, true) : null,
