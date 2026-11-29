@@ -763,6 +763,24 @@ export function useReconciliation(id: number, closing: string) {
 }
 
 /** La cuota del banco es distinta: usarla en la compra, o decir que no es esa compra. */
+/** Un cargo del banco que en PPM tiene otro monto: «Cambiarlo» al del banco o «Dejarlo así». */
+export function useSettleFee(id: number, closing: string) {
+  const qc = useQueryClient();
+  const changed = useMovesChanged();
+  return useMutation({
+    mutationFn: async ({ lineId, useBank }: { lineId: number; useBank: boolean }) => {
+      const { data, error, response } = await api.POST("/cards/{card_id}/statements/{closing}/fees/{line_id}",
+        { params: { path: { card_id: id, closing, line_id: lineId } }, body: { use_bank: useBank } });
+      if (!data) fail(response, error);
+      return data;
+    },
+    onSuccess: (d) => {
+      qc.setQueryData([...CARDS, id, "statement", closing], d);
+      return changed();
+    },
+  });
+}
+
 export function useBankInstallment(id: number, closing: string) {
   const qc = useQueryClient();
   const changed = useMovesChanged();

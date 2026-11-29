@@ -299,6 +299,16 @@ class StatementFeeOut(BaseModel):
     name: str
     amount: Decimal
     currency: str
+    id: int
+    settled: Literal["confirmed", "created", "existing", "differs", "kept", "locked"] | None = None
+    move_id: int | None = None
+    ref: str | None = None
+    date: dt.date | None = None
+    ppm_amount: Decimal | None = None
+
+
+class SettleFeeIn(BaseModel):
+    use_bank: bool                  # true: «Cambiarlo» al monto del banco; false: «Dejarlo así»
 
 
 class InstallmentGuessOut(BaseModel):
@@ -378,6 +388,17 @@ def use_bank_installment(card_id: int, closing: dt.date, row_id: int,
                          session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
     try:
         card_statements.use_bank_installment(session.user_id, card_id, closing, row_id)
+    except AccountError as e:
+        raise _http(e) from None
+    return _reconciliation(session.user_id, card_id, closing)
+
+
+@router.post("/cards/{card_id}/statements/{closing}/fees/{line_id}",
+             summary="Un cargo del banco con otro monto en PPM: cambiarlo al del banco o dejarlo así")
+def settle_fee(card_id: int, closing: dt.date, line_id: int, body: SettleFeeIn,
+               session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
+    try:
+        card_statements.settle_fee(session.user_id, card_id, closing, line_id, body.use_bank)
     except AccountError as e:
         raise _http(e) from None
     return _reconciliation(session.user_id, card_id, closing)
