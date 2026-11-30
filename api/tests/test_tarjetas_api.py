@@ -5,8 +5,10 @@ movimientos agrupados por ciclo."""
 from datetime import timedelta
 from decimal import Decimal
 
+import psycopg
 import pytest
 
+from tests.conftest import owner_url
 from tests.test_movimientos_api import HOY, MES, Ana, borrar_usuarios_de_prueba  # noqa: F401
 
 # El corte de la tarjeta de prueba fue hace 3 días: lo de antes ya se factura, lo de después no
@@ -214,6 +216,29 @@ def test_corregir_lo_que_tocaba_pagar(ana: Con):
     r = ana.c.put(f"/cards/{card}/opening", json={"currency": "PEN", "amount": "120"})
     assert r.status_code == 200, r.text
     assert status(r.json()) == ("120.00", "0.00", "120.00")
+
+
+def test_corregir_lo_que_debias_se_queda_en_su_fecha_y_en_cada_moneda(ana: Con):
+    """El detalle trae lo que tocaba pagar al empezar, por moneda; corregirlo no lo mueve al último corte."""
+    card = ana.card(to_pay=[{"currency": "PEN", "amount": "100"}, {"currency": "USD", "amount": "30", "rate": "3.700"}])
+    card = card["account"]["id"]
+    d = ana.detail(card)
+    pen, usd = d["openings"]
+    assert (pen["currency"], pen["amount"], pen["rate"], usd["currency"], usd["amount"], usd["rate"]) == \
+        ("PEN", "100.00", None, "USD", "30.00", "3.700000")
+    on = pen["date"]
+    with psycopg.connect(owner_url()) as c:     # como si la tarjeta se hubiera creado hace dos cortes
+        c.execute("UPDATE account_move SET date = card_last_closing(%s, date - 40) WHERE id = ANY(%s)",
+                  (card, [pen["move_id"], usd["move_id"]]))
+    before = ana.detail(card)["openings"][0]["date"]
+    assert before < on
+    r = ana.c.put(f"/cards/{card}/opening", json={"currency": "PEN", "amount": "150.50"})
+    assert r.status_code == 200, r.text
+    pen2, usd2 = r.json()["openings"]
+    assert (pen2["amount"], pen2["date"]) == ("150.50", before)      # en su fecha, no en el último corte
+    assert (usd2["amount"], usd2["move_id"]) == ("30.00", usd["move_id"])   # la otra moneda no se toca
+    r = ana.c.put(f"/cards/{card}/opening", json={"currency": "USD", "amount": "0"})
+    assert [o["currency"] for o in r.json()["openings"]] == ["PEN"]          # en cero, se quita
 
 
 def test_editar_corte_y_linea(ana: Con):

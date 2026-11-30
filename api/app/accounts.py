@@ -484,7 +484,7 @@ def set_opening(user_id: int, account_id: int, amount: Decimal, on: date | None,
         if kind is None:
             raise AccountError(404, "No encontramos esa cuenta")
         if conn.execute("SELECT 1 FROM account_credit_card WHERE account_id = %s", (account_id,)).fetchone():
-            raise AccountError(400, "Lo que debías al empezar en una tarjeta se corrige en su detalle")
+            raise AccountError(400, "Lo que debías al empezar en una tarjeta se corrige en la tarjeta: ⋮ › Corregir lo que debías al empezar")
         try:
             with conn.transaction():
                 conn.execute("SELECT set_opening_balance(%s, %s, coalesce(%s, user_today()), %s)",

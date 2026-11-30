@@ -109,6 +109,14 @@ class BankChargeIn(BaseModel):
     name: str | None = Field(default=None, max_length=120)
 
 
+class CardOpeningOut(BaseModel):
+    currency: str
+    amount: Decimal
+    date: dt.date
+    rate: Decimal | None
+    move_id: int
+
+
 class CardDetailOut(BaseModel):
     account: AccountRowOut
     bank_id: int | None
@@ -130,6 +138,7 @@ class CardDetailOut(BaseModel):
     rates: list[CardRateOut]
     line_matched: bool
     line_from: dt.date | None
+    openings: list[CardOpeningOut]
 
 
 # --- Entrada ----------------------------------------------------------------------------------

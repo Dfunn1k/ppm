@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { type CardDetail, useAddBankCharge, useArchiveAccount, useCard, useCardDueDate, useCardRate, useMe, useUpdateCard } from "@/api/hooks";
+import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { usePanel } from "@/components/AppNav";
 import { type Bit, MoveLine, clipBit, pendingBit } from "@/components/MoveBits";
 import { Activities, ActivitySheet } from "@/components/Pending";
@@ -26,7 +27,7 @@ import { formatAmount, formatNumber, fromCents, isNegative, isZero, parseAmount,
 import { DetailSkeleton } from "@/components/Skeleton";
 import { useDesktop } from "@/lib/desktop";
 
-type Menu = null | "open" | "rename" | "edit" | "due" | "archive" | "charge" | "rate" | "reminder";
+type Menu = null | "open" | "rename" | "edit" | "due" | "archive" | "charge" | "rate" | "reminder" | "opening";
 type Item = CardDetail["cycles"][number]["items"][number];
 
 export function Tarjeta() {
@@ -261,12 +262,14 @@ export function Tarjeta() {
           <MenuItem icon="notification_add" onClick={() => setMenu("reminder")}>Agregar recordatorio</MenuItem>
           <MenuItem icon="tune" onClick={() => setMenu("edit")}>Editar corte, línea y datos</MenuItem>
           <MenuItem icon="event" onClick={() => setMenu("due")}>Cambiar fecha de pago</MenuItem>
+          <MenuItem icon="flag" onClick={() => setMenu("opening")}>Corregir lo que debías al empezar</MenuItem>
           <MenuItem icon="archive" danger onClick={() => setMenu("archive")}>Archivar tarjeta</MenuItem>
         </div>
       </Sheet>
       <ActivitySheet open={menu === "reminder"} onClose={close} target={{ account_id: id }} />
       <RenameSheet key={`r${menu}`} open={menu === "rename"} onClose={close} card={d} />
       <EditSheet key={`e${menu}`} open={menu === "edit"} onClose={close} card={d} lang={lang} />
+      <CardOpeningSheet cardId={id} open={menu === "opening"} onClose={close} />
       <DueSheet key={`d${menu}`} open={menu === "due"} onClose={close} card={d} />
       <ArchiveSheet open={menu === "archive"} onClose={close} card={d} />
       <ChargeSheet key={`c${menu}`} open={menu === "charge"} onClose={close} card={d} lang={lang} />

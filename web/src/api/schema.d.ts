@@ -2354,6 +2354,8 @@ export interface components {
             line_matched: boolean;
             /** Line From */
             line_from: string | null;
+            /** Openings */
+            openings: components["schemas"]["CardOpeningOut"][];
         };
         /** CardIn */
         CardIn: {
@@ -2385,6 +2387,22 @@ export interface components {
             amount: number | string;
             /** Rate */
             rate?: number | string | null;
+        };
+        /** CardOpeningOut */
+        CardOpeningOut: {
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Rate */
+            rate: string | null;
+            /** Move Id */
+            move_id: number;
         };
         /** CardPatch */
         CardPatch: {
