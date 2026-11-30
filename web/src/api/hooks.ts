@@ -696,6 +696,23 @@ type InstallmentsIn = components["schemas"]["InstallmentsIn"];
 
 const CARDS = ["cards"] as const;
 
+/** Corregir lo que tocaba pagar al empezar, en una moneda (se queda en su fecha). */
+export function useSetCardOpening(id: number) {
+  const qc = useQueryClient();
+  const changed = useMovesChanged();
+  return useMutation({
+    mutationFn: async (body: { currency: string; amount: string; rate: string | null }) => {
+      const { data, error, response } = await api.PUT("/cards/{card_id}/opening", { params: { path: { card_id: id } }, body });
+      if (!data) fail(response, error);
+      return data;
+    },
+    onSuccess: (d) => {
+      qc.setQueryData([...CARDS, id], d);
+      return changed();
+    },
+  });
+}
+
 export function useCard(id: number) {
   return useQuery({
     queryKey: [...CARDS, id],

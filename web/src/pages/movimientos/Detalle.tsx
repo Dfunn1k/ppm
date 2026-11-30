@@ -21,6 +21,7 @@ import { Activities } from "@/components/Pending";
 import { type Maturity, MaturitySheet } from "@/components/MaturitySheet";
 import { Avatar } from "@/components/MoveBits";
 import { DebtParts, type Line as DebtLine, SharedDebtSheet, SharedDebts } from "@/components/SharedDebts";
+import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { Sheet } from "@/components/Sheet";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
@@ -59,6 +60,7 @@ export function DetalleMovimiento() {
   const [picked, setPicked] = useState<DebtLine | null>(null);
   const [pickedOpen, setPickedOpen] = useState(false);
   const [pickedPart, setPickedPart] = useState<string | null>(null);   // en un préstamo en partes, cuál
+  const [cardOpening, setCardOpening] = useState(false);
   const { keys, hints } = useShortcuts();
   if (move.isPending || !me) return <DetailSkeleton back="/movimientos" rows={3} />;
   if (move.isError) {
@@ -99,6 +101,10 @@ export function DetalleMovimiento() {
   const of = d.deferral_of;
   const part = of && of.sequence != null;
   // Lo de antes de PPM con una persona se corrige en su formulario; el saldo inicial de una cuenta, desde la cuenta
+  // El saldo inicial de una tarjeta: «Editar» abre «Corregir lo que debías al empezar» (decisión «Saldo
+  // inicial de una tarjeta», 29-nov)
+  const openingCard = s.kind === "opening" && !s.partner && !locked
+    ? (accounts?.owe ?? []).find((a) => a.card && d.lines.some((l) => l.account_id === a.id))?.id : undefined;
   const editable = s.kind !== "offset" && s.kind !== "write_off" && (s.kind !== "opening" || !!s.partner) && !unclassified && !plan && !cancels
     && !deferral && !of && !locked;
   const canceled = plan?.canceled;
@@ -425,6 +431,9 @@ export function DetalleMovimiento() {
             <p className="text-caption text-muted-foreground">Si lo devolviste o pagaste lo que faltaba. Las cuotas ya facturadas se quedan donde están.</p>
           </>
         )}
+        {openingCard != null && (
+          <Button icon="edit" onClick={() => setCardOpening(true)}>Editar</Button>
+        )}
         {editable && (
           // Desde la tablet, Editar se abre en el panel de Registrar sobre este movimiento (App.tsx)
           <Link to={`/movimientos/${s.id}/editar`} state={{ background: location }}
@@ -467,6 +476,15 @@ export function DetalleMovimiento() {
           heading={shared ? `Su parte de «${s.ref}»` : pickedPart ?? (picked && Number(picked.debit) > 0 ? `Te debe por «${s.ref}»` : `Le debes por «${s.ref}»`)}
           onClose={() => setPickedOpen(false)}
           onDate={(l) => { setPickedOpen(false); dateOf(l); }} />
+      )}
+      {openingCard != null && (
+        <CardOpeningSheet cardId={openingCard} open={cardOpening} onClose={() => setCardOpening(false)}
+          onSaved={(c) => {
+            // Corregirlo lo registra de nuevo: se pasa al nuevo (o a la tarjeta, si quedó en cero)
+            setCardOpening(false);
+            const o = c.openings.find((x) => x.currency === s.currency) ?? c.openings[0];
+            navigate(o ? `/movimientos/${o.move_id}` : `/tarjetas/${openingCard}`, { replace: true });
+          }} />
       )}
       {dating && (
         <MaturitySheet key={dating.line_id} open onClose={() => setDating(null)} item={dating}

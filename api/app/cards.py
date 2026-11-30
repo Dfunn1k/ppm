@@ -103,6 +103,17 @@ class CardDetail:
     rates: list["CardRate"] = field(default_factory=list)   # el ciclo abierto: a cuánto cuentan otras monedas
     line_matched: bool = False   # la línea es la foto del último estado de cuenta, sin nada después
     line_from: dt.date | None = None   # el corte del estado de cuenta de donde parte la línea
+    openings: list["CardOpening"] = field(default_factory=list)   # lo que tocaba pagar al empezar, por moneda
+
+
+@dataclass(frozen=True)
+class CardOpening:
+    """Lo que tocaba pagar al empezar a usar PPM, en una moneda (sin las cuotas de antes de PPM)."""
+    currency: str
+    amount: Decimal
+    date: dt.date
+    rate: Decimal | None         # si no es la base: a cuánto se registró
+    move_id: int
 
 
 @dataclass(frozen=True)
@@ -282,9 +293,24 @@ def detail(user_id: int, card_id: int) -> CardDetail:
         plans = _plans(conn, card_id, last)
         cycles = _cycles(conn, card_id, last, nxt, due)
         charges = _charges(conn, card_id)
+        openings = [CardOpening(*r) for r in conn.execute(_OPENINGS_SQL, (card_id,))]
     return CardDetail(replace(account, card=brief), bank_id, bank_name, brand, last4, closing_day, limit, limit_cur,
                       last, nxt, date_due, status, ln.used, limit - ln.used, plans, cycles, charges,
-                      list(open_rates.values()), ln.matched, ln.statement)
+                      list(open_rates.values()), ln.matched, ln.statement, openings)
+
+
+# Lo que tocaba pagar al empezar: el saldo inicial de la tarjeta en cada moneda (no las cuotas de antes de PPM)
+_OPENINGS_SQL = """
+    SELECT trim(c.name), abs(l.amount_currency), m.date,
+           CASE WHEN l.currency_id <> u.currency_id AND l.amount_currency <> 0
+                THEN round(abs(l.balance / l.amount_currency), 6) END, m.id
+      FROM account_move m
+      JOIN account_move_line l ON l.move_id = m.id AND l.account_id = %s
+      JOIN res_currency c ON c.id = l.currency_id
+      JOIN res_users u ON u.id = m.user_id
+     WHERE EXISTS (SELECT 1 FROM account_move_line x WHERE x.move_id = m.id AND x.account_id = system_account('opening'))
+       AND NOT EXISTS (SELECT 1 FROM account_installment_plan p WHERE p.move_id = m.id)
+     ORDER BY l.currency_id <> u.currency_id, c.name"""
 
 
 def _charges(conn: psycopg.Connection, card_id: int) -> list[BankCharge]:
@@ -323,7 +349,8 @@ def _sell_rate(conn: psycopg.Connection, currency_id: int, rate: Decimal | None,
         raise AccountError(400, f"Falta el tipo de cambio de {code}: escríbelo") from None
 
 
-def _post_openings(conn: psycopg.Connection, card_id: int, openings: list[OpeningAmount]) -> None:
+def _post_openings(conn: psycopg.Connection, card_id: int, openings: list[OpeningAmount],
+                   on: dt.date | None = None) -> None:
     base = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
     seen = set()
     for o in openings:
@@ -336,7 +363,9 @@ def _post_openings(conn: psycopg.Connection, card_id: int, openings: list[Openin
         if o.amount == 0:
             continue
         rate = Decimal(1) if cid == base else _sell_rate(conn, cid, o.rate, o.currency.upper())
-        conn.execute("SELECT post_card_opening(%s, %s, %s, %s)", (card_id, cid, o.amount, rate))
+        # En el corte de antes de `on` (hoy, al crear la tarjeta; al corregirlo, la fecha que ya tenía)
+        conn.execute("SELECT post_card_opening(%s, %s, %s, %s, coalesce(%s, user_today()))",
+                     (card_id, cid, o.amount, rate, on))
 
 
 def create(user_id: int, name: str, closing_day: int, credit_limit: Decimal, bank_id: int | None,
@@ -394,6 +423,15 @@ def set_opening(user_id: int, card_id: int, currency: str, amount: Decimal, rate
         try:
             with conn.transaction():
                 cid = _currency_id(conn, currency)
+                # Se queda en su fecha: corregir el monto no lo mueve al último corte
+                was = conn.execute("""
+                    SELECT m.date FROM account_move m
+                     WHERE EXISTS (SELECT 1 FROM account_move_line l
+                                    WHERE l.move_id = m.id AND l.account_id = %s AND l.currency_id = %s)
+                       AND EXISTS (SELECT 1 FROM account_move_line l
+                                    WHERE l.move_id = m.id AND l.account_id = system_account('opening'))
+                       AND NOT EXISTS (SELECT 1 FROM account_installment_plan p WHERE p.move_id = m.id)
+                     ORDER BY m.date LIMIT 1""", (card_id, cid)).fetchone()
                 conn.execute("""
                     DELETE FROM account_move m
                      WHERE EXISTS (SELECT 1 FROM account_move_line l
@@ -402,7 +440,7 @@ def set_opening(user_id: int, card_id: int, currency: str, amount: Decimal, rate
                                     WHERE l.move_id = m.id AND l.account_id = system_account('opening'))
                        AND NOT EXISTS (SELECT 1 FROM account_installment_plan p WHERE p.move_id = m.id)""",
                              (card_id, cid))
-                _post_openings(conn, card_id, [OpeningAmount(currency, amount, rate)])
+                _post_openings(conn, card_id, [OpeningAmount(currency, amount, rate)], was[0] if was else None)
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
         except psycopg.Error as e:
             raise _translate(e) from None

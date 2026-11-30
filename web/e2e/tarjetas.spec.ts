@@ -267,3 +267,27 @@ test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de d�
   await sale.getByRole("link", { name: "Ver el movimiento" }).click();
   await expect(page.getByText("− S/ 6.73").first()).toBeVisible();
 });
+
+test("corregir lo que debías al empezar: desde el menú de la tarjeta y desde «Editar» del saldo inicial", async ({ page }) => {
+  await readyUser(page);
+  const id = await card(page, "100");
+  await page.goto(`/tarjetas/${id}`);
+  await page.getByRole("button", { name: "Más opciones de la tarjeta" }).click();
+  await page.getByRole("button", { name: "Corregir lo que debías al empezar" }).click();
+  const hoja = page.getByRole("dialog", { name: "Corregir lo que debías al empezar" });
+  await expect(hoja).toContainText("Hoy dice S/ 100.00");
+  await hoja.getByLabel("Lo que tocaba pagar en S/").fill("150");
+  await hoja.getByRole("button", { name: "Guardar" }).click();
+  await expect(hoja).toBeHidden();
+
+  // El movimiento «Saldo inicial»: «Editar» abre la misma hoja y, al guardar, queda en el nuevo
+  const opening = (await (await page.request.get(`/api/cards/${id}`)).json()).openings[0];
+  expect(opening.amount).toBe("150.00");
+  await page.goto(`/movimientos/${opening.move_id}`);
+  await page.getByRole("button", { name: "Editar" }).click();
+  await expect(hoja).toContainText("Hoy dice S/ 150.00");
+  await hoja.getByLabel("Lo que tocaba pagar en S/").fill("175.50");
+  await hoja.getByRole("button", { name: "Guardar" }).click();
+  await expect(page).not.toHaveURL(`/movimientos/${opening.move_id}`);
+  await expect(page.getByText("S/ 175.50").first()).toBeVisible();
+});
