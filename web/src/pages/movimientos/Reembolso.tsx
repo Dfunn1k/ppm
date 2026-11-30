@@ -1,5 +1,7 @@
 // R1 · Reembolso: te devolvieron plata de un gasto. Entra a tu cuenta y resta de la categoría de
-// ese gasto, como una nota de crédito: tu gasto queda neto y tus ingresos no se inflan.
+// ese gasto, como una nota de crédito: tu gasto queda neto y tus ingresos no se inflan. Entra a
+// cualquier cuenta donde registras gastos: efectivo, banco, otra cuenta de dinero o una tarjeta (la
+// devolución baja lo que debes, en la moneda que elijas). Decisión «Reembolso a la tarjeta», 30-nov.
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
@@ -8,12 +10,13 @@ import { CategoryChip, CategorySheet } from "@/components/CategorySheet";
 import { MasHeader } from "@/components/MasTipos";
 import { afterRegister, pickAccount } from "@/lib/startAccount";
 import { RateField, useRateInput } from "@/components/RateField";
-import { SheetSelect } from "@/components/Sheet";
+import { CurrencyChoice, SheetSelect } from "@/components/Sheet";
+import { accountOption } from "@/components/AccountSub";
 import { IconButton } from "@/components/Button";
 import { ErrorAlert, Icon, Optional, PrimaryButton, Spinner } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
-import { formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
+import { currencyOption, formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { useDesktopFocus } from "@/lib/desktop";
 
@@ -35,13 +38,18 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing && editing.summary.ref !== category?.name ? editing.summary.ref : "");
   const [problem, setProblem] = useState<string | null>(null);
+  const [cardCurrency, setCardCurrency] = useState<string | null>(editing?.summary.currency ?? null);
 
   const base = me?.currency ?? "PEN";
-  const accounts: AccountRow[] = overview ? overview.have.filter((a) => a.kind === "cash" || a.kind === "bank") : [];
+  // Las mismas cuentas que Registrar para un gasto: lo que te devuelven entra a donde salió
+  const accounts: AccountRow[] = overview
+    ? [...overview.have, ...overview.owe].filter((a) => ["cash", "bank", "card", "other"].includes(a.kind)) : [];
   const account = editing ? accounts.find((a) => String(a.id) === accountId)
     : pickAccount(accounts, accountId, search.get("cuenta"), me?.home_account_id);
-  const currency = account?.currency ?? base;
-  const rate = useRateInput(currency, base, date, "buy", editing?.rate ? rateText(editing.rate) : null);
+  const card = account?.kind === "card";
+  const currency = card ? (cardCurrency ?? base) : account?.currency ?? base;
+  const side = card || account?.kind === "other" ? "sell" : "buy";   // compra para lo que tienes, venta para lo que debes
+  const rate = useRateInput(currency, base, date, side, editing?.rate ? rateText(editing.rate) : null);
   if (!me?.currency || !overview) return <Spinner />;
   const foreign = currency !== base;
 
@@ -55,7 +63,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
     if (foreign && !(Number(rate.value) > 0)) return setProblem("Escribe el tipo de cambio, como 3.443");
     save.mutate({
       kind: "refund", account_id: account.id, amount: value, date, ref: note.trim() || null, pending: false, later: false,
-      rate: foreign ? rate.value.trim() : null, splits: [{ category_id: category.id, amount: value }], lines: [],
+      currency: card ? currency : null, rate: foreign ? rate.value.trim() : null, splits: [{ category_id: category.id, amount: value }], lines: [],
     }, { onSuccess: (d) => navigate(editing ? `/movimientos/${d.summary.id}` : afterRegister(location.state), { replace: true }) });
   };
 
@@ -77,7 +85,17 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
         </label>
         <div className="mt-2 flex flex-col">
           <SheetSelect label="Entra a" sheetTitle="¿A qué cuenta entró?" value={account ? String(account.id) : ""} onChange={setAccountId}
-            options={accounts.map((a) => ({ value: String(a.id), label: a.name, hint: a.subtitle ?? undefined }))} />
+            options={accounts.map((a) => ({
+              value: String(a.id), label: a.name,
+              ...(a.kind === "card" ? { hint: a.subtitle ?? "Tarjeta de crédito" } : accountOption(a)),
+              right: a.kind === "card" ? undefined : formatAmount(a.balances[0]?.amount ?? "0.00", symbolOf(a.currency ?? base), lang),
+            }))} />
+          {card && me.currencies.length > 1 && (
+            <div className="mt-3">
+              <CurrencyChoice label="Moneda" size="sm" value={currency} onChange={setCardCurrency}
+                options={me.currencies.map(currencyOption)} />
+            </div>
+          )}
           {foreign && <div className="mt-3 border-b border-border pb-3"><RateField input={rate} currency={currency} /></div>}
           <button type="button" aria-haspopup="dialog" onClick={() => setPicking(true)} className="flex min-h-row items-center gap-3 border-b border-border text-left">
             {category ? <CategoryChip category={category} /> : (
@@ -103,7 +121,8 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
           <div className="mt-3 flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3">
             <span className="font-semibold">Resta de {category.name}</span>
             <span className="text-caption text-muted-foreground">
-              Tu gasto en esa categoría baja{amount ? ` ${formatAmount(parseAmount(amount, lang) ?? "0", symbolOf(currency), lang)}` : ""}. No cuenta como ingreso.
+              Tu gasto en esa categoría baja{amount ? ` ${formatAmount(parseAmount(amount, lang) ?? "0", symbolOf(currency), lang)}` : ""}
+              {card ? " y lo que debes en la tarjeta, también" : ""}. No cuenta como ingreso.
             </span>
           </div>
         )}
