@@ -91,6 +91,43 @@ test("un gasto con tarjeta en 6 cuotas: cada cuota se factura en su corte", asyn
   await expect(page.getByRole("button", { name: "Borrar la compra y sus cuotas" })).toBeVisible();
 });
 
+test("un reembolso entra a la tarjeta, en soles o en dólares, y baja lo que debes", async ({ page }) => {
+  await readyUser(page);
+  const id = await card(page);
+  const status = async () => ((await (await page.request.get(`/api/cards/${id}`)).json()).status as
+    { currency: string; total_debt: string }[]).reduce((o, s) => ({ ...o, [s.currency]: s.total_debt }), {} as Record<string, string>);
+  await page.goto(`/registrar?cuenta=${id}`);
+  await page.getByRole("textbox", { name: "¿Cuánto gastaste?" }).fill("200");
+  await page.getByRole("button", { name: /En qué/ }).first().click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Hogar" }).click();
+  await page.getByRole("button", { name: "Registrar gasto" }).click();
+  await expect(page).toHaveURL("/movimientos");
+
+  // La tarjeta está entre las cuentas de «Entra a» (decisión «Reembolso a la tarjeta»)
+  await page.goto("/registrar/reembolso");
+  await page.getByRole("button", { name: /^Entra a/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: /Visa BBVA/ }).click();
+  await page.getByRole("textbox", { name: "¿Cuánto te devolvieron?" }).fill("50");
+  await page.getByRole("button", { name: /De qué gasto/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Hogar" }).click();
+  await expect(page.getByText("y lo que debes en la tarjeta, también")).toBeVisible();
+  await page.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page).toHaveURL("/movimientos");
+  expect((await status())["PEN"]).toBe("150.00");
+
+  // En dólares: la moneda se elige como en un gasto con tarjeta
+  await page.goto(`/registrar/reembolso?cuenta=${id}`);
+  await expect(page.getByRole("button", { name: /^Entra a/ })).toContainText("Visa BBVA");
+  await page.getByRole("radio", { name: "Dólares" }).click();
+  await page.getByRole("textbox", { name: "¿Cuánto te devolvieron?" }).fill("10");
+  await page.getByRole("button", { name: /De qué gasto/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Hogar" }).click();
+  await page.getByLabel("Tipo de cambio").fill("3.750");
+  await page.getByRole("button", { name: "Registrar reembolso" }).click();
+  await expect(page).toHaveURL("/movimientos");
+  expect((await status())["USD"]).toBe("-10.00");
+});
+
 test("pagar la tarjeta desde el banco deja nada por pagar", async ({ page }) => {
   await readyUser(page);
   const id = await card(page, "300");
