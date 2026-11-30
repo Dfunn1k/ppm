@@ -505,6 +505,8 @@
 
 /* Una tabla chica por moneda (Conciliar): el nombre y tres montos */
 @utility grid-cols-currency-table { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+/* …y en un panel muy angosto: el nombre y la diferencia arriba, PPM y el banco debajo */
+@utility grid-cols-currency-narrow { grid-template-columns: minmax(0, 1fr) auto auto; }
 
 /* La portada de acceso en la computadora (Entrar, Crear cuenta, Recuperar): el panel oscuro con
    «Pan para mayo» crece con la ventana, entre un mínimo y un máximo */

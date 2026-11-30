@@ -8,9 +8,11 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from app import card_pdf
+from tests.conftest import owner_url
 from tests.test_estado_de_cuenta_api import upload
 from tests.test_movimientos_api import borrar_usuarios_de_prueba  # noqa: F401
 from tests.test_tarjetas_api import Con
@@ -109,3 +111,85 @@ def test_un_pdf_que_no_es_de_bcp_ni_de_bbva(ana: Con, pdf):
     card = ana.card(closing_day=10)["account"]["id"]
     r = upload(ana, card, "Estado de cuenta de otro banco", status=400)
     assert "Por ahora PPM lee los de tarjetas BCP, BBVA e Interbank" in r["detail"]
+
+
+def platinum_de_dany(ana: Con, debias: str, pago_en_dolares: bool = True) -> int:
+    """La Visa Platinum como la registró Dany: lo que debías al empezar (en el corte del 10 oct), la
+    cuota 2/3 de la Tienda como cuota de antes de PPM, las compras y los pagos de noviembre."""
+    card = ana.card(name="Visa Platinum", closing_day=10, credit_limit="3300", last4="1111",
+                    to_pay=[{"currency": "PEN", "amount": debias},
+                            {"currency": "USD", "amount": "76.07", "rate": "3.700"}])["account"]["id"]
+    r = ana.c.post(f"/cards/{card}/installments", json={"currency": "PEN", "each": "112.93", "n": 2, "ref": "Tienda"})
+    assert r.status_code == 201, r.text
+    with psycopg.connect(owner_url()) as c:     # creada antes del corte de noviembre
+        c.execute("ALTER TABLE account_move DISABLE TRIGGER trg_plan_move_locked")
+        c.execute("""UPDATE account_move m SET date = '2026-10-10' WHERE EXISTS (
+                         SELECT 1 FROM account_move_line l WHERE l.move_id = m.id AND l.account_id = %s)""", (card,))
+        c.execute("""UPDATE account_installment_plan_line pl SET closing_date = (DATE '2026-11-10' + (pl.sequence - 1) * 30)
+                       FROM account_installment_plan p WHERE p.id = pl.plan_id AND p.card_account_id = %s""", (card,))
+        c.execute("ALTER TABLE account_move ENABLE TRIGGER trg_plan_move_locked")
+    for on, amount in COMPRAS:
+        ana.buy(card, amount, on)
+    ana.register(kind="transfer", account_id=ana.bcp, to_account_id=card, amount="1780.00", date="2026-10-31")
+    if pago_en_dolares:
+        ana.register(kind="transfer", account_id=ana.bbva, to_account_id=card, amount="76.07", currency="USD",
+                     date="2026-11-04")
+    return card
+
+
+def test_el_total_facturado_explica_los_7_19_de_lo_que_debias_al_empezar(ana: Con, pdf):
+    """Decisión «Conciliación del total facturado» (29-nov): con lo que debías al empezar en 1,176.87 (los
+    7.19 de intereses ya sumados), PPM facturaba S/ 762.70 y el banco S/ 755.51; con 1,169.68 cuadra."""
+    card = platinum_de_dany(ana, "1176.87")
+    r = upload(ana, card, TEXT)
+    pen = {c["currency"]: c for c in r["currencies"]}["PEN"]
+    assert pen["subtotal"] == pen["bank_subtotal"] == "1352.93"          # el subtotal cuadra…
+    # Los dos cargos del banco quedan registrados (antes, el segundo salía como «periodo cerrado»)
+    assert [(f["name"], f["settled"]) for f in r["fees"]] == \
+        [("Intereses y gastos del periodo anterior", "created"), ("Seguro de desgravamen", "created")]
+    t = pen["total"]                                                      # …pero el total no
+    assert (t["ppm"], t["bank"], t["previous"], t["bank_previous"]) == ("762.70", "755.51", "1176.87", "1169.68")
+    assert (t["purchases"], t["bank_purchases"], t["fees"], t["bank_fees"], t["paid"], t["bank_paid"]) == \
+        ("1352.93", "1352.93", "12.90", "12.90", "1780.00", "1780.00")
+    assert (t["opening_fix"], t["from_cycle"]) == ("1169.68", None)
+    e = r["explanations"]
+    assert e[0] == ("Total facturado en S/: PPM tiene S/ 7.19 más que el banco. Lo que debías al empezar en PPM "
+                    "(S/ 1,176.87) no es el saldo anterior del banco (S/ 1,169.68).")
+    assert e[1] == ("Son justo los intereses y gastos del periodo anterior que cobra este estado: puede que ya "
+                    "estuvieran sumados en lo que debías al empezar.")
+    assert "Total facturado en US$: cuadra al céntimo." in e
+
+    # Corregido a lo que dice el banco, cuadra
+    r = ana.c.put(f"/cards/{card}/opening", json={"currency": "PEN", "amount": t["opening_fix"]})
+    assert r.status_code == 200, r.text
+    r = ana.c.get(f"/cards/{card}/statements/{CORTE}").json()
+    t = {c["currency"]: c for c in r["currencies"]}["PEN"]["total"]
+    assert (t["ppm"], t["bank"], t["previous"], t["opening_fix"]) == ("755.51", "755.51", "1169.68", None)
+    assert r["explanations"][0] == "Total facturado en S/: cuadra al céntimo."
+
+
+def test_un_estado_bbva_importado_antes_saca_el_saldo_anterior_de_sus_numeros(ana: Con, pdf):
+    card = platinum_de_dany(ana, "1176.87")
+    upload(ana, card, TEXT)
+    with psycopg.connect(owner_url()) as c:
+        c.execute("UPDATE account_credit_card_statement_currency SET bank_previous = NULL WHERE card_account_id = %s", (card,))
+    r = ana.c.get(f"/cards/{card}/statements/{CORTE}").json()
+    t = {c["currency"]: c for c in r["currencies"]}["PEN"]["total"]
+    assert (t["bank_previous"], t["opening_fix"]) == ("1169.68", "1169.68")
+
+
+def test_el_lector_bbva_informa_el_saldo_anterior_sin_arrastrarlo():
+    by = {c.currency: c for c in card_pdf.parse_text(TEXT).currencies}
+    assert (by["PEN"].previous, by["USD"].previous) == (Decimal("1169.68"), Decimal("76.07"))
+    assert not by["PEN"].carries
+
+
+def test_si_falta_un_pago_en_ppm_lo_dice(ana: Con, pdf):
+    card = platinum_de_dany(ana, "1169.68", pago_en_dolares=False)
+    r = upload(ana, card, TEXT)
+    t = {c["currency"]: c for c in r["currencies"]}["USD"]["total"]
+    assert (t["ppm"], t["bank"], t["paid"], t["bank_paid"], t["opening_fix"]) == ("76.07", "0.00", "0.00", "76.07", None)
+    assert "Total facturado en S/: cuadra al céntimo." in r["explanations"]
+    i = r["explanations"].index("Total facturado en US$: PPM tiene US$ 76.07 más que el banco.")
+    assert r["explanations"][i + 1] == ("En PPM pagaste US$ 0.00 en este ciclo y el banco recibió US$ 76.07: revisa si "
+                                        "falta un pago en PPM.")

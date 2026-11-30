@@ -47,9 +47,12 @@ class ParsedCurrency:
     subtotal: Decimal | None = None
     billed: Decimal | None = None          # monto total facturado
     installments: Decimal | None = None    # saldo de compras en cuotas
-    # Lo que debías del estado anterior, si el subtotal del banco lo arrastra (el BCP: SUB TOTAL = saldo
-    # anterior + consumos − pagos). Vacío en los que no (BBVA, Interbank: su subtotal es solo de consumos)
+    # Lo que debías del estado anterior, como lo imprime el banco (BCP: SALDO ANTERIOR; BBVA: SALDO
+    # UTILIZADO PERIODO ANTERIOR; Interbank: «Debías en el estado de cuenta anterior»)
     previous: Decimal | None = None
+    # Si el subtotal del banco lo arrastra (el BCP: SUB TOTAL = saldo anterior + consumos − pagos). En el
+    # BBVA y el Interbank el subtotal es solo de consumos: el saldo anterior es un dato aparte
+    carries: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +110,8 @@ def _page_text(page, fit: bool) -> str:
 def _balances(p: ParsedStatement) -> bool:
     """Lo leído (y lo que debías antes, si el subtotal lo arrastra) cuadra con el subtotal del banco en
     cada moneda que lo trae."""
-    return all(sum((x.amount for x in p.lines if x.kind == "move" and x.currency == c.currency), c.previous or Decimal(0))
+    return all(sum((x.amount for x in p.lines if x.kind == "move" and x.currency == c.currency),
+                   (c.previous or Decimal(0)) if c.carries else Decimal(0))
                == c.subtotal for c in p.currencies if c.subtotal is not None)
 
 

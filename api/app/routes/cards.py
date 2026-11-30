@@ -302,6 +302,23 @@ class StatementCurrencyOut(BaseModel):
     previous: Decimal | None = None    # si el subtotal del banco arrastra lo que debías antes: cuánto
     paid: Decimal                      # …y lo que pagaste en el ciclo, en esta moneda
     previous_ppm: Decimal | None = None
+    total: "StatementTotalOut | None" = None   # el total facturado: PPM contra el banco, con su desglose
+
+
+class StatementTotalOut(BaseModel):
+    ppm: Decimal                       # lo que la tarjeta tenía por pagar en la fecha de corte
+    bank: Decimal                      # el pago total del banco
+    previous: Decimal                  # debías al empezar el ciclo, en PPM
+    purchases: Decimal                 # compras y cuotas
+    fees: Decimal                      # cargos del banco
+    paid: Decimal                      # lo que pagaste (positivo)
+    bank_previous: Decimal | None      # el saldo anterior del banco (None: no se sabe)
+    bank_purchases: Decimal
+    bank_fees: Decimal
+    bank_paid: Decimal
+    opening_fix: Decimal | None = None     # la diferencia sale de tu saldo inicial: a cuánto corregirlo
+    from_cycle: dt.date | None = None      # …o de un ciclo anterior en PPM: su corte
+    from_statement: bool = False           # …que tiene su estado de cuenta importado
 
 
 class StatementFeeOut(BaseModel):
@@ -345,6 +362,9 @@ class StatementInstallmentOut(BaseModel):
     id: int                              # la fila del «Detalle plan cuotas»
     differs: InstallmentGuessOut | None  # sin par: una compra tuya que casi es, con otra cuota
     not_split: bool = False              # tuya, en un periodo cerrado: no se dividió en capital e interés
+
+
+StatementCurrencyOut.model_rebuild()
 
 
 class ReconciliationOut(BaseModel):

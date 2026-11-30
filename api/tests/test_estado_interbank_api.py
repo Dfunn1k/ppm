@@ -60,6 +60,8 @@ def test_el_lector_interbank_lee_el_texto_del_pdf():
     assert (by["PEN"].billed, by["PEN"].subtotal, by["PEN"].installments) == \
         (Decimal("1811.70"), Decimal("1847.61"), Decimal("80.65"))
     assert (by["USD"].billed, by["USD"].subtotal) == (Decimal("0.00"), Decimal("0.00"))
+    # «Debías en el estado de cuenta anterior»: un dato aparte, el subtotal no lo arrastra
+    assert (by["PEN"].previous, by["USD"].previous, by["PEN"].carries) == (Decimal("1650.58"), Decimal("0.00"), False)
     moves = [x for x in p.lines if x.kind == "move"]
     assert len(moves) == 25 and sum(x.amount for x in moves) == Decimal("1847.61")
     assert (moves[0].date, moves[0].name) == (date(2026, 10, 21), "MDOPAGO*FREEPASS")

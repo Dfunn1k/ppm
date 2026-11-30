@@ -189,7 +189,8 @@ def parse(text: str) -> ParsedStatement:
         if c in billed and c in previous:
             sub = (billed[c] - previous[c]
                    - sum((x.amount for x in fees + payments if x.currency == c), Decimal(0)))
-        currencies.append(ParsedCurrency(c, sub, billed.get(c), pending.get(c)))
+        # El saldo del periodo anterior es un dato aparte: el subtotal (calculado) es solo de compras y cuotas
+        currencies.append(ParsedCurrency(c, sub, billed.get(c), pending.get(c), previous.get(c)))
     lines_out.sort(key=lambda x: x.date)
     return ParsedStatement("BBVA", last4, date_from, closing, date_due, limit, used, available, currencies,
                            lines_out, plans, unread)
