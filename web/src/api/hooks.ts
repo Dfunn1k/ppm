@@ -1276,10 +1276,22 @@ export function useSaveRecurring(id?: number) {
 export function useRecurringState(id: number) {
   const changed = useRecurringChanged();
   return useMutation({
-    mutationFn: async (action: "pause" | "resume" | "end") => {
+    mutationFn: async (action: "pause" | "resume" | "end" | "restart") => {
       const { error, response } = await api.POST("/recurring/{recurring_id}/state", {
         params: { path: { recurring_id: id } }, body: { action },
       });
+      if (!response.ok) fail(response, error);
+    },
+    onSuccess: () => changed(),
+  });
+}
+
+/** Borrar una recurrente terminada: lo que ya registró se queda en Movimientos. */
+export function useDeleteRecurring(id: number) {
+  const changed = useRecurringChanged();
+  return useMutation({
+    mutationFn: async () => {
+      const { error, response } = await api.DELETE("/recurring/{recurring_id}", { params: { path: { recurring_id: id } } });
       if (!response.ok) fail(response, error);
     },
     onSuccess: () => changed(),

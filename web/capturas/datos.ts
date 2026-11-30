@@ -17,6 +17,7 @@ export type Ids = {
   lent: number;                    // un préstamo cobrado a medias (cada parte con su estado)
   move: number;
   recurring: number | null;
+  ended: number | null;            // una recurrente terminada (Volver a empezar y Borrar)
   post: number | null;
   files: FileIds | null;           // solo la persona de las pantallas: el estado de cuenta y el extracto
 };
@@ -105,6 +106,14 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
     move: { kind: "expense", account_id: bcp, amount: "89.90", ref: "Internet", splits: [{ category_id: cat("Internet y teléfono"), amount: "89.90" }] },
     rule: { interval: "month" }, mode: "reminder" } });
   if (rec.ok()) recurringId = (await rec.json()).id;
+  let ended: number | null = null;
+  const gym = await api.post("/api/recurring", { data: {
+    move: { kind: "expense", account_id: bcp, amount: "120", ref: "Gimnasio", splits: [{ category_id: cat("Deporte"), amount: "120" }] },
+    rule: { interval: "month" }, mode: "auto" } });
+  if (gym.ok()) {
+    ended = (await gym.json()).id;
+    await api.post(`/api/recurring/${ended}/state`, { data: { action: "end" } });
+  }
 
   let loan: number | null = null;
   const l = await api.post("/api/loans", { data: { name: "Préstamo personal", bank_id: bank("Interbank"), currency: "PEN", fresh: false,
@@ -124,5 +133,5 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   }
 
   const files = browser ? await seedFiles(api, browser, bcp, cat) : null;
-  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, post, files };
+  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, ended, post, files };
 }

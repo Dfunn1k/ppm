@@ -55,7 +55,7 @@ class OccurrenceIn(BaseModel):
 
 
 class StateIn(BaseModel):
-    action: Literal["pause", "resume", "end"]
+    action: Literal["pause", "resume", "end", "restart"]   # restart: volver a empezar una terminada
 
 
 class LoanIn(BaseModel):
@@ -245,7 +245,17 @@ def update(recurring_id: int, body: RecurringIn, session: CurrentSession = Depen
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/recurring/{recurring_id}/state", summary="Pausar, reanudar o terminar")
+@router.delete("/recurring/{recurring_id}", status_code=status.HTTP_204_NO_CONTENT,
+               summary="Borrar una recurrente terminada (lo que ya registró se queda)")
+def delete(recurring_id: int, session: CurrentSession = Depends(current_session)) -> Response:
+    try:
+        recurring.delete(session.user_id, recurring_id)
+    except AccountError as e:
+        raise _http(e) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/recurring/{recurring_id}/state", summary="Pausar, reanudar, terminar o volver a empezar")
 def set_state(recurring_id: int, body: StateIn, session: CurrentSession = Depends(current_session)) -> Response:
     try:
         recurring.set_state(session.user_id, recurring_id, body.action)

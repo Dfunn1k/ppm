@@ -3,19 +3,20 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router";
 
-import { type RecurringNext, type RecurringRow, useMe, useOccurrence, useRecurring, useRecurringList, useRecurringState } from "@/api/hooks";
+import { type RecurringNext, type RecurringRow, useDeleteRecurring, useMe, useOccurrence, useRecurring, useRecurringList, useRecurringState } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
 import { CategoryChip } from "@/components/CategorySheet";
 import { Avatar } from "@/components/MoveBits";
 import { TagChips } from "@/components/Tags";
 import { DateField } from "@/components/DateSheet";
 import { Segmented, Sheet } from "@/components/Sheet";
-import { buttonVariants } from "@/components/Button";
+import { Button, buttonVariants } from "@/components/Button";
 import { BackLink } from "@/components/PageHeader";
 import { SectionHeading } from "@/components/SectionHeading";
 import { ErrorAlert, type Fact, Facts, Icon, PrimaryButton, Spinner, Status } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
 import { add, formatAmount, isNegative, parseAmount, symbolOf } from "@/lib/money";
+import { useBack } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
 import { MODE_ICON, MODE_NAME, ruleText } from "@/lib/recurrence";
 
@@ -140,6 +141,9 @@ export function Recurrente() {
   const state = useRecurringState(id);
   const [picked, setPicked] = useState<RecurringNext | null>(null);
   const [ending, setEnding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const remove = useDeleteRecurring(id);
+  const back = useBack();
   if (!me?.currency || rec.isPending) return <Spinner />;
   if (rec.isError) return <main className="mx-auto max-w-md px-6 pt-8"><ErrorAlert>{rec.error.message}</ErrorAlert></main>;
   const lang = me.lang ?? "es-PE";
@@ -171,6 +175,14 @@ export function Recurrente() {
           <span>{ruleText(rule)}</span>
         </span>
         {/* En la computadora las acciones van arriba, como en el detalle de una cuenta */}
+        {done && (
+          <span className="hidden flex-none gap-2 lg:flex">
+            <button type="button" onClick={() => state.mutate("restart")} className={DESK_BTN}><Icon name="play_circle" />Volver a empezar</button>
+            {!row.loan_account_id && (
+              <button type="button" onClick={() => setDeleting(true)} className={`${DESK_BTN} text-destructive`}><Icon name="delete" />Borrar</button>
+            )}
+          </span>
+        )}
         {!done && (
           <span className="hidden flex-none gap-2 lg:flex">
             <Link to={`/mas/recurrentes/${id}/editar`} state={panel} className={DESK_BTN}><Icon name="edit" />Cambiar</Link>
@@ -218,6 +230,28 @@ export function Recurrente() {
             </Link>
           ))}
         </section>
+      )}
+
+      {/* Terminada: se puede volver a empezar o borrar (decisión «Una recurrente terminada», boceto Caso26) */}
+      {done && (
+        <>
+          <div role="status" className="mt-4 flex gap-2.5 rounded-md bg-muted p-3 text-caption">
+            <Icon name="stop_circle" />
+            <span>Terminada: ya no se crea nada. Puedes volver a empezarla desde la próxima fecha{row.loan_account_id ? "" : " o borrarla"}.</span>
+          </div>
+          {/* Uno debajo del otro: «Volver a empezar» no entra a lo ancho de media pantalla */}
+          <div className="mt-4 grid gap-3 lg:hidden">
+            <button type="button" onClick={() => state.mutate("restart")} className={MOBILE_BTN}>
+              <Icon name="play_circle" />Volver a empezar
+            </button>
+            {!row.loan_account_id && (
+              <button type="button" onClick={() => setDeleting(true)} className={cn(MOBILE_BTN, "text-destructive")}>
+                <Icon name="delete" />Borrar
+              </button>
+            )}
+          </div>
+          {state.error && <div className="mt-3"><ErrorAlert>{state.error.message}</ErrorAlert></div>}
+        </>
       )}
 
       {paused && (
@@ -294,12 +328,30 @@ export function Recurrente() {
       )}
 
       <Sheet title="¿Terminar esta recurrente?" open={ending} onClose={() => setEnding(false)}>
-        <p className="mx-1 text-muted-foreground">Ya no se crea nada más. Lo ya registrado se queda en Movimientos.</p>
-        <div className="mx-1 mt-4">
+        <p className="mx-1 text-muted-foreground">
+          Ya no se crea nada más; lo ya registrado se queda en Movimientos. Si es solo por un tiempo, mejor pausarla:
+          la reanudas cuando quieras, desde donde estaba.
+        </p>
+        <div className="mx-1 mt-4 flex flex-col gap-3">
           <PrimaryButton type="button" pending={state.isPending}
             onClick={() => state.mutate("end", { onSuccess: () => navigate("/mas/recurrentes", { replace: true }) })}>
             Terminar
           </PrimaryButton>
+          <Button variant="secondary" start="pause_circle" disabled={state.isPending}
+            onClick={() => state.mutate("pause", { onSuccess: () => setEnding(false) })}>
+            Mejor pausarla
+          </Button>
+        </div>
+      </Sheet>
+      <Sheet title="¿Borrar esta recurrente?" open={deleting} onClose={() => setDeleting(false)}>
+        <p className="mx-1 text-muted-foreground">Sale de Recurrentes y de la tarjeta. Lo que ya registró se queda en Movimientos.</p>
+        <div className="mx-1 mt-4 flex flex-col gap-2">
+          {remove.error && <ErrorAlert>{remove.error.message}</ErrorAlert>}
+          <Button variant="destructive" icon="delete" pending={remove.isPending}
+            onClick={() => remove.mutate(undefined, { onSuccess: () => { setDeleting(false); back(); } })}>
+            Borrar
+          </Button>
+          <Button variant="ghost" onClick={() => setDeleting(false)}>Cancelar</Button>
         </div>
       </Sheet>
       {picked && (

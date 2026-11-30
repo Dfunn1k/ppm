@@ -1222,7 +1222,8 @@ export interface paths {
         /** Cambiarla desde la próxima fecha */
         put: operations["update_recurring__recurring_id__put"];
         post?: never;
-        delete?: never;
+        /** Borrar una recurrente terminada (lo que ya registró se queda) */
+        delete: operations["delete_recurring__recurring_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1237,7 +1238,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pausar, reanudar o terminar */
+        /** Pausar, reanudar, terminar o volver a empezar */
         post: operations["set_state_recurring__recurring_id__state_post"];
         delete?: never;
         options?: never;
@@ -4736,7 +4737,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "pause" | "resume" | "end";
+            action: "pause" | "resume" | "end" | "restart";
         };
         /** StatementCurrencyOut */
         StatementCurrencyOut: {
@@ -8195,6 +8196,37 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_recurring__recurring_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurring_id: number;
+            };
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -138,3 +138,36 @@ test("un gasto que se repite, compartido con Luis: cada vez te debe su parte", a
   await expect(page.getByRole("region", { name: "Te debe" })).toContainText("S/ 60.00");     // la de hoy ya se registró
   await expect(page.getByRole("region", { name: "Se repite con Luis" })).toContainText("Internet");
 });
+
+test("una recurrente terminada se vuelve a empezar o se borra, y Terminar ofrece pausar", async ({ page }) => {
+  await readyUser(page);
+  const card = (await (await page.request.post("/api/cards", { data: { name: "Visa Qore Oro", closing_day: 25, credit_limit: "7000", brand: "Visa", last4: "1111" } })).json()).account.id;
+  const d = await (await page.request.post(`/api/cards/${card}/charges`, { data: { kind: "insurance", amount: "6.73" } })).json();
+  const id = d.charges[0].id as number;
+
+  // Terminar ofrece pausar: «Mejor pausarla» la deja pausada
+  await page.goto(`/mas/recurrentes/${id}`);
+  await page.getByRole("button", { name: "Terminar" }).last().click();
+  const hoja = page.getByRole("dialog", { name: "¿Terminar esta recurrente?" });
+  await expect(hoja).toContainText("Si es solo por un tiempo, mejor pausarla");
+  await hoja.getByRole("button", { name: "Mejor pausarla" }).click();
+  await expect(hoja).toBeHidden();
+  await expect(page.getByText("Pausada").first()).toBeVisible();
+
+  // Terminada (desde la tarjeta): volver a empezar
+  await page.request.post(`/api/recurring/${id}/state`, { data: { action: "end" } });
+  await page.goto(`/tarjetas/${card}`);
+  await page.getByRole("region", { name: "Cargos del banco" }).getByRole("link", { name: /Seguro de desgravamen/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Terminada: ya no se crea nada" })).toBeVisible();
+  await page.getByRole("button", { name: "Volver a empezar" }).last().click();
+  await expect(page.getByText("Por confirmar").first()).toBeVisible();
+  await expect(page.getByText("Próximas fechas, toca una para cambiarla")).toBeVisible();
+
+  // Terminada otra vez: borrarla vuelve a la tarjeta, sin el cargo
+  await page.request.post(`/api/recurring/${id}/state`, { data: { action: "end" } });
+  await page.reload();
+  await page.getByRole("button", { name: "Borrar" }).last().click();
+  await page.getByRole("dialog", { name: "¿Borrar esta recurrente?" }).getByRole("button", { name: "Borrar" }).click();
+  await expect(page).toHaveURL(`/tarjetas/${card}`);
+  await expect(page.getByRole("region", { name: "Cargos del banco" })).not.toContainText("Seguro de desgravamen");
+});
