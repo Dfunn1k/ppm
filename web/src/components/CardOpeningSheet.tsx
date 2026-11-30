@@ -1,6 +1,8 @@
 // «Corregir lo que debías al empezar» de una tarjeta: lo que tocaba pagar cuando empezaste a usar PPM,
 // en cada moneda de la tarjeta, sin las cuotas de antes de PPM. Se abre desde el menú ⋮ de la tarjeta y
-// desde «Editar» del movimiento «Saldo inicial» (decisión «Saldo inicial de una tarjeta», 29-nov, opción C).
+// desde «Editar» del movimiento «Saldo inicial» (decisión «Saldo inicial de una tarjeta», 29-nov, opción C),
+// y desde «De dónde sale» del estado de cuenta, con el monto del banco ya escrito (`suggest`, decisión
+// «Conciliación del total facturado», boceto Caso28).
 import { useState } from "react";
 
 import { useCard, useMe, useSetCardOpening } from "@/api/hooks";
@@ -11,28 +13,33 @@ import { shortDate, todayISO } from "@/lib/dates";
 import { formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { AmountField } from "@/pages/cuentas/CuentaForm";
 
-/** `onSaved`: al guardar, con la tarjeta ya corregida (el saldo inicial es un movimiento nuevo). */
-export function CardOpeningSheet({ cardId, open, onClose, onSaved }: {
+/** `onSaved`: al guardar, con la tarjeta ya corregida (el saldo inicial es un movimiento nuevo).
+ *  `suggest`: el monto que ya va escrito en una moneda (el que dice el banco). */
+export function CardOpeningSheet({ cardId, open, onClose, onSaved, suggest }: {
   cardId: number; open: boolean; onClose: () => void; onSaved?: (card: Card) => void;
+  suggest?: { currency: string; amount: string };
 }) {
   const card = useCard(cardId).data;
   const me = useMe().data;
   if (!card || !me?.currency) return null;
   // Se arma de nuevo cada vez que se abre: así trae lo que hay ahora
-  return open ? <Form card={card} base={me.currency} lang={me.lang ?? "es-PE"} onClose={onClose} onSaved={onSaved} /> : null;
+  return open ? <Form card={card} base={me.currency} lang={me.lang ?? "es-PE"} onClose={onClose} onSaved={onSaved} suggest={suggest} /> : null;
 }
 
 type Card = NonNullable<ReturnType<typeof useCard>["data"]>;
 
-function Form({ card, base, lang, onClose, onSaved }: {
+function Form({ card, base, lang, onClose, onSaved, suggest }: {
   card: Card; base: string; lang: string; onClose: () => void; onSaved?: (card: Card) => void;
+  suggest?: { currency: string; amount: string };
 }) {
   const set = useSetCardOpening(card.account.id);
   const currencies = card.status.map((s) => s.currency);
   const other = currencies.find((c) => c !== base) ?? null;
   const was = (cur: string) => card.openings.find((o) => o.currency === cur);
-  const [pen, setPen] = useState(was(base) ? formatNumber(was(base)!.amount, lang) : "");
-  const [usd, setUsd] = useState(other && was(other) ? formatNumber(was(other)!.amount, lang) : "");
+  const start = (cur: string) => suggest?.currency === cur ? formatNumber(suggest.amount, lang)
+    : was(cur) ? formatNumber(was(cur)!.amount, lang) : "";
+  const [pen, setPen] = useState(start(base));
+  const [usd, setUsd] = useState(other ? start(other) : "");
   const on = card.openings[0]?.date ?? todayISO();
   const rate = useRateInput(other ?? base, base, on, "sell", other && was(other)?.rate ? rateText(was(other)!.rate!) : null);
   const [problem, setProblem] = useState<string | null>(null);

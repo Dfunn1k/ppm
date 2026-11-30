@@ -33,6 +33,7 @@ PERIOD = re.compile(r"del (\d{2}/\d{2}/\d{4}) al cierre de (\d{2}/\d{2}/\d{4})")
 LIMIT = re.compile(rf"Tu Línea de Crédito es de:.*?S/\s*({NUM})\s+S/\s*({NUM})\s+S/\s*({NUM})")
 DUE = re.compile(r"ÚLTIMO DÍA DE PAGO.*?(\d{2}/\d{2}/\d{4})")
 LAST4 = re.compile(r"\d{4} \d{2}\*\* \*{4} (\d{4})")
+PREVIOUS = re.compile(rf"Debías en el estado de cuenta anterior\s*\*?\s+({NUM})\s+({NUM})")
 BILLED = re.compile(rf"PAGO DEL MES \(Suma de subtotales\)[\s-]*=\s*({NUM})\s+({NUM})")
 SECTIONS = {"PAGOS REALIZADOS": "payments", "TUS CONSUMOS EN CUOTAS": "plan", "TUS CONSUMOS": "moves",
             "OTROS COBROS": "fees"}
@@ -79,6 +80,8 @@ def parse(text: str) -> ParsedStatement:
     date_due = _date(m.group(1)) if (m := DUE.search(flat)) else None
     last4 = m.group(1) if (m := LAST4.search(text)) else None
     billed = {"PEN": _amount(m.group(1)), "USD": _amount(m.group(2))} if (m := BILLED.search(flat)) else {}
+    # «TU ESTADO DE CUENTA ANTERIOR»: lo que debías, un dato aparte (el subtotal de pagos ya lo incluye)
+    previous = {"PEN": _amount(m.group(1)), "USD": _amount(m.group(2))} if (m := PREVIOUS.search(flat)) else {}
 
     moves: list[ParsedLine] = []
     payments: list[ParsedLine] = []
@@ -184,7 +187,7 @@ def parse(text: str) -> ParsedStatement:
             continue
         parts = [subtotals[s][c] for s in ("moves", "plan") if s in subtotals]
         currencies.append(ParsedCurrency(c, sum(parts, Decimal(0)) if parts else None, billed.get(c),
-                                         pending[c] if plans else None))
+                                         pending[c] if plans else None, previous.get(c)))
     lines_out.sort(key=lambda x: x.date)
     return ParsedStatement("Interbank", last4, date_from, closing, date_due, limit, used, available, currencies,
                            lines_out, plans, unread)

@@ -1,15 +1,16 @@
 // El estado de cuenta de la tarjeta, importado del PDF: la foto del banco al corte (línea, utilizada,
 // disponible, facturado y saldo de cuotas), sus fechas, el capital e interés de cada cuota, si la
 // lectura cuadra con el subtotal y qué movimientos no tienen par de cada lado.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation, useSettleFee } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
+import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon, Screen, Segments, Spinner, Status } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
-import { add, formatAmount, isNegative, multiply, subtract, symbolOf } from "@/lib/money";
+import { add, formatAmount, formatNumber, isNegative, multiply, subtract, symbolOf } from "@/lib/money";
 import { FormHeader } from "@/pages/cuentas/Nueva";
 import { Button } from "@/components/Button";
 
@@ -58,6 +59,13 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
   const money = (v: string, cur = r.limit_currency) => formatAmount(v, symbolOf(cur), lang);
   const missing = r.lines.filter((l) => l.move_id === null);
   const notSplit = r.installments.filter((x) => x.not_split);
+  const neg = (v: string) => (Number(v) === 0 ? v : isNegative(v) ? v.replace("-", "") : `-${v}`);
+  const num = (v: string) => (isNegative(v) ? "− " : "") + formatNumber(v.replace("-", ""), lang);
+  // «Corregir lo que debías al empezar», con el monto del banco ya escrito (decisión «Conciliación del
+  // total facturado», boceto Caso28)
+  const [fix, setFix] = useState<{ currency: string; amount: string } | null>(null);
+  const fixes = r.currencies.filter((c) => c.total?.opening_fix != null);
+  const fromCycle = r.currencies.map((c) => c.total).find((t) => t?.from_cycle != null);
   const photo: [string, string][] = [
     ["Línea de crédito", money(r.credit_limit)],
     ["Línea utilizada", money(r.used)],
@@ -168,41 +176,54 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         </section>
       ))}
 
-      <section aria-label="PPM y el banco" className="mt-5 flex flex-col">
-        <div className="grid grid-cols-currency-table gap-x-3 border-b border-border pb-1 text-label text-muted-foreground">
-          <span /><span className="text-right">PPM</span><span className="text-right">Banco</span><span className="text-right">Diferencia</span>
-        </div>
-        {r.currencies.filter((c) => c.bank_subtotal !== null).map((c) => {
-          const gap = subtract(c.bank_subtotal!, c.subtotal);
-          return (
-            <div key={c.currency} className="flex flex-col border-b border-border">
-              <div className="grid min-h-control grid-cols-currency-table items-center gap-x-3 text-body-sm tabular-nums">
-                <span className="font-semibold">Subtotal {symbolOf(c.currency)}</span>
-                <span className="text-right">{money(c.subtotal, c.currency)}</span>
-                <span className="text-right">{money(c.bank_subtotal!, c.currency)}</span>
-                <span className={`text-right font-semibold ${Number(gap) === 0 ? "text-income" : "text-attention"}`}>
-                  {Number(gap) === 0 ? "Cuadra" : money(gap, c.currency)}
-                </span>
-              </div>
-              {/* El subtotal del BCP arrastra lo que debías antes y resta lo que pagaste: de dónde sale el de
-                  PPM (decisión «Conciliación con la deuda anterior», boceto Caso25, opción A) */}
-              {c.previous != null && (Number(c.previous) !== 0 || Number(c.paid) !== 0) && (
-                <dl aria-label={`De dónde sale el subtotal en ${symbolOf(c.currency)} de PPM`}
-                  className="mb-2 ml-3 grid grid-cols-title-amount gap-y-0.5 text-caption text-muted-foreground tabular-nums">
-                  <dt>{isNegative(c.previous) ? "A favor del estado anterior" : "Debías del estado anterior"}</dt>
-                  <dd className="text-right font-semibold text-foreground">{isNegative(c.previous) ? "− " : ""}{money(c.previous.replace("-", ""), c.currency)}</dd>
-                  <dt>Consumos del ciclo</dt>
-                  <dd className="text-right font-semibold text-foreground">{money(c.consumed, c.currency)}</dd>
-                  <dt>Pagaste</dt>
-                  <dd className="text-right font-semibold text-foreground">{Number(c.paid) ? "− " : ""}{money(c.paid, c.currency)}</dd>
+      {/* Una sola grilla: cada fila es una subgrilla, así los montos de todas las filas quedan en sus
+          columnas. En un panel muy angosto, el nombre de la fila va en su propia línea */}
+      <section aria-label="PPM y el banco" className="@container mt-5 flex flex-col">
+        <div className="grid grid-cols-currency-narrow gap-x-2 @2xs:grid-cols-currency-table @2xs:gap-x-3">
+          <div className="col-span-full grid grid-cols-subgrid border-b border-border pb-1 text-label text-muted-foreground">
+            <span /><span className="text-right">PPM</span><span className="text-right">Banco</span>
+            <span className="hidden text-right @2xs:block">Diferencia</span>
+          </div>
+          {r.currencies.filter((c) => c.bank_subtotal !== null).map((c) => (
+            <Line key={c.currency} label={`Subtotal ${symbolOf(c.currency)}`} ppm={c.subtotal} bank={c.bank_subtotal!}
+              symbol={symbolOf(c.currency)} lang={lang} />
+          ))}
+          {/* El total facturado, igual para los tres bancos: debías al empezar + compras y cuotas + cargos del
+              banco − pagos, con cada parte de PPM y del banco en las mismas columnas; la que no coincide se
+              resalta (decisión «Conciliación del total facturado», boceto Caso28, opción B) */}
+          {r.currencies.filter((c) => c.total).map((c) => {
+            const t = c.total!;
+            const parts: [string, string, string | null][] = [
+              ["Debías al empezar", t.previous, t.bank_previous],
+              ["Compras y cuotas", t.purchases, t.bank_purchases],
+              ["Cargos del banco", t.fees, t.bank_fees],
+              ["Pagaste", neg(t.paid), neg(t.bank_paid)],
+            ];
+            return (
+              <div key={`total-${c.currency}`} className="col-span-full grid grid-cols-subgrid border-b border-border pb-1.5">
+                <Line label={`Total facturado ${symbolOf(c.currency)}`} ppm={t.ppm} bank={t.bank} symbol={symbolOf(c.currency)}
+                  lang={lang} bare />
+                <dl aria-label={`De dónde sale el total facturado en ${symbolOf(c.currency)}`} className="col-span-full grid grid-cols-subgrid">
+                  {parts.filter(([, ppm, bank]) => Number(ppm) !== 0 || Number(bank ?? 0) !== 0).map(([label, ppm, bank]) => {
+                    const d = bank === null ? null : subtract(bank, ppm);
+                    const off = d !== null && Number(d) !== 0;
+                    return (
+                      <div key={label} className={`col-span-full grid grid-cols-subgrid py-0.5 text-caption tabular-nums ${off ? "rounded-sm bg-attention-soft" : ""}`}>
+                        <dt className={`${CELL.label} pl-3 text-muted-foreground`}>{label}</dt>
+                        <dd className={`${CELL.ppm} font-semibold`}>{num(ppm)}</dd>
+                        <dd className={`${CELL.bank} font-semibold`}>{bank === null ? "—" : num(bank)}</dd>
+                        <dd className={`${CELL.gap} font-semibold text-attention`}>{off ? num(d!) : ""}</dd>
+                      </div>
+                    );
+                  })}
                 </dl>
-              )}
-            </div>
-          );
-        })}
+              </div>
+            );
+          })}
+        </div>
         {r.fees.map((f) => (
-          <div key={f.name} className="flex min-h-control items-center justify-between border-b border-border text-body-sm tabular-nums">
-            <span>{f.name}</span><span>{money(f.amount, f.currency)}</span>
+          <div key={f.name} className="flex min-h-control items-center justify-between gap-3 border-b border-border text-body-sm tabular-nums">
+            <span>{f.name}</span><span className="whitespace-nowrap">{money(f.amount, f.currency)}</span>
           </div>
         ))}
         {r.bank_charges !== "0.00" && (
@@ -214,6 +235,16 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         <section aria-label="De dónde sale" className="mt-5 flex flex-col gap-2 rounded-lg bg-muted p-3.5">
           <span className="text-label text-muted-foreground">De dónde sale</span>
           {r.explanations.map((t) => <p key={t} className="text-body-sm">{t}</p>)}
+          {fixes.map((c) => (
+            <Button key={c.currency} variant="secondary" size="sm" className="self-start"
+              onClick={() => setFix({ currency: c.currency, amount: c.total!.opening_fix! })}>
+              Corregir lo que debías al empezar
+            </Button>
+          ))}
+          {fromCycle && (
+            <Link to={fromCycle.from_statement ? `/tarjetas/${id}/estado/${fromCycle.from_cycle}` : `/tarjetas/${id}`}
+              className="self-start font-semibold underline">Ver ese ciclo</Link>
+          )}
           {settled.map((f) => (
             <p key={f.id} className="text-body-sm">
               {f.settled === "existing"
@@ -275,7 +306,37 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
 
       <ImportStatement cardId={id} label="Volver a importar el PDF" />
       <div className="h-6" />
+      <CardOpeningSheet cardId={id} open={fix !== null} suggest={fix ?? undefined} onClose={() => setFix(null)} />
     </Screen>
   );
 }
 
+
+/** Dónde va cada celda de una fila: en un panel muy angosto, el nombre y la diferencia arriba y PPM y el
+ *  banco debajo; desde 18rem, las cuatro en su columna. */
+const CELL = {
+  label: "col-span-2 row-start-1 @2xs:col-span-1",
+  ppm: "col-start-2 row-start-2 text-right whitespace-nowrap @2xs:row-start-1",
+  bank: "col-start-3 row-start-2 text-right whitespace-nowrap @2xs:row-start-1",
+  gap: "col-start-3 row-start-1 text-right whitespace-nowrap @2xs:col-start-4",
+};
+
+/** Una fila de «PPM y el banco»: el nombre, PPM, el banco y la diferencia («Cuadra» en verde). En un
+ *  panel muy angosto el nombre va arriba, en su línea, y los montos sin el símbolo (lo dice el nombre). */
+function Line({ label, ppm, bank, symbol, lang, bare = false }: {
+  label: string; ppm: string; bank: string; symbol: string; lang: string; bare?: boolean;
+}) {
+  const gap = subtract(bank, ppm);
+  const ok = Number(gap) === 0;
+  const amount = (v: string) => (
+    <>{isNegative(v) ? "− " : ""}<span className="hidden @2xs:inline">{symbol} </span>{formatNumber(v.replace("-", ""), lang)}</>
+  );
+  return (
+    <div className={`col-span-full grid min-h-control grid-cols-subgrid items-center text-caption tabular-nums @2xs:text-body-sm ${bare ? "" : "border-b border-border"}`}>
+      <span className={`${CELL.label} pt-1.5 font-semibold @2xs:pt-0`}>{label}</span>
+      <span className={CELL.ppm}>{amount(ppm)}</span>
+      <span className={CELL.bank}>{amount(bank)}</span>
+      <span className={`${CELL.gap} pt-1.5 font-semibold @2xs:pt-0 ${ok ? "text-income" : "text-attention"}`}>{ok ? "Cuadra" : amount(gap)}</span>
+    </div>
+  );
+}

@@ -251,9 +251,15 @@ test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de d�
   const tabla = page.getByRole("region", { name: "PPM y el banco" });
   await expect(tabla).toContainText(/Subtotal US\$\s*US\$ 91\.02\s*US\$ 91\.02\s*Cuadra/);
   await expect(tabla).toContainText(/Subtotal S\/\s*S\/ 1,527\.24\s*S\/ 1,527\.24\s*Cuadra/);
-  await expect(page.getByLabel("De dónde sale el subtotal en US$ de PPM")).toContainText(
-    /Debías del estado anterior\s*US\$ 30\.84\s*Consumos del ciclo\s*US\$ 194\.18\s*Pagaste\s*− US\$ 134\.00/);
+  // El total facturado, con cada parte de PPM y del banco en las mismas columnas (boceto Caso28, opción B)
+  await expect(tabla).toContainText(/Total facturado US\$\s*US\$ 91\.02\s*US\$ 91\.02\s*Cuadra/);
+  await expect(page.getByLabel("De dónde sale el total facturado en US$")).toContainText(
+    /Debías al empezar\s*30\.84\s*30\.84\s*Compras y cuotas\s*194\.18\s*194\.18\s*Pagaste\s*− 134\.00\s*− 134\.00/);
+  // En soles, el desgravamen a mano (5.00) no es el del banco (6.73): la fila de los cargos se resalta
+  await expect(tabla).toContainText(/Total facturado S\/\s*S\/ 1,532\.24\s*S\/ 1,533\.97\s*S\/ 1\.73/);
+  await expect(page.getByLabel("De dónde sale el total facturado en S/")).toContainText(/Cargos del banco\s*5\.00\s*6\.73\s*1\.73/);
   const sale = page.getByRole("region", { name: "De dónde sale" });
+  await expect(sale).toContainText("Total facturado en S/: el banco cobra S/ 1.73 más que PPM.");
   await expect(sale).toContainText("Pagaste US$ 134.00 y debías US$ 30.84 del estado anterior: el banco aplicó US$ 103.16 a favor contra tus consumos.");
   await expect(sale).not.toContainText("sin explicar");
   await expect(sale).not.toContainText("Lectura");
@@ -264,6 +270,7 @@ test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de d�
   await distinto.getByRole("button", { name: "Cambiarlo a S/ 6.73" }).click();
   await expect(distinto).toBeHidden();
   await expect(sale).toContainText("«Desgravamen» de S/ 6.73 ya estaba registrado.");
+  await expect(sale).toContainText("Total facturado en S/: cuadra al céntimo.");
   await sale.getByRole("link", { name: "Ver el movimiento" }).click();
   await expect(page.getByText("− S/ 6.73").first()).toBeVisible();
 });

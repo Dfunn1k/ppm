@@ -4779,6 +4779,7 @@ export interface components {
             paid: string;
             /** Previous Ppm */
             previous_ppm?: string | null;
+            total?: components["schemas"]["StatementTotalOut"] | null;
         };
         /** StatementDetailOut */
         StatementDetailOut: {
@@ -4892,6 +4893,38 @@ export interface components {
             balance_end: string | null;
             /** Difference */
             difference: string | null;
+        };
+        /** StatementTotalOut */
+        StatementTotalOut: {
+            /** Ppm */
+            ppm: string;
+            /** Bank */
+            bank: string;
+            /** Previous */
+            previous: string;
+            /** Purchases */
+            purchases: string;
+            /** Fees */
+            fees: string;
+            /** Paid */
+            paid: string;
+            /** Bank Previous */
+            bank_previous: string | null;
+            /** Bank Purchases */
+            bank_purchases: string;
+            /** Bank Fees */
+            bank_fees: string;
+            /** Bank Paid */
+            bank_paid: string;
+            /** Opening Fix */
+            opening_fix?: string | null;
+            /** From Cycle */
+            from_cycle?: string | null;
+            /**
+             * From Statement
+             * @default false
+             */
+            from_statement: boolean;
         };
         /** SummaryOut */
         SummaryOut: {

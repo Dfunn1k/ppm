@@ -172,7 +172,8 @@ def parse(text: str) -> ParsedStatement:
 
     if limit is None or used is None or available is None:
         raise AccountError(400, "No encontramos la línea de crédito en el estado de cuenta")
-    currencies = [ParsedCurrency(c, v.get("subtotal"), v.get("billed"), v.get("installments"), v.get("previous"))
+    currencies = [ParsedCurrency(c, v.get("subtotal"), v.get("billed"), v.get("installments"), v.get("previous"),
+                                 carries=True)
                   for c, v in cur.items() if set(v) - {"previous"}]
     return ParsedStatement("BCP", last4, date_from, closing, date_due, limit, used, available, currencies,
                            moves, plans, unread)

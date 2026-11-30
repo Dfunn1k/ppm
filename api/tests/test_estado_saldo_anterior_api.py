@@ -142,17 +142,39 @@ def test_si_el_saldo_anterior_no_coincide_con_ppm_lo_dice(ana: Con, pdf):
     card = noviembre(ana)
     text = (NOVIEMBRE.replace("SALDO ANTERIOR                                 1,120.23",
                               "SALDO ANTERIOR                                 1,125.00")
-            .replace("SUB TOTAL                                      1,527.24", "SUB TOTAL                                      1,532.01"))
+            .replace("SUB TOTAL                                      1,527.24", "SUB TOTAL                                      1,532.01")
+            .replace("MONTO TOTAL FACTURADO                          1,533.97", "MONTO TOTAL FACTURADO                          1,538.74"))
     r = upload(ana, card, text)
-    assert ("El banco dice que debías S/ 1,125.00 del estado anterior y en PPM ese estado facturó S/ 1,120.23: "
-            "la diferencia de S/ 4.77 viene del ciclo anterior.") in r["explanations"]
+    # La fila del total (decisión «Conciliación del total facturado»): lo que debías al empezar en PPM sale
+    # del libro, no del PDF anterior, y la diferencia viene del ciclo anterior
+    t = by(r)["PEN"]["total"]
+    assert (t["ppm"], t["bank"], t["previous"], t["bank_previous"], t["from_cycle"], t["from_statement"]) == \
+        ("1533.97", "1538.74", "1120.23", "1125.00", "2026-10-25", True)
+    assert t["opening_fix"] is None
+    assert ("Total facturado en S/: el banco cobra S/ 4.77 más que PPM. Lo que debías al empezar este ciclo en PPM "
+            "(S/ 1,120.23) no es el saldo anterior del banco (S/ 1,125.00): la diferencia viene del ciclo del 25 oct.") \
+        in r["explanations"]
     assert "Subtotal en S/: cuadra al céntimo." in " ".join(r["explanations"])   # no culpa a este ciclo
+
+
+def test_el_total_del_bcp_cuadra_con_su_desglose(ana: Con, pdf):
+    card = noviembre(ana)
+    r = upload(ana, card, NOVIEMBRE)
+    pen, usd = by(r)["PEN"]["total"], by(r)["USD"]["total"]
+    parts = ("ppm", "bank", "previous", "bank_previous", "purchases", "bank_purchases", "fees", "bank_fees",
+             "paid", "bank_paid")
+    assert tuple(pen[k] for k in parts) == ("1533.97", "1533.97", "1120.23", "1120.23", "1527.24", "1527.24",
+                                            "6.73", "6.73", "1120.23", "1120.23")
+    assert tuple(usd[k] for k in parts) == ("91.02", "91.02", "30.84", "30.84", "194.18", "194.18",
+                                            "0.00", "0.00", "134.00", "134.00")
+    assert r["explanations"][:2] == ["Total facturado en S/: cuadra al céntimo.", "Total facturado en US$: cuadra al céntimo."]
 
 
 def olvidar_saldo_anterior(card: int) -> None:
     """Como un estado importado antes de esta versión: sin el SALDO ANTERIOR guardado."""
     with psycopg.connect(owner_url()) as c:
-        c.execute("UPDATE account_credit_card_statement_currency SET bank_previous = NULL WHERE card_account_id = %s", (card,))
+        c.execute("UPDATE account_credit_card_statement_currency SET bank_previous = NULL, subtotal_carries = false"
+                  " WHERE card_account_id = %s", (card,))
         c.execute("UPDATE account_credit_card SET bank_id = (SELECT id FROM res_bank WHERE name = 'BCP' LIMIT 1)"
                   " WHERE account_id = %s", (card,))
 
