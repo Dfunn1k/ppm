@@ -154,8 +154,8 @@ def _card(conn: psycopg.Connection, card_id: int) -> tuple:
 def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
     """Las compras en cuotas que todavía tienen cuotas por facturar."""
     return [Plan(*r[:7], _cents(r[7]), *r[8:]) for r in conn.execute("""
-        SELECT p.id, p.move_id, m.ref, trim(c.name), p.n_installments,
-               count(*) FILTER (WHERE pl.closing_date <= %(last)s),
+        SELECT p.id, p.move_id, m.ref, trim(c.name), p.n_installments + p.prior_installments,
+               count(*) FILTER (WHERE pl.closing_date <= %(last)s) + p.prior_installments,
                p.principal,
                coalesce(sum(pl.principal) FILTER (WHERE pl.closing_date > %(last)s), 0),
                (array_agg(pl.principal ORDER BY pl.sequence) FILTER (WHERE pl.closing_date > %(last)s))[1],
@@ -220,7 +220,8 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
                                                     m.date)) END,
                m.ref, true,
                CASE WHEN o.role = 'opening' THEN 'opening' ELSE 'installment' END,
-               trim(c.name), pl.principal, o.name, o.icon, o.color, pl.sequence, p.n_installments, pl.interest
+               trim(c.name), pl.principal, o.name, o.icon, o.color,
+               pl.sequence + p.prior_installments, p.n_installments + p.prior_installments, pl.interest
           FROM account_installment_plan_line pl
           JOIN account_installment_plan p ON p.id = pl.plan_id
           JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
@@ -457,9 +458,10 @@ def set_due_date(user_id: int, card_id: int, closing_date: dt.date, date_due: dt
 
 
 def add_installments(user_id: int, card_id: int, currency: str, each: Decimal, n: int, ref: str,
-                     rate: Decimal | None) -> int:
+                     rate: Decimal | None, of: int | None = None) -> int:
     """Cuotas de antes de PPM: las que faltan facturar de una compra vieja, sin la del último estado
-    de cuenta. No son gasto de este mes; se facturan desde el próximo corte."""
+    de cuenta. No son gasto de este mes; se facturan desde el próximo corte. `of`: de cuántas cuotas
+    era la compra, para que cada una tenga su número real («3 de 3»)."""
     with user_transaction(user_id) as conn:
         _card(conn, card_id)
         try:
@@ -467,8 +469,8 @@ def add_installments(user_id: int, card_id: int, currency: str, each: Decimal, n
                 base = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
                 cid = _currency_id(conn, currency)
                 r = Decimal(1) if cid == base else _sell_rate(conn, cid, rate, currency.upper())
-                move = conn.execute("SELECT post_card_installments_opening(%s, %s, %s, %s, %s, %s)",
-                                    (card_id, cid, each, n, ref.strip(), r)).fetchone()[0]
+                move = conn.execute("SELECT post_card_installments_opening(%s, %s, %s, %s, %s, %s, user_today(), %s)",
+                                    (card_id, cid, each, n, ref.strip(), r, of)).fetchone()[0]
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
                 return move
         except psycopg.Error as e:

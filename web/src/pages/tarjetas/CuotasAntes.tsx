@@ -1,6 +1,8 @@
 // C3 · Cuotas de antes de PPM: una compra en cuotas que ya venías pagando. Se anotan solo las cuotas
 // que todavía no te facturan (la del último estado de cuenta ya está en lo que toca pagar). No es un
-// gasto de este mes: queda como lo que debes desde antes y se factura desde el próximo corte.
+// gasto de este mes: queda como lo que debes desde antes y se factura desde el próximo corte. «¿De cuántas
+// era?» le da a cada cuota su número real («3 de 3»), el que trae el estado de cuenta (decisión «Cuotas de
+// antes de PPM con su número real», boceto Caso29).
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -23,6 +25,10 @@ export function CuotasAntes() {
   const [currency, setCurrency] = useState(me?.currency ?? "PEN");
   const [each, setEach] = useState("");
   const [n, setN] = useState(4);
+  // De cuántas era la compra: sigue a las que faltan mientras no la toques, y nunca es menos
+  const [of, setOf] = useState<number | null>(null);
+  const total = Math.max(of ?? n, n);
+  const first = total - n + 1;
   const [problem, setProblem] = useState<string | null>(null);
   const base = me?.currency ?? "PEN";
   const rate = useRateInput(currency, base, todayISO(), "sell");
@@ -34,7 +40,7 @@ export function CuotasAntes() {
   const foreign = currency !== base;
   const value = parseAmount(each || "", lang);
   const closings = installmentClosings(d.next_closing, n, d.closing_day);
-  const total = value ? multiply(value, String(n)) : null;
+  const owed = value ? multiply(value, String(n)) : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,11 +48,10 @@ export function CuotasAntes() {
     if (!what.trim()) return setProblem("Escribe qué compraste, como Laptop");
     if (!value || Number(value) <= 0) return setProblem("Escribe el capital de cada cuota");
     if (foreign && !(Number(rate.value) > 0)) return setProblem("Escribe el tipo de cambio, como 3.762");
-    add.mutate({ currency, each: value, n, ref: what.trim(), rate: foreign ? rate.value.trim() : null },
+    add.mutate({ currency, each: value, n, of: total, ref: what.trim(), rate: foreign ? rate.value.trim() : null },
       { onSuccess: () => navigate(`/tarjetas/${id}`, { replace: true }) });
   };
 
-  const step = "hit-area grid size-9 place-items-center rounded-full border border-border hover:bg-muted";
   return (
     <Screen className="pt-4">
       <FormHeader back={`/tarjetas/${id}`} label={d.account.name} />
@@ -63,29 +68,23 @@ export function CuotasAntes() {
             <CurrencyChoice label="Moneda" size="sm" value={currency} onChange={setCurrency}
               options={me.currencies.map(currencyOption)} />
           )}
-          <div className="flex items-end gap-4">
-            <div className="min-w-0 flex-1">
-              <LineField label="¿Cuánto es el capital de cada cuota?" inputMode="decimal" placeholder="0.00" value={each} onChange={(e) => setEach(e.target.value)}
-                className="text-amount-xl tabular-nums" />
-            </div>
-            <div className="flex w-35 flex-none flex-col gap-1.5">
-              <span id="faltan" className="text-caption font-semibold">¿Cuántas faltan?</span>
-              <div role="group" aria-labelledby="faltan" className="flex h-11 items-center justify-between border-b-2 border-input-line">
-                <button type="button" aria-label="Una menos" onClick={() => setN(Math.max(1, n - 1))} className={step}><Icon name="remove" /></button>
-                <span className="text-amount-xl tabular-nums">{n}</span>
-                <button type="button" aria-label="Una más" onClick={() => setN(Math.min(59, n + 1))} className={step}><Icon name="add" /></button>
-              </div>
-            </div>
+          <LineField label="¿Cuánto es el capital de cada cuota?" inputMode="decimal" placeholder="0.00" value={each} onChange={(e) => setEach(e.target.value)}
+            className="text-amount-xl tabular-nums" />
+          <div className="grid grid-cols-2 gap-4">
+            <Stepper id="faltan" label="¿Cuántas faltan?" value={n} less="Una menos" more="Una más"
+              onChange={(v) => setN(Math.min(59, Math.max(1, v)))} />
+            <Stepper id="era" label="¿De cuántas era?" value={total} less="Una cuota menos en la compra" more="Una cuota más en la compra"
+              onChange={(v) => setOf(Math.min(60, Math.max(n, v)))} />
           </div>
           {foreign && <RateField input={rate} currency={currency} side="sell" />}
         </div>
 
-        {total && (
+        {owed && (
           <div role="status" className="mt-5 flex flex-col gap-1 rounded-lg bg-muted p-3.5 tabular-nums">
-            <span className="font-semibold">Le debes {formatAmount(total, symbolOf(currency), lang)} al banco{what.trim() ? ` por ${what.trim().toLowerCase()}` : ""}</span>
+            <span className="font-semibold">Le debes {formatAmount(owed, symbolOf(currency), lang)} al banco{what.trim() ? ` por ${what.trim().toLowerCase()}` : ""}</span>
             <span className="text-caption text-muted-foreground">
-              {n === 1 ? `Una cuota de ${formatAmount(value!, symbolOf(currency), lang)}, en el corte del ${shortDate(closings[0]!)}.`
-                : `${n} cuotas de ${formatAmount(value!, symbolOf(currency), lang)}: la primera llega en el corte del ${shortDate(closings[0]!)} y la última el ${shortDate(closings.at(-1)!)}.`}
+              {n === 1 ? `La cuota ${first} de ${total}, de ${formatAmount(value!, symbolOf(currency), lang)}, en el corte del ${shortDate(closings[0]!)}.`
+                : `Las cuotas ${first} a ${total} de ${total}, de ${formatAmount(value!, symbolOf(currency), lang)}: la primera llega en el corte del ${shortDate(closings[0]!)} y la última el ${shortDate(closings.at(-1)!)}.`}
             </span>
           </div>
         )}
@@ -98,5 +97,23 @@ export function CuotasAntes() {
         </div>
       </form>
     </Screen>
+  );
+}
+
+
+/** Un número que se cambia con − y +: cuántas cuotas faltan, o de cuántas era la compra. */
+function Stepper({ id, label, value, less, more, onChange }: {
+  id: string; label: string; value: number; less: string; more: string; onChange: (v: number) => void;
+}) {
+  const step = "hit-area grid size-9 place-items-center rounded-full border border-border hover:bg-muted";
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span id={id} className="text-caption font-semibold">{label}</span>
+      <div role="group" aria-labelledby={id} className="flex h-11 items-center justify-between border-b-2 border-input-line">
+        <button type="button" aria-label={less} onClick={() => onChange(value - 1)} className={step}><Icon name="remove" /></button>
+        <span className="text-amount-xl tabular-nums">{value}</span>
+        <button type="button" aria-label={more} onClick={() => onChange(value + 1)} className={step}><Icon name="add" /></button>
+      </div>
+    </div>
   );
 }
