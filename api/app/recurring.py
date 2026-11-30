@@ -212,9 +212,22 @@ def _own(conn: psycopg.Connection, rec_id: int, loan_ok: bool = True) -> str:
 
 
 def set_state(user_id: int, rec_id: int, action: str) -> None:
-    """Pausar, reanudar o terminar. Al reanudar, las fechas de la pausa no vuelven."""
+    """Pausar, reanudar, terminar o, si ya terminó, volver a empezar. Al reanudar o volver a empezar,
+    las fechas de la pausa (o de cuando estuvo terminada) no vuelven."""
     with user_transaction(user_id) as conn:
         state = _own(conn, rec_id)
+        if action == "restart":
+            if state != "done":
+                raise AccountError(400, "Esa recurrente no está terminada")
+            conn.execute("""
+                UPDATE account_recurring SET state = 'active',
+                       generated_until = greatest(coalesce(generated_until, '-infinity'), user_today() - 1)
+                 WHERE id = %s""", (rec_id,))
+            conn.execute("SELECT account_recurring_run()")
+            # Con fin (una fecha o un número de veces) que ya llegó, no hay desde dónde volver a empezar
+            if conn.execute("SELECT state FROM account_recurring WHERE id = %s", (rec_id,)).fetchone()[0] == "done":
+                raise AccountError(400, "Esa recurrente ya llegó a su fin: no le quedan fechas")
+            return
         if state == "done":
             raise AccountError(400, "Esa recurrente ya terminó")
         if action == "pause":
@@ -229,6 +242,22 @@ def set_state(user_id: int, rec_id: int, action: str) -> None:
             conn.execute("UPDATE account_recurring SET state = 'done' WHERE id = %s", (rec_id,))
         else:
             raise AccountError(400, "No sé qué hacer con esa recurrente")
+
+
+def delete(user_id: int, rec_id: int) -> None:
+    """Borrar una recurrente terminada (decisión «Una recurrente terminada», 29-nov): sale de Recurrentes y
+    de la tarjeta; lo que ya registró se queda en Movimientos, sin decir de qué recurrente viene."""
+    with user_transaction(user_id) as conn:
+        state = _own(conn, rec_id, loan_ok=False)
+        if state != "done":
+            raise AccountError(400, "Solo se borra una recurrente terminada: termínala primero")
+        try:
+            with conn.transaction():
+                conn.execute("UPDATE account_move SET recurring_id = NULL, recurring_date = NULL WHERE recurring_id = %s",
+                             (rec_id,))
+                conn.execute("DELETE FROM account_recurring WHERE id = %s", (rec_id,))
+        except psycopg.Error as e:
+            raise _translate(e) from None
 
 
 # --- Solo esta vez ----------------------------------------------------------------------------

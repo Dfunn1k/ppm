@@ -58,6 +58,7 @@ export function screens(ids: Ids): Screen[] {
     s("reporte-etiquetas", "/mas/reportes/etiquetas"),
     s("recurrentes", "/mas/recurrentes"),
     ids.recurring ? s("recurrente", `/mas/recurrentes/${ids.recurring}`) : null,
+    ids.ended ? s("recurrente-terminada", `/mas/recurrentes/${ids.ended}`) : null,
     ids.recurring ? s("recurrente-editar", `/mas/recurrentes/${ids.recurring}/editar`, true) : null,
     s("mas", "/mas"),
     s("categorias", "/mas/categorias"),
