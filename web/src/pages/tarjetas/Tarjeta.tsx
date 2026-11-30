@@ -390,7 +390,8 @@ function ItemRow({ item: i, base, lang, table }: { item: Item; base: string; lan
   if (!table) bits.push({ text: shortDate(i.date) });
   if (i.sequence) bits.push({ icon: "event_repeat", text: `Cuota ${i.sequence} de ${i.n_installments}`, shrink: true });
   if (i.kind === "installment" && Number(i.interest ?? 0) > 0) bits.push({ icon: "percent", text: `${formatNumber(i.interest!, lang)} de interés` });
-  if (i.kind === "opening") bits.push({ text: i.sequence ? "De antes de PPM" : "Lo que tocaba pagar al empezar" });
+  // La cuota de una compra de antes de PPM ya la dice su bandera: sin texto, «Cuota 3 de 3» entra entero (Caso29)
+  if (i.kind === "opening" && !i.sequence) bits.push({ text: "Lo que tocaba pagar al empezar" });
   if (i.kind === "payment") bits.push({ icon: i.counterpart ? (i.counterpart_icon ?? "account_balance") : "account_balance", text: i.counterpart ?? "Varias cuentas", shrink: true });
   if (i.attachments > 0) bits.push(clipBit);
   const name = i.kind === "opening" && !i.sequence ? "Saldo inicial" : i.ref;

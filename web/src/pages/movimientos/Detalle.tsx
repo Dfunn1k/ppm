@@ -329,7 +329,11 @@ export function DetalleMovimiento() {
         <section aria-label="Cuotas" className="mt-4 flex flex-col">
           <div className="flex justify-between border-b border-border pb-1 text-label text-muted-foreground tabular-nums">
             <span>
-              {plan.n_installments} cuotas: {listText([billedText(plan.lines.filter((x) => x.billed).length),
+              {/* De antes de PPM, las facturadas antes cuentan en el total (decisión «Cuotas de antes de PPM con
+                  su número real», boceto Caso29) */}
+              {plan.n_installments === 1 ? "1 cuota" : `${plan.n_installments} cuotas`}: {listText([
+                plan.prior ? `${plan.prior} antes de PPM` : null,
+                !plan.prior || plan.lines.some((x) => x.billed) ? billedText(plan.lines.filter((x) => x.billed).length) : null,
                 canceled && canceledText(plan.lines.filter((x) => x.canceled).length)])}
             </span>
             <span>Quedan {formatAmount(plan.remaining, symbolOf(plan.currency), lang)}</span>

@@ -169,12 +169,20 @@ test("las cuotas de antes de PPM no son gasto y se facturan desde el próximo co
   await page.getByLabel("¿Qué compraste?").fill("Laptop");
   await page.getByLabel("¿Cuánto es el capital de cada cuota?").fill("250");
   await expect(page.getByRole("status")).toContainText("Le debes S/ 1,000.00 al banco por laptop");
+  await expect(page.getByRole("status")).toContainText("Las cuotas 1 a 4 de 4");
+  // Era de 6: cada cuota con su número real (decisión «Cuotas de antes de PPM con su número real»)
+  await page.getByRole("button", { name: "Una cuota más en la compra" }).click();
+  await page.getByRole("button", { name: "Una cuota más en la compra" }).click();
+  await expect(page.getByRole("status")).toContainText("Las cuotas 3 a 6 de 6");
   await page.getByRole("button", { name: "Agregar 4 cuotas" }).click();
 
   await expect(page).toHaveURL(`/tarjetas/${id}`);
-  await expect(page.getByRole("region", { name: "Cuotas por venir" }).getByRole("link", { name: /Laptop/ }))
-    .toContainText("Desde: Antes de PPM");
+  const laptop = page.getByRole("region", { name: "Cuotas por venir" }).getByRole("link", { name: /Laptop/ });
+  await expect(laptop).toContainText("Desde: Antes de PPM");
   await expect(page.getByText("Nada por pagar ahora")).toBeVisible();
+  await expect(page.getByText("Cuota 3 de 6").first()).toBeVisible();
+  await laptop.click();
+  await expect(page.getByText("6 cuotas: 2 antes de PPM")).toBeVisible();
 });
 
 test("el desgravamen de cada corte nace por confirmar y avisa en el Inicio", async ({ page }) => {

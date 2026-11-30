@@ -194,26 +194,36 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
         cid = _currency(conn, x.currency)
         if cid is None:
             continue
+        # La cuota del banco con su número real: de antes de PPM, la de adentro más las facturadas antes (0048)
         plan = conn.execute("""
-            SELECT pl.plan_id, p.expense_account_id IS NOT NULL
+            SELECT pl.plan_id, p.expense_account_id IS NOT NULL, pl.sequence
               FROM account_installment_plan p
               JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
-              JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.sequence = %(seq)s
-             WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s AND p.n_installments = %(n)s
-               AND pl.principal = %(total)s AND abs(m.date - %(date)s) <= %(days)s AND NOT (p.id = ANY(%(taken)s))
+              JOIN account_installment_plan_line pl ON pl.plan_id = p.id
+                                                   AND pl.sequence + p.prior_installments = %(seq)s
+             WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s
+               AND p.n_installments + p.prior_installments = %(n)s
+               AND pl.principal = %(total)s AND NOT (p.id = ANY(%(taken)s))
+               -- Por la fecha de la compra; una de antes de PPM no la tiene (su fecha es la del saldo
+               -- inicial): por el corte en que se factura esa cuota
+               AND (abs(m.date - %(date)s) <= %(days)s
+                    OR (pl.closing_date = %(closing)s
+                        AND EXISTS (SELECT 1 FROM account_move_line o WHERE o.move_id = m.id
+                                                                       AND o.account_id = system_account('opening'))))
              ORDER BY coalesce(p.price, p.principal) = %(price)s DESC, abs(m.date - %(date)s), p.id
              LIMIT 1""", {"seq": x.sequence, "card": card_id, "cur": cid, "n": x.n_installments, "total": x.total,
-                          "date": x.date, "days": PLAN_DAYS, "taken": list(taken), "price": x.price}).fetchone()
-        plan_id, mine = plan if plan else (None, False)
+                          "date": x.date, "days": PLAN_DAYS, "taken": list(taken), "price": x.price,
+                          "closing": p.closing_date}).fetchone()
+        plan_id, mine, inner = plan if plan else (None, False, None)
         if plan_id is not None:
             taken.add(plan_id)
             # Una cuota facturada en un periodo cerrado no se divide: queda la foto y se avisa
             if mine and not conn.execute("""
                     SELECT 1 FROM account_move m JOIN res_users u ON u.id = m.user_id
                      WHERE m.installment_plan_id = %s AND m.installment_sequence = %s AND m.date <= u.lock_date""",
-                                         (plan_id, x.sequence)).fetchone():
+                                         (plan_id, inner)).fetchone():
                 conn.execute("SELECT set_installment_detail(%s, %s, %s, %s)",
-                             (plan_id, x.sequence, x.capital, x.interest))
+                             (plan_id, inner, x.capital, x.interest))
         conn.execute("""
             INSERT INTO account_credit_card_statement_installment (card_account_id, closing_date, date, name,
                    currency_id, price, sequence, n_installments, capital, interest, plan_id)
@@ -634,7 +644,8 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
               FROM account_credit_card_statement_installment s
               JOIN res_currency c ON c.id = s.currency_id
               LEFT JOIN account_installment_plan p ON p.id = s.plan_id
-              LEFT JOIN account_installment_plan_line pl ON pl.plan_id = s.plan_id AND pl.sequence = s.sequence
+              LEFT JOIN account_installment_plan_line pl ON pl.plan_id = s.plan_id
+                                                        AND pl.sequence = s.sequence - p.prior_installments
              WHERE s.card_account_id = %s AND s.closing_date = %s ORDER BY s.id""", (card_id, closing)).fetchall():
             if r[13] is not None:
                 taken.add(r[13])
@@ -713,8 +724,9 @@ def _guess(conn: psycopg.Connection, card_id: int, r: tuple, taken: set[int]) ->
         SELECT p.id, p.move_id, m.ref, pl.principal
           FROM account_installment_plan p
           JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
-          JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.sequence = %(seq)s
-         WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s AND p.n_installments = %(n)s
+          JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.sequence + p.prior_installments = %(seq)s
+         WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s
+           AND p.n_installments + p.prior_installments = %(n)s
            AND p.expense_account_id IS NOT NULL AND p.cancel_move_id IS NULL
            AND abs(m.date - %(date)s) <= %(days)s AND pl.principal <> %(total)s
            AND NOT (p.id = ANY(%(skip)s))

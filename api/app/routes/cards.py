@@ -179,6 +179,7 @@ class InstallmentsIn(BaseModel):
     currency: Currency
     each: Positive                       # cuánto es cada cuota
     n: Annotated[int, Field(ge=1, le=59)]   # cuántas faltan facturar
+    of: Annotated[int, Field(ge=1, le=60)] | None = None   # de cuántas era la compra (None: de tantas como faltan)
     ref: Annotated[str, Field(min_length=1, max_length=120)]   # qué compraste
     rate: Rate | None = None
 
@@ -243,7 +244,7 @@ def set_due_date(card_id: int, body: DueDateIn,
 def add_installments(card_id: int, body: InstallmentsIn,
                      session: CurrentSession = Depends(current_session)) -> CardDetailOut:
     try:
-        cards.add_installments(session.user_id, card_id, body.currency, body.each, body.n, body.ref, body.rate)
+        cards.add_installments(session.user_id, card_id, body.currency, body.each, body.n, body.ref, body.rate, body.of)
     except AccountError as e:
         raise _http(e) from None
     return _detail(session.user_id, card_id)

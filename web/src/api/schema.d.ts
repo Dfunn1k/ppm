@@ -3316,6 +3316,8 @@ export interface components {
             each: number | string;
             /** N */
             n: number;
+            /** Of */
+            of?: number | null;
             /** Ref */
             ref: string;
             /** Rate */
@@ -4218,6 +4220,11 @@ export interface components {
             /** Category */
             category: string | null;
             canceled?: components["schemas"]["PlanCancelOut"] | null;
+            /**
+             * Prior
+             * @default 0
+             */
+            prior: number;
         };
         /** PlanRowOut */
         PlanRowOut: {

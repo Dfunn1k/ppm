@@ -1005,6 +1005,7 @@ class PlanDetail:
     price: Decimal | None = None                # el precio (lo que ocupa de la línea)
     category: str | None = None                 # tuya: adónde va cada cuota
     canceled: PlanCancel | None = None          # las cuotas que faltaban, canceladas
+    prior: int = 0                              # de antes de PPM: cuántas se facturaron antes (ya en n_installments)
 
 
 @dataclass(frozen=True)
@@ -1228,8 +1229,8 @@ def summaries(conn: psycopg.Connection, heads: list[tuple]) -> list[MoveSummary]
 
 # Cuál cuota o parte es cada asiento: su nombre es solo el de la compra y la app pinta «3 de 12»
 _PARTS_SQL = """
-SELECT m.id, coalesce(m.installment_sequence, m.deferral_sequence),
-       CASE WHEN m.installment_plan_id IS NOT NULL THEN p.n_installments
+SELECT m.id, coalesce(m.installment_sequence + p.prior_installments, m.deferral_sequence),
+       CASE WHEN m.installment_plan_id IS NOT NULL THEN p.n_installments + p.prior_installments
             ELSE (SELECT count(*) FROM account_deferral_line l WHERE l.deferral_id = m.deferral_id) END
   FROM account_move m
   LEFT JOIN account_installment_plan p ON p.id = m.installment_plan_id
@@ -1531,14 +1532,16 @@ def _detail(user_id: int, move_id: int) -> MoveDetail:
 def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
     head = conn.execute("""
         SELECT p.id, p.card_account_id, trim(c.name), p.n_installments, p.principal,
-               card_last_closing(p.card_account_id, user_today()), p.installment_amount, p.price, a.name
+               card_last_closing(p.card_account_id, user_today()), p.installment_amount, p.price, a.name,
+               p.prior_installments
           FROM account_installment_plan p JOIN res_currency c ON c.id = p.currency_id
           LEFT JOIN account_account a ON a.id = p.expense_account_id
          WHERE p.move_id = %s""", (move_id,)).fetchone()
     if head is None:
         return None
-    plan_id, card, cur, n, principal, last, each, price, category = head
-    lines = [PlanLine(seq, closing, amount, closing <= last, interest) for seq, closing, amount, interest in
+    plan_id, card, cur, n, principal, last, each, price, category, prior = head
+    # De antes de PPM, cada cuota con su número real: la de adentro más las facturadas antes (0048)
+    lines = [PlanLine(seq + prior, closing, amount, closing <= last, interest) for seq, closing, amount, interest in
              conn.execute("SELECT sequence, closing_date, principal, interest FROM account_installment_plan_line"
                           " WHERE plan_id = %s ORDER BY sequence", (plan_id,))]
     canceled = None
@@ -1554,11 +1557,11 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
         kind, on, cancel_id, gone, payment, amount, card_back = row
         charged = (amount - (card_back if kind == "prepaid" and card_back else ZERO)) if kind == "prepaid" else None
         canceled = PlanCancel(kind, on, cancel_id, amount, charged, payment)
-        lines = sorted(lines + [PlanLine(x["sequence"], dt.date.fromisoformat(x["closing_date"]), Decimal(str(x["principal"])),
+        lines = sorted(lines + [PlanLine(x["sequence"] + prior, dt.date.fromisoformat(x["closing_date"]), Decimal(str(x["principal"])),
                                          False, None if x["interest"] is None else Decimal(str(x["interest"])), True)
                                 for x in gone or []], key=lambda x: x.sequence)
     remaining = sum((x.principal for x in lines if not x.billed and not x.canceled), ZERO)
-    return PlanDetail(card, cur, n, principal, remaining, lines, each, plan_id, price, category, canceled)
+    return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior)
 
 
 def _canceled_plan_of(conn: psycopg.Connection, move_id: int) -> tuple[int, str] | None:

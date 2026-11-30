@@ -222,6 +222,7 @@ class PlanOut(BaseModel):
     price: Decimal | None
     category: str | None
     canceled: PlanCancelOut | None = None
+    prior: int = 0                       # de antes de PPM: cuántas cuotas se facturaron antes (ya en n_installments)
 
 
 class DeferralPartOut(BaseModel):
