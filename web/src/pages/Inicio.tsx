@@ -19,6 +19,7 @@ import { CURRENCY_NAME, formatAmount, isNegative, isZero, multiply, rateText, sy
 import { monthName, monthOptions } from "@/lib/months";
 import { Pill } from "@/components/Pill";
 import { HomeSkeleton } from "@/components/Skeleton";
+import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
 
@@ -198,35 +199,34 @@ export function Inicio() {
   );
 }
 
-/** El presupuesto en una mirada (opción A del boceto): Por asignar, el sobre que se pasó y el que más se
- *  usa. Solo si el presupuesto ya empezó; se esconde en Más › Inicio. */
+/** El presupuesto en una mirada (boceto Caso30, sección 4): lo gastado de tu tope, lo que te queda y
+ *  las líneas que se pasaron. Solo si el mes tiene plan; se esconde en Más › Inicio. */
 function BudgetCard({ month, money }: { month: string; money: (v: string) => string }) {
   const b = useBudget(month).data;
-  if (!b?.started || (b.start && month < b.start.slice(0, 7))) return null;
-  const expense = b.posts.filter((p) => p.kind === "expense");
-  const reds = expense.filter((p) => isNegative(p.available));
-  const busiest = expense.filter((p) => !isNegative(p.available)).sort((x, y) => Number(x.activity) - Number(y.activity))[0];
+  if (!b?.started || b.plan_from === null) return null;
+  const over = isNegative(b.left);
+  const reds = budgetLines(b).filter((l) => isNegative(l.left));
   const to = month === todayISO().slice(0, 7) ? "/presupuesto" : `/presupuesto?mes=${month}`;
   return (
     <Link to={to}
       className="mt-5 flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:col-start-1 lg:row-start-4 lg:mt-0 lg:p-5">
       <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
-      <span className="flex items-baseline justify-between">
-        <span className="text-caption text-muted-foreground">{isNegative(b.to_assign) ? "Asignaste de más" : "Por asignar"}</span>
-        <span className={`text-amount-xl ${isNegative(b.to_assign) ? "text-expense" : ""}`}>{money(b.to_assign)}</span>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className={`text-amount-xl ${over ? "text-expense" : ""}`}>{money(b.spent)}</span>
+        <span className="text-caption text-muted-foreground tabular-nums">de {money(b.amount)}</span>
       </span>
-      {reds.slice(0, 2).map((p) => (
-        <span key={p.id} className="flex items-center gap-2 text-body-sm font-semibold text-expense tabular-nums">
-          <Icon name="error" />{p.name} se pasó {money(p.available.replace("-", ""))}
+      <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : over ? 1 : 0}
+        tone={over ? "expense" : "foreground"} />
+      <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>
+        {over ? `Te pasaste ${money(b.left.replace("-", ""))} del tope.` : `Te quedan ${money(b.left)}.`}
+      </span>
+      {reds.slice(0, 2).map((l) => (
+        <span key={l.id} className="flex items-center justify-between gap-2 border-t border-border pt-2 text-body-sm">
+          <span className="truncate">{l.name}</span><LeftPill value={l.left} money={money} />
         </span>
       ))}
-      {reds.length > 2 && <span className="text-caption text-expense">y {reds.length - 2} sobres más en rojo</span>}
-      {busiest && !isZero(busiest.activity) && (
-        <span className="flex justify-between gap-2 text-body-sm tabular-nums">
-          <span className="truncate text-muted-foreground">{busiest.name}</span><span className="flex-none">Quedan {money(busiest.available)}</span>
-        </span>
-      )}
-      <span className="self-end text-caption font-semibold text-primary-strong underline">Ver sobres</span>
+      {reds.length > 2 && <span className="text-caption text-expense">y {reds.length - 2} más se pasaron</span>}
+      <span className="self-end text-caption font-semibold text-primary-strong underline">Ver presupuesto</span>
     </Link>
   );
 }

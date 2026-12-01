@@ -1,6 +1,6 @@
 // X0 · Más › Inicio: qué cuentas de dinero se ven en el Inicio, en qué orden (flechas ↑↓) y con qué
 // cuenta arranca el +. Cada cambio se guarda al instante.
-import { Switch } from "@/pages/presupuesto/Cuentas";
+import { Switch } from "@/components/Switch";
 
 import { type HomeSetup, useAccounts, useHomeSetup, useMe, useSaveHomeSetup, useUpdateMe } from "@/api/hooks";
 import { SheetSelect } from "@/components/Sheet";
@@ -74,7 +74,7 @@ export function InicioAjustes() {
           <span className="grid size-9 flex-none place-items-center rounded-full bg-secondary text-secondary-foreground"><Icon name="savings" /></span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-semibold">Tarjeta del presupuesto</span>
-            <span className="text-caption text-muted-foreground">Por asignar y el sobre que se pasó, si ya empezaste tu presupuesto</span>
+            <span className="text-caption text-muted-foreground">Lo que gastaste de tu tope y lo que se pasó, si ya armaste tu presupuesto</span>
           </span>
           <Switch on={me.home_budget} label="Ver el presupuesto en el Inicio" onClick={() => updateMe.mutate({ home_budget: !me.home_budget })} />
         </div>

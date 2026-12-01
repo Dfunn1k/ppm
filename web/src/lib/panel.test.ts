@@ -13,7 +13,7 @@ test("los formularios cortos se abren en el panel y las pantallas de revisar no"
   expect(opensInPanel("/tarjetas/12/estado/2026-10-25")).toBe(false);
   expect(opensInPanel("/extractos/5")).toBe(false);
   expect(opensInPanel("/cuentas/7/importar")).toBe(false);
-  expect(opensInPanel("/presupuesto/repartir")).toBe(false);
+  expect(opensInPanel("/presupuesto/armar")).toBe(false);
   expect(opensInPanel("/por-clasificar")).toBe(false);
   expect(opensInPanel("/cuentas/7")).toBe(false);
 });

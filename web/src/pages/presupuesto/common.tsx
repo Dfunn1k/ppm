@@ -1,17 +1,18 @@
-// Las piezas que comparten las pantallas del presupuesto: el mes de la dirección, cómo se escribe la
-// plata, el sobre con su color, la pastilla de lo que queda y la fila de un sobre (opción A del
-// boceto «Presupuesto en el celular»: lo que queda a la derecha y una barra con la frase de lo gastado).
+// Las piezas que comparten las pantallas del presupuesto (boceto «Un presupuesto más simple», Caso30):
+// el mes de la dirección, cómo se escribe la plata, las líneas del plan con su barra y su frase, y la
+// edad del dinero.
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { type BudgetMonth, type BudgetPost, useMe } from "@/api/hooks";
+import { type BudgetMonth, useMe } from "@/api/hooks";
+import { IconButton } from "@/components/Button";
 import { CategoryChip } from "@/components/CategorySheet";
 import { chipVariants } from "@/components/Chip";
 import { ProgressBar } from "@/components/ProgressBar";
 import { SectionHeading } from "@/components/SectionHeading";
 import { Icon } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
-import { formatAmount, isNegative, isZero, symbolOf } from "@/lib/money";
-import { monthOnly } from "@/lib/months";
+import { add, formatAmount, isNegative, isZero, subtract, symbolOf } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /** El mes que se mira: «?mes=2026-10», o el de hoy. */
@@ -26,16 +27,12 @@ export function withMonth(path: string, month: string) {
   return month === todayISO().slice(0, 7) ? path : `${path}?mes=${month}`;
 }
 
-/** «S/ 1,284.90» en la moneda de la persona (el presupuesto es en soles: D4). */
+/** «S/ 1,284.90» en la moneda de la persona (el presupuesto es en su moneda principal). */
 export function useMoney() {
   const me = useMe().data;
   const lang = me?.lang ?? "es-PE";
   const symbol = symbolOf(me?.currency ?? "PEN");
-  return {
-    lang,
-    money: (v: string | number) => formatAmount(v, symbol, lang),
-    signed: (v: string) => (isNegative(v) || isZero(v) ? formatAmount(v, symbol, lang) : `+ ${formatAmount(v, symbol, lang)}`),
-  };
+  return { lang, money: (v: string | number) => formatAmount(v, symbol, lang) };
 }
 
 export function abs(v: string) {
@@ -48,63 +45,114 @@ export function addMonth(ym: string, n: number) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** «Octubre», el mes anterior al que se mira, para «Traías de octubre». */
-export function previousMonthName(ym: string) {
-  return monthOnly(addMonth(ym, -1)).toLowerCase();
+/** Una línea del plan: un grupo entero, un grupo repartido por categoría o una categoría sola. */
+export type Line = {
+  id: number;                  // a dónde lleva: el grupo o la categoría (GET /budget/lines/{id})
+  name: string;
+  group: string | null;        // el grupo, si es una categoría sola de un grupo repartido
+  icon: string | null;
+  color: number | null;
+  planned: string;
+  spent: string;
+  left: string;                // planned − spent: negativo si te pasaste
+  average: string;
+  children: { id: number; name: string; planned: string; spent: string }[];   // un grupo repartido en varias
+};
+
+const sum = (xs: string[]) => xs.reduce((s, x) => add(s, x), "0.00");
+
+/** Las líneas del mes, de las que te pasaste a las que están más lejos de acabarse. Un grupo repartido
+ *  en una sola categoría se muestra como esa categoría, con el nombre del grupo debajo. */
+export function budgetLines(b: BudgetMonth): Line[] {
+  const out: Line[] = [];
+  for (const g of b.groups) {
+    if (g.planned !== null) {
+      out.push({ id: g.id, name: g.name, group: null, icon: g.icon, color: g.color, planned: g.planned, spent: g.spent,
+        left: subtract(g.planned, g.spent), average: g.average, children: [] });
+      continue;
+    }
+    const kids = g.children.filter((c) => c.planned !== null);
+    if (kids.length === 1) {
+      const c = kids[0]!;
+      out.push({ id: c.id, name: c.name, group: g.name, icon: c.icon, color: c.color, planned: c.planned!, spent: c.spent,
+        left: subtract(c.planned!, c.spent), average: c.average, children: [] });
+    } else if (kids.length > 1) {
+      const planned = sum(kids.map((c) => c.planned!));
+      const spent = sum(kids.map((c) => c.spent));
+      out.push({ id: g.id, name: g.name, group: null, icon: g.icon, color: g.color, planned, spent,
+        left: subtract(planned, spent), average: sum(kids.map((c) => c.average)),
+        children: kids.map((c) => ({ id: c.id, name: c.name, planned: c.planned!, spent: c.spent })) });
+    }
+  }
+  const share = (l: Line) => (Number(l.planned) > 0 ? Number(l.spent) / Number(l.planned) : 1);
+  return out.sort((x, y) => {
+    const ox = isNegative(x.left);
+    if (ox !== isNegative(y.left)) return ox ? -1 : 1;
+    if (ox) return Number(x.left) - Number(y.left);                 // la que más se pasó, primero
+    return share(y) - share(x) || x.name.localeCompare(y.name);     // luego la más cerca de acabarse
+  });
 }
 
-/** Los íconos de los sobres de ahorro que crea PPM («foundation», Construir patrimonio) no son de una
- *  cuenta: se nombran aquí para que vayan en la fuente a la medida (scripts/ui-icons.mjs). */
-const SAVING_ICONS = ["foundation", "savings"] as const;
-
-export function PostChip({ post, size = 36 }: { post: Pick<BudgetPost, "icon" | "color">; size?: number }) {
-  return <CategoryChip category={{ icon: post.icon ?? SAVING_ICONS[1], color: post.color ?? 0 }} size={size} />;
-}
-
-/** Lo que queda en un sobre: verde si hay, gris en cero, rojo si se pasó. */
-export function AvailablePill({ value, money }: { value: string; money: (v: string) => string }) {
-  const tone = isNegative(value) ? "expense" : isZero(value) ? "muted" : "income";
+/** Lo que queda de una línea: verde si hay, gris en cero, rojo con «Te pasaste» si se pasó. */
+export function LeftPill({ value, money }: { value: string; money: (v: string) => string }) {
+  const over = isNegative(value);
+  const tone = over ? "expense" : isZero(value) ? "muted" : "income";
   return (
     <span className={cn(chipVariants({ tone }), "h-7 px-2.5 text-body-sm font-semibold", tone === "muted" && "text-muted-foreground")}>
-      {money(value)}
+      {over ? `Te pasaste ${money(abs(value))}` : money(value)}
     </span>
   );
 }
 
-/** Lo que el sobre tuvo para el mes (lo que traía más lo asignado) y lo que salió de él. */
-export function postFigures(p: BudgetPost) {
-  const had = Number(p.carried) + Number(p.assigned);
-  const spent = -Number(p.activity);
-  return { had, spent, share: had > 0 ? Math.min(Math.max(spent / had, 0), 1) : spent > 0 ? 1 : 0 };
+/** «Gastaste S/ 765.00 de S/ 1,200.00», con el grupo delante si es una categoría sola. */
+export function lineSentence(l: Line, money: (v: string) => string) {
+  const s = `Gastaste ${money(l.spent)} de ${money(l.planned)}`;
+  return l.group ? `${l.group}. ${s}` : s;
 }
 
-/** La frase debajo de la barra: «Gastaste S/ 479.58 de S/ 1,020.00», «Te pasaste S/ 46.90. Cúbrelo». */
-export function postSentence(p: BudgetPost, money: (v: string | number) => string) {
-  const { had, spent } = postFigures(p);
-  if (isNegative(p.available)) return `Te pasaste ${money(abs(p.available))}. Cúbrelo`;
-  if (p.kind === "saving") return spent > 0 ? `Usaste ${money(spent)} de ${money(had)}` : `Guardado ${money(p.available)}`;
-  if (spent <= 0 && had === 0) return "Sin plata asignada";
-  return `Gastaste ${money(Math.max(spent, 0))} de ${money(had)}`;
+export function lineShare(l: Pick<Line, "planned" | "spent">) {
+  const p = Number(l.planned);
+  return p > 0 ? Math.min(Math.max(Number(l.spent) / p, 0), 1) : Number(l.spent) > 0 ? 1 : 0;
 }
 
-export function PostRow({ post: p, month, money, selected }: {
-  post: BudgetPost; month: string; money: (v: string | number) => string; selected?: boolean;
+export function LineRow({ line: l, month, money, selected }: {
+  line: Line; month: string; money: (v: string) => string; selected?: boolean;
 }) {
-  const { share } = postFigures(p);
-  const red = isNegative(p.available);
+  const [open, setOpen] = useState(false);
+  const over = isNegative(l.left);
   return (
-    <Link to={withMonth(`/presupuesto/sobres/${p.id}`, month)} aria-current={selected ? "page" : undefined}
-      className="flex min-h-row items-center gap-3 border-b border-border py-2.5 lg:-mx-3 lg:px-3 lg:aria-[current=page]:bg-muted lg:aria-[current=page]:mark-selected">
-      <PostChip post={p} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="flex items-center justify-between gap-2">
-          <span className="truncate font-semibold">{p.name}</span>
-          <AvailablePill value={p.available} money={money} />
-        </span>
-        <ProgressBar value={share} tone={red ? "expense" : "category"} color={p.color} />
-        <span className={`text-caption tabular-nums ${red ? "font-semibold text-expense" : "text-muted-foreground"}`}>{postSentence(p, money)}</span>
-      </span>
-    </Link>
+    <div className="flex flex-col border-b border-border">
+      <div className="flex items-center gap-1 lg:-mx-3 lg:px-3 lg:has-[[aria-current=page]]:bg-muted lg:has-[[aria-current=page]]:mark-selected">
+        <Link to={withMonth(`/presupuesto/lineas/${l.id}`, month)} aria-current={selected ? "page" : undefined}
+          className="flex min-h-row min-w-0 flex-1 items-center gap-3 py-2.5">
+          <CategoryChip category={{ icon: l.icon, color: l.color ?? 0 }} />
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="flex items-center justify-between gap-2">
+              <span className="truncate font-semibold">{l.name}</span>
+              <LeftPill value={l.left} money={money} />
+            </span>
+            <ProgressBar value={lineShare(l)} tone={over ? "expense" : "category"} color={l.color} />
+            <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>{lineSentence(l, money)}</span>
+          </span>
+        </Link>
+        {l.children.length > 0 && (
+          <IconButton icon={open ? "expand_less" : "expand_more"} label={open ? `Esconder las categorías de ${l.name}` : `Ver las categorías de ${l.name}`}
+            aria-expanded={open} onClick={() => setOpen(!open)} className="-mr-2.5 text-muted-foreground" />
+        )}
+      </div>
+      {open && (
+        <ul className="flex flex-col pb-2 pl-12">
+          {l.children.map((c) => (
+            <li key={c.id} className="flex min-h-9 items-center justify-between gap-3 text-body-sm">
+              <span className="truncate">{c.name}</span>
+              <span className={`flex-none text-caption tabular-nums ${isNegative(subtract(c.planned, c.spent)) ? "font-semibold text-expense" : "text-muted-foreground"}`}>
+                {money(c.spent)} de {money(c.planned)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -132,7 +180,7 @@ export function AgeOfMoney({ age }: { age: BudgetMonth["age"] }) {
   );
 }
 
-/** El encabezado de una sección de la lista: «Gastos» a la izquierda, «Disponible» a la derecha. */
+/** El encabezado de una sección de la lista: «Tu presupuesto» a la izquierda, «Te quedan» a la derecha. */
 export function Heading({ label, right }: { label: string; right?: string }) {
   return (
     <SectionHeading className="mt-6" action={right && <span className="text-label text-muted-foreground">{right}</span>}>{label}</SectionHeading>

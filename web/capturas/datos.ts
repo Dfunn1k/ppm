@@ -122,15 +122,15 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
 
   await api.post("/api/tags", { data: { name: "Viaje a Cusco" } });
 
+  // El presupuesto: un tope, un grupo entero y otro repartido por categoría (boceto Caso30)
   let post: number | null = null;
-  const month = day(0).slice(0, 7);
-  const b = await api.post("/api/budget/start", { data: { month, savings: ["Fondo de emergencia"] } });
-  if (b.ok()) {
-    const view = await json(await api.get(`/api/budget?month=${month}`), "budget");
-    const posts = view.posts as { id: number }[];
-    post = posts[0]?.id ?? null;
-    if (post) await api.post("/api/budget/moves", { data: { month, to_post_id: post, amount: "600" } });
-  }
+  const groups = (await json(await api.get("/api/categories?kind=expense"), "groups")).groups as { id: number; name: string }[];
+  const group = (name: string) => groups.find((g) => g.name === name)!.id;
+  const b = await api.put("/api/budget", { data: { date_from: day(0).slice(0, 7), amount: "3500", lines: [
+    { account_id: group("Vivienda"), amount: "1300" }, { account_id: group("Transporte"), amount: "60" },
+    { account_id: cat("Supermercado y mercado"), amount: "800" }, { account_id: cat("Restaurantes y delivery"), amount: "300" },
+  ] } });
+  if (b.ok()) post = group("Vivienda");
 
   const files = browser ? await seedFiles(api, browser, bcp, cat) : null;
   return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, ended, post, files };

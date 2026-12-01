@@ -31,7 +31,6 @@ import { AmountField } from "./CuentaForm";
 import { DetailSkeleton } from "@/components/Skeleton";
 import { useDesktop } from "@/lib/desktop";
 import { AccountSub } from "@/components/AccountSub";
-import { ScopeRow } from "@/pages/presupuesto/Cuentas";
 
 /** En escritorio los movimientos van en tabla: fecha, movimiento, monto y saldo. */
 const TABLE = "grid grid-cols-ledger items-center gap-3";
@@ -104,7 +103,6 @@ export function Detalle() {
         </div>
       )}
 
-      <ScopeRow accountId={d.account.id} />
       {d.bank && <StatementCard detail={d} lang={lang} />}
 
       <Activities target={{ account_id: d.account.id }} hideEmpty />

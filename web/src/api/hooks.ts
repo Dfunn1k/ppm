@@ -1742,18 +1742,16 @@ export function useSetWithPartner(moveId: number) {
   });
 }
 
-// --- Presupuesto por sobres ---------------------------------------------------------------------
+// --- Presupuesto: un tope y su reparto ---------------------------------------------------------
 
 export type BudgetMonth = components["schemas"]["BudgetMonthOut"];
-export type BudgetPost = components["schemas"]["PostMonthOut"];
-export type BudgetMove = components["schemas"]["BudgetMoveOut"];
+export type BudgetGroup = components["schemas"]["BudgetGroupOut"];
+export type BudgetCategory = components["schemas"]["BudgetCategoryOut"];
 export type BudgetLine = components["schemas"]["BudgetLineOut"];
-export type BudgetScope = components["schemas"]["ScopeOut"];
-type AssignIn = components["schemas"]["AssignIn"];
-type ScopeIn = components["schemas"]["ScopeIn"];
+export type PlanIn = components["schemas"]["PlanIn"];
 
-/** Bajo «home»: todo lo que cambia el Inicio (un movimiento, una cuenta, el tipo de cambio) también
- *  vuelve a pedir los sobres, sin repetir la lista de qué invalida a qué. */
+/** Bajo «home»: todo lo que cambia el Inicio (un movimiento, una categoría) también vuelve a pedir el
+ *  presupuesto, sin repetir la lista de qué invalida a qué. */
 const BUDGET = ["home", "budget"] as const;
 
 export function useBudget(month?: string, enabled = true) {
@@ -1768,34 +1766,13 @@ export function useBudget(month?: string, enabled = true) {
   });
 }
 
-export function useBudgetLines(postId: number, month: string) {
+/** Los movimientos del mes que cuentan en una línea (un grupo o una categoría). */
+export function useBudgetLines(accountId: number, month: string) {
   return useQuery({
-    queryKey: [...BUDGET, "lines", postId, month],
+    queryKey: [...BUDGET, "lines", accountId, month],
     queryFn: async () => {
-      const { data, error, response } = await api.GET("/budget/posts/{post_id}/lines",
-        { params: { path: { post_id: postId }, query: { month } } });
-      if (!data) fail(response, error);
-      return data;
-    },
-  });
-}
-
-export function useBudgetMoves(month: string) {
-  return useQuery({
-    queryKey: [...BUDGET, "moves", month],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/budget/moves", { params: { query: { month } } });
-      if (!data) fail(response, error);
-      return data;
-    },
-  });
-}
-
-export function useBudgetScopes() {
-  return useQuery({
-    queryKey: [...BUDGET, "scopes"],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/budget/accounts");
+      const { data, error, response } = await api.GET("/budget/lines/{account_id}",
+        { params: { path: { account_id: accountId }, query: { month } } });
       if (!data) fail(response, error);
       return data;
     },
@@ -1807,11 +1784,12 @@ function useBudgetChanged() {
   return () => qc.invalidateQueries({ queryKey: BUDGET });
 }
 
-export function useStartBudget() {
+/** Guardar el plan desde un mes: vale ese mes y los que siguen, hasta que lo cambies. */
+export function useSaveBudget() {
   const changed = useBudgetChanged();
   return useMutation({
-    mutationFn: async (body: { month: string; savings: string[] }) => {
-      const { data, error, response } = await api.POST("/budget/start", { body });
+    mutationFn: async (body: PlanIn) => {
+      const { data, error, response } = await api.PUT("/budget", { body });
       if (!data) fail(response, error);
       return data;
     },
@@ -1819,73 +1797,7 @@ export function useStartBudget() {
   });
 }
 
-/** Asignar, mover o devolver. Varias a la vez (el reparto al empezar) van una tras otra. */
-export function useAssign() {
-  const changed = useBudgetChanged();
-  return useMutation({
-    mutationFn: async (items: AssignIn[]) => {
-      let last: BudgetMonth | undefined;
-      for (const body of items) {
-        const { data, error, response } = await api.POST("/budget/moves", { body });
-        if (!data) fail(response, error);
-        last = data;
-      }
-      return last;
-    },
-    onSettled: () => changed(),
-  });
-}
-
-export function useUndoAssign() {
-  const changed = useBudgetChanged();
-  return useMutation({
-    mutationFn: async (moveId: number) => {
-      const { data, error, response } = await api.DELETE("/budget/moves/{move_id}", { params: { path: { move_id: moveId } } });
-      if (!data) fail(response, error);
-      return data;
-    },
-    onSuccess: () => changed(),
-  });
-}
-
-/** Deshacer todo lo asignado, movido y cubierto en un mes: vuelve a Por asignar. */
-export function useUndoMonth() {
-  const changed = useBudgetChanged();
-  return useMutation({
-    mutationFn: async (month: string) => {
-      const { data, error, response } = await api.DELETE("/budget/moves", { params: { query: { month } } });
-      if (!data) fail(response, error);
-      return data;
-    },
-    onSuccess: () => changed(),
-  });
-}
-
-/** Cambiar el nombre de un sobre de ahorro. */
-export function useRenamePost() {
-  const changed = useBudgetChanged();
-  return useMutation({
-    mutationFn: async ({ id, name }: { id: number; name: string }) => {
-      const { error, response } = await api.PATCH("/budget/posts/{post_id}", { params: { path: { post_id: id } }, body: { name } });
-      if (!response.ok) fail(response, error);
-    },
-    onSuccess: () => changed(),
-  });
-}
-
-/** Eliminar un sobre de ahorro: lo guardado vuelve a Por asignar. */
-export function useDeletePost() {
-  const changed = useBudgetChanged();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      const { error, response } = await api.DELETE("/budget/posts/{post_id}", { params: { path: { post_id: id } } });
-      if (!response.ok) fail(response, error);
-    },
-    onSuccess: () => changed(),
-  });
-}
-
-/** Borrar el presupuesto entero y volver a la pantalla de Empezar. Los movimientos no cambian. */
+/** Borrar el presupuesto: todos los planes. Los movimientos no cambian. */
 export function useResetBudget() {
   const changed = useBudgetChanged();
   return useMutation({
@@ -1895,17 +1807,5 @@ export function useResetBudget() {
       return data;
     },
     onSuccess: () => changed(),
-  });
-}
-
-export function useSetScope() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ accountId, ...body }: ScopeIn & { accountId: number }) => {
-      const { data, error, response } = await api.PUT("/budget/accounts/{account_id}", { params: { path: { account_id: accountId } }, body });
-      if (!data) fail(response, error);
-      return data;
-    },
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: BUDGET }), qc.invalidateQueries({ queryKey: ACCOUNTS })]),
   });
 }
