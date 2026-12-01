@@ -50,10 +50,8 @@ const ReportePersonas = lazy(() => import("./pages/reportes/Personas").then((m) 
 const Reportes = lazy(() => import("./pages/reportes/Reportes").then((m) => ({ default: m.Reportes })));
 const ReporteEtiquetas = lazy(() => import("./pages/reportes/Etiquetas").then((m) => ({ default: m.ReporteEtiquetas })));
 const Presupuesto = lazy(() => import("./pages/presupuesto/Presupuesto").then((m) => ({ default: m.Presupuesto })));
-const Repartir = lazy(() => import("./pages/presupuesto/Repartir").then((m) => ({ default: m.Repartir })));
-const Sobre = lazy(() => import("./pages/presupuesto/Sobre").then((m) => ({ default: m.Sobre })));
-const PorAsignar = lazy(() => import("./pages/presupuesto/PorAsignar").then((m) => ({ default: m.PorAsignar })));
-const CuentasPresupuesto = lazy(() => import("./pages/presupuesto/Cuentas").then((m) => ({ default: m.CuentasPresupuesto })));
+const Armar = lazy(() => import("./pages/presupuesto/Armar").then((m) => ({ default: m.Armar })));
+const Linea = lazy(() => import("./pages/presupuesto/Linea").then((m) => ({ default: m.Linea })));
 const Atajos = lazy(() => import("./pages/mas/Atajos").then((m) => ({ default: m.Atajos })));
 const Etiquetas = lazy(() => import("./pages/mas/Etiquetas").then((m) => ({ default: m.Etiquetas })));
 const Mas = lazy(() => import("./pages/mas/Mas").then((m) => ({ default: m.Mas })));
@@ -196,17 +194,13 @@ export function App() {
           <Route path="/cuentas/:id/importar" element={<Importar />} />
           <Route path="/extractos/:id" element={<Extracto />} />
         </Route>
-        {/* El presupuesto: la lista del mes a la izquierda; al entrar, Por asignar al lado */}
+        {/* El presupuesto: la lista del mes a la izquierda; la línea elegida, o armarlo, al lado */}
         <Route element={<Split list={<Presupuesto />} />}>
           <Route element={<WithNav />}>
-            <Route path="/presupuesto" element={<SplitIndex to="/presupuesto/por-asignar" />} />
-            <Route path="/presupuesto/por-asignar" element={<PorAsignar />} />
-            <Route path="/presupuesto/sobres/:id" element={<Sobre />} />
+            <Route path="/presupuesto" element={<SplitIndex icon="savings" title="Elige una línea">Aquí al lado ves lo que te queda en ella y lo que gastaste este mes.</SplitIndex>} />
+            <Route path="/presupuesto/lineas/:id" element={<Linea />} />
           </Route>
-          <Route path="/presupuesto/repartir" element={<Repartir />} />
-        </Route>
-        <Route element={<WithNav />}>
-          <Route path="/presupuesto/cuentas" element={<CuentasPresupuesto />} />
+          <Route path="/presupuesto/armar" element={<Armar />} />
         </Route>
         <Route element={<Split list={<Personas />} />}>
           <Route element={<WithNav />}>

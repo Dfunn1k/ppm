@@ -346,24 +346,33 @@ test("Recurrentes y Más en dos paneles, y Pendientes en tres columnas", async (
   await expect(page.getByRole("button", { name: "Escribir un recordatorio" })).toBeVisible();
 });
 
-test("presupuesto en escritorio: en el riel, la lista a la izquierda y lo elegido al lado", async ({ page }) => {
+test("presupuesto en escritorio: en el riel, la lista a la izquierda y la línea elegida al lado", async ({ page }) => {
   await readyUser(page);
-  await page.request.post("/api/budget/start", { data: { month: new Date().toISOString().slice(0, 7), savings: [] } });
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const groups = (await (await page.request.get("/api/categories?kind=expense")).json()).groups as { id: number; name: string }[];
+  await page.request.put("/api/budget", { data: { date_from: month, amount: "1500",
+    lines: [{ account_id: groups.find((g) => g.name === "Comida y bebida")!.id, amount: "400" }] } });
   const riel = page.getByRole("navigation", { name: "Navegación principal" });
   await riel.getByRole("link", { name: "Presupuesto" }).click();
-  // Al entrar se abre Por asignar al lado
-  await expect(page).toHaveURL("/presupuesto/por-asignar");
+  // Al entrar, la lista del mes y la invitación a elegir una línea
+  await expect(page).toHaveURL("/presupuesto");
   await expect(riel.getByRole("link", { name: "Presupuesto" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "De dónde sale Por asignar" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Por asignar" })).toContainText("S/ 1,500.00");
-  // Un sobre se abre al lado y queda marcado en la lista
-  await page.getByRole("link", { name: /Comida y bebida/ }).click();
-  await expect(page).toHaveURL(/\/presupuesto\/sobres\/\d+$/);
+  await expect(page.getByRole("region", { name: "Tu tope del mes" })).toContainText("de S/ 1,500.00");
+  await expect(page.getByText("Elige una línea")).toBeVisible();
+  // Una línea se abre al lado y queda marcada en la lista
+  await page.getByRole("link", { name: /^Comida y bebida/ }).click();
+  await expect(page).toHaveURL(/\/presupuesto\/lineas\/\d+$/);
   await expect(page.getByRole("heading", { name: "Comida y bebida" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Comida y bebida/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: /^Comida y bebida/ })).toHaveAttribute("aria-current", "page");
+  // Cambiarlo se abre en la columna del detalle
+  await page.getByRole("link", { name: "Cambiar el monto" }).click();
+  await expect(page).toHaveURL("/presupuesto/armar");
+  await expect(page.getByRole("heading", { name: "Tu presupuesto" })).toBeVisible();
+  await expect(page.locator(".pane-list").getByRole("region", { name: "Tu tope del mes" })).toBeVisible();
   // También está en Más
   await riel.getByRole("link", { name: "Más" }).click();
-  await expect(page.getByRole("link", { name: /Presupuesto Tus sobres/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Presupuesto Un tope/ })).toBeVisible();
 });
 
 test("con poco alto el + no se encoge y lo que no cabe en el riel pasa a Más", async ({ page }) => {

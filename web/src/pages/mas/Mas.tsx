@@ -63,7 +63,7 @@ export function Mas() {
         <span className="grid size-10 flex-none place-items-center rounded-full bg-secondary text-secondary-foreground"><Icon name="savings" size="md" /></span>
         <span className="flex flex-1 flex-col">
           <span className="font-semibold">Presupuesto</span>
-          <span className="text-caption text-muted-foreground">Tus sobres: a qué va cada sol</span>
+          <span className="text-caption text-muted-foreground">Un tope para tu mes y cuánto va a cada categoría</span>
         </span>
         <Icon name="chevron_right" size="md" className="text-muted-foreground lg:hidden" />
       </Link>

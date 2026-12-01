@@ -1,45 +1,40 @@
-// Presupuesto (sección 3 del boceto, opción A): el mes con Por asignar arriba, Por clasificar si hay
-// algo, los sobres de gasto, los de ahorro y la edad del dinero. La primera vez, Empezar (sección 2).
-// En escritorio es la lista de la izquierda; lo elegido (Por asignar o un sobre) se abre al lado.
+// Presupuesto (boceto Caso30, sección 1): el mes con el tope arriba (lo gastado de lo que pensabas
+// gastar), cada línea del plan con su barra, «Sin plan» con lo que gastaste en categorías sin monto,
+// Por clasificar si hay algo y la edad del dinero. La primera vez, «Ponle un tope a tu mes».
+// En escritorio es la lista de la izquierda; la línea elegida se abre al lado.
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 
-import { type BudgetMonth, useBudget, useStartBudget } from "@/api/hooks";
-import { OptionList, Segmented, Sheet } from "@/components/Sheet";
+import { type BudgetMonth, useBudget } from "@/api/hooks";
+import { CategoryChip } from "@/components/CategorySheet";
+import { OptionList, Sheet } from "@/components/Sheet";
 import { ListSkeleton } from "@/components/Skeleton";
-import { Button, IconButton } from "@/components/Button";
-import { SectionHeading } from "@/components/SectionHeading";
-import { ErrorAlert, Icon, LineField } from "@/components/ui";
-import { todayISO } from "@/lib/dates";
-import { useDesktop } from "@/lib/desktop";
+import { IconButton } from "@/components/Button";
+import { ProgressBar } from "@/components/ProgressBar";
+import { ErrorAlert, Facts, Icon, PrimaryLink } from "@/components/ui";
 import { isNegative, isZero } from "@/lib/money";
 import { monthName, monthOnly, monthOptions } from "@/lib/months";
 
-import { AgeOfMoney, abs, addMonth, Heading, PostRow, useBudgetMonth, useMoney, withMonth } from "./common";
-import { ResetSheet, UndoMonthSheet } from "./Borrar";
-import { type AssignTarget, AssignSheet } from "./Sheets";
+import { abs, AgeOfMoney, budgetLines, Heading, LineRow, useBudgetMonth, useMoney, withMonth } from "./common";
+import { ResetSheet } from "./Borrar";
 
 export function Presupuesto() {
   const [month, setMonth] = useBudgetMonth();
   const budget = useBudget(month);
   const { money } = useMoney();
   const [picking, setPicking] = useState(false);
-  const [assigning, setAssigning] = useState<AssignTarget | null>(null);
   const [menu, setMenu] = useState(false);
-  const [erasing, setErasing] = useState<null | "month" | "all">(null);
+  const [erasing, setErasing] = useState(false);
   const path = useLocation().pathname;
-  const desktop = useDesktop();
 
   if (budget.isPending) return <ListSkeleton title="Presupuesto" />;
   if (budget.isError) return <main className="mx-auto max-w-md px-6 pt-8"><ErrorAlert>{budget.error.message}</ErrorAlert></main>;
   const b = budget.data;
   if (!b.started) return <Empezar budget={b} />;
 
-  const expense = b.posts.filter((p) => p.kind === "expense");
-  const saving = b.posts.filter((p) => p.kind === "saving");
-  const red = isNegative(b.to_assign);
-  const before = b.start !== null && month < b.start.slice(0, 7);
-  const selected = (id: number) => path === `/presupuesto/sobres/${id}`;
+  const lines = budgetLines(b);
+  const over = isNegative(b.left);
+  const selected = (id: number) => path === `/presupuesto/lineas/${id}`;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-7 pb-28 lg:px-6 lg:pt-7 lg:pb-10">
@@ -55,50 +50,65 @@ export function Presupuesto() {
         {monthName(month)}<Icon name="expand_more" className="text-muted-foreground" />
       </button>
 
-      {before ? (
-        <p className="mt-6 text-muted-foreground">Tu presupuesto empieza en {monthName(b.start!.slice(0, 7)).toLowerCase()}. Lo de antes no cuenta.</p>
+      {b.plan_from === null ? (
+        <p className="mt-6 text-muted-foreground">
+          Tu presupuesto empieza en {monthName(b.first!.slice(0, 7)).toLowerCase()}. Este mes no tiene plan.
+        </p>
       ) : (
         <>
-          <section aria-label={red ? "Asignaste de más" : "Por asignar"}
-            className={`mt-3 flex flex-col gap-1 rounded-xl border bg-card p-4 ${red ? "border-expense" : "border-border"} ${desktop && path === "/presupuesto/por-asignar" ? "mark-selected" : ""}`}>
-            <Link to={withMonth("/presupuesto/por-asignar", month)} className="flex flex-col gap-1">
-              <span className="flex items-center justify-between text-caption text-muted-foreground">
-                {red ? "Asignaste de más" : "Por asignar"}<Icon name="chevron_right" />
-              </span>
-              <span className={`text-amount-display ${red ? "text-expense" : ""}`}>{money(b.to_assign)}</span>
-              <span className="text-caption text-muted-foreground">
-                {red ? "Saca plata de algún sobre para cuadrar." : "Plata que todavía no tiene trabajo."}
-                {!isZero(b.future) && ` Ya asignaste ${money(b.future)} a los meses que vienen.`}
-              </span>
-            </Link>
-            <Button size="sm" icon="call_split" onClick={() => setAssigning({ from: null, to: null, fixed: "from" })} className="mt-2">
-              Asignar
-            </Button>
+          <section aria-label="Tu tope del mes" className="mt-3 flex flex-col gap-1.5 rounded-xl border border-border bg-card p-4">
+            <span className="text-caption text-muted-foreground">Gastaste</span>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className={`text-amount-display ${over ? "text-expense" : ""}`}>{money(b.spent)}</span>
+              <span className="text-caption text-muted-foreground tabular-nums">de {money(b.amount)}</span>
+            </span>
+            <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : over ? 1 : 0}
+              tone={over ? "expense" : "foreground"} label={`Gastaste ${money(b.spent)} de ${money(b.amount)}`} />
+            <Facts className="mt-2" items={[
+              ["Planeado", money(b.planned)],
+              isNegative(b.to_save) ? ["Repartiste de más", money(abs(b.to_save))] : ["Para ahorrar", money(b.to_save)],
+            ]} />
+            <span className={`mt-1 text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>
+              {over ? `Te pasaste ${money(abs(b.left))} del tope.` : `Te quedan ${money(b.left)} del tope. Si no gastas más, ahorras ${money(b.left)}.`}
+            </span>
           </section>
 
-          {(!isZero(b.unclassified.available) || !isZero(b.unclassified.activity)) && (
-            <Link to="/por-clasificar" className="mt-3 flex min-h-row items-center gap-3 rounded-xl bg-attention-soft px-3 py-2">
+          <Heading label="Tu presupuesto" right="Te quedan" />
+          {lines.length === 0 && (
+            <span className="py-3 text-caption text-muted-foreground">Todavía no repartiste tu tope. Cámbialo en el menú.</span>
+          )}
+          {lines.map((l) => <LineRow key={l.id} line={l} month={month} money={money} selected={selected(l.id)} />)}
+
+          {b.unplanned.length > 0 && <Heading label="Sin plan" right="Gastaste" />}
+          {b.unplanned.map((u) => (
+            <Link key={u.id} to={withMonth(`/presupuesto/lineas/${u.id}`, month)} aria-current={selected(u.id) ? "page" : undefined}
+              className="flex min-h-row items-center gap-3 border-b border-border py-2.5 lg:-mx-3 lg:px-3 lg:aria-[current=page]:bg-muted lg:aria-[current=page]:mark-selected">
+              <CategoryChip category={{ icon: u.icon, color: u.color ?? 0 }} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold">{u.name}</span>
+                  <span className="flex-none font-semibold tabular-nums">{money(u.spent)}</span>
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {u.group ? `${u.group}. ` : ""}No tiene monto, pero cuenta para el tope.
+                </span>
+              </span>
+            </Link>
+          ))}
+
+          {!isZero(b.unclassified) && (
+            <Link to="/por-clasificar" className="mt-4 flex min-h-row items-center gap-3 rounded-xl bg-attention-soft px-3 py-2">
               <span className="grid size-9 flex-none place-items-center rounded-full bg-card text-attention"><Icon name="inbox" /></span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">Por clasificar</span>
-                <span className="text-caption text-attention tabular-nums">
-                  {isNegative(b.unclassified.available)
-                    ? `${money(abs(b.unclassified.available))} sin sobre. Clasifícalos y salen del sobre que toca.`
-                    : `${money(b.unclassified.available)} que entraron sin clasificar. Clasifícalos para poder repartirlos.`}
-                </span>
+                <span className="text-caption text-attention tabular-nums">{money(b.unclassified)} que todavía no cuentan. Clasifícalos.</span>
               </span>
               <Icon name="chevron_right" className="text-muted-foreground" />
             </Link>
           )}
-
-          <Heading label="Gastos" right="Disponible" />
-          {expense.map((p) => <PostRow key={p.id} post={p} month={month} money={money} selected={selected(p.id)} />)}
-          {saving.length > 0 && <Heading label="Ahorro" />}
-          {saving.map((p) => <PostRow key={p.id} post={p} month={month} money={money} selected={selected(p.id)} />)}
-          <AgeOfMoney age={b.age} />
-          <AssignSheet budget={b} month={month} target={assigning} onClose={() => setAssigning(null)} />
         </>
       )}
+      <AgeOfMoney age={b.age} />
 
       <Sheet title="Elige el mes" open={picking} onClose={() => setPicking(false)}>
         <OptionList search={false} value={month} options={monthOptions().map((v) => ({ value: v, label: monthName(v) }))}
@@ -106,98 +116,44 @@ export function Presupuesto() {
       </Sheet>
       <Sheet title="Presupuesto" open={menu} onClose={() => setMenu(false)}>
         <div className="mt-2 flex flex-col">
-          <Link to="/presupuesto/cuentas" className="flex min-h-row-option items-center gap-3 border-b border-border py-2">
-            <Icon name="account_balance_wallet" size="md" />
-            <span className="flex flex-1 flex-col"><span className="font-semibold">Cuentas del presupuesto</span>
-              <span className="text-caption text-muted-foreground">Cuáles se reparten en sobres y cuáles quedan fuera</span></span>
+          <Link to={withMonth("/presupuesto/armar", month)} onClick={() => setMenu(false)}
+            className="flex min-h-row-option items-center gap-3 border-b border-border py-2">
+            <Icon name="edit" size="md" />
+            <span className="flex flex-1 flex-col"><span className="font-semibold">Cambiar el presupuesto</span>
+              <span className="text-caption text-muted-foreground">El tope y cuánto va a cada categoría</span></span>
           </Link>
-          {!before && (
-            <button type="button" onClick={() => { setMenu(false); setErasing("month"); }} className="flex min-h-row-option items-center gap-3 border-b border-border py-2 text-left">
-              <Icon name="undo" size="md" />
-              <span className="flex flex-1 flex-col"><span className="font-semibold">Deshacer lo asignado en {monthOnly(month).toLowerCase()}</span>
-                <span className="text-caption text-muted-foreground">Todo lo que repartiste este mes vuelve a Por asignar</span></span>
-            </button>
-          )}
-          <button type="button" onClick={() => { setMenu(false); setErasing("all"); }} className="flex min-h-row-option items-center gap-3 py-2 text-left text-destructive">
+          <button type="button" onClick={() => { setMenu(false); setErasing(true); }} className="flex min-h-row-option items-center gap-3 py-2 text-left text-destructive">
             <Icon name="delete" size="md" />
             <span className="flex flex-1 flex-col"><span className="font-semibold">Borrar el presupuesto</span>
               <span className="text-caption text-muted-foreground">Empezar de cero. Tus movimientos no cambian</span></span>
           </button>
         </div>
       </Sheet>
-      <UndoMonthSheet month={month} open={erasing === "month"} onClose={() => setErasing(null)} />
-      <ResetSheet open={erasing === "all"} onClose={() => setErasing(null)} />
+      <ResetSheet open={erasing} onClose={() => setErasing(false)} />
     </main>
   );
 }
 
-/** Empezar, paso 1 (sección 2 del boceto): qué es, la plata para repartir, desde qué mes y los sobres
- *  de ahorro. Al seguir, el presupuesto nace y el paso 2 reparte. */
+/** La primera vez (boceto Caso30, sección 2): qué es y tu promedio de gastos como guía. */
 function Empezar({ budget: b }: { budget: BudgetMonth }) {
   const { money } = useMoney();
-  const now = todayISO().slice(0, 7);
-  const [month, setMonth] = useState(now);
-  const [emergency, setEmergency] = useState(true);
-  const [others, setOthers] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const start = useStartBudget();
-  const navigate = useNavigate();
-  const months = [addMonth(now, -1), now];
-  const go = () => start.mutate(
-    { month, savings: [...(emergency ? ["Fondo de emergencia"] : []), ...others] },
-    { onSuccess: () => navigate(month === now ? "/presupuesto/repartir" : `/presupuesto/repartir?mes=${month}`) });
-
+  const a = b.averages;
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-10 pb-28 lg:pb-10">
-      <h1 className="text-title-1">Dale un trabajo a cada sol</h1>
+      <h1 className="text-title-1">Ponle un tope a tu mes</h1>
       <p className="mt-3 text-muted-foreground">
-        Repartes la plata que tienes hoy en sobres: comida, vivienda, transporte. Cuando gastas, sale del sobre. Si un sobre se acaba, decides de cuál sacar.
+        Decide cuánto vas a gastar y repártelo entre tus categorías. Lo que no repartes es lo que vas a ahorrar. A fin de mes ves cuánto te quedó.
       </p>
-      <div className="mt-4 flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
-        <span className="text-caption text-muted-foreground">Tu plata para repartir hoy</span>
-        <span className="text-amount-display-2">{money(b.plata.total)}</span>
-        <span className="text-caption text-muted-foreground">Tus cuentas y tarjetas. No cuenta lo que te deben ni tus inversiones.</span>
-      </div>
-      <div className="mt-5">
-        <Segmented label="¿Desde qué mes?" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: monthOnly(m) }))} />
-        <span className="mt-1.5 block text-caption text-muted-foreground">Lo que gastaste antes de ese mes no cuenta.</span>
-      </div>
-      <SectionHeading className="mt-6">Sobres para ahorrar</SectionHeading>
-      <div className="flex min-h-row-option items-center gap-3 border-b border-border py-2">
-        <span className="grid size-5 flex-none place-items-center rounded-sm bg-primary/50 text-primary-foreground"><Icon name="lock" size="sm" /></span>
-        <span className="flex flex-col"><span className="font-semibold">Construir patrimonio</span>
-          <span className="text-caption text-muted-foreground">Para el capital de tus préstamos y lo que inviertes</span></span>
-      </div>
-      <label className="flex min-h-row-option items-center gap-3 border-b border-border py-2">
-        <input type="checkbox" checked={emergency} onChange={() => setEmergency(!emergency)} className="size-5 accent-primary" />
-        <span className="flex flex-col"><span className="font-semibold">Fondo de emergencia</span>
-          <span className="text-caption text-muted-foreground">Para lo que no esperabas</span></span>
-      </label>
-      {others.map((o) => (
-        <div key={o} className="flex min-h-row-option items-center gap-3 border-b border-border">
-          <Icon name="savings" /><span className="flex-1 font-semibold">{o}</span>
-          <IconButton icon="close" label={`Quitar ${o}`} onClick={() => setOthers(others.filter((x) => x !== o))} className="-mr-2.5" />
+      {a.months > 0 && (
+        <div className="mt-4 flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
+          <span className="text-caption text-muted-foreground">
+            {a.months === 1 ? `Tus gastos de ${monthOnly(a.first!.slice(0, 7)).toLowerCase()}` : `Tus gastos de los últimos ${a.months} meses`}
+          </span>
+          <span className="text-amount-display-2">{money(a.total)}</span>
+          <span className="text-caption text-muted-foreground">{a.months === 1 ? "Te sirve de guía para el tope." : "al mes, en promedio. Te sirve de guía para el tope."}</span>
         </div>
-      ))}
-      <button type="button" onClick={() => setAdding(true)} className="flex min-h-row-option items-center gap-3 border-b border-border font-semibold">
-        <Icon name="add" />Otro sobre de ahorro
-      </button>
-      {start.isError && <div className="mt-4"><ErrorAlert>{start.error.message}</ErrorAlert></div>}
-      <Button onClick={go} pending={start.isPending} className="mt-8">Siguiente</Button>
-
-      <Sheet title="Otro sobre de ahorro" open={adding} onClose={() => setAdding(false)}>
-        <form className="mt-3 flex flex-col gap-4" onSubmit={(e) => {
-          e.preventDefault();
-          const n = name.trim();
-          if (n && !others.includes(n) && n !== "Fondo de emergencia" && n !== "Construir patrimonio") setOthers([...others, n]);
-          setName("");
-          setAdding(false);
-        }}>
-          <LineField label="¿Para qué ahorras?" placeholder="Casa, viaje, estudios" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          <Button type="submit">Agregar</Button>
-        </form>
-      </Sheet>
+      )}
+      <PrimaryLink to="/presupuesto/armar" className="mt-8">Armar mi presupuesto</PrimaryLink>
     </main>
   );
 }
