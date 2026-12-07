@@ -9,7 +9,7 @@ import { CurrencyChoice, SEARCH_FROM } from "@/components/Sheet";
 import { ErrorAlert, Icon, LineField, PrimaryButton, Screen } from "@/components/ui";
 import { DateField } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
-import { currencyOption, parseAmount, symbolOf } from "@/lib/money";
+import { currencyOption, decimalsOf, parseAmount, symbolOf } from "@/lib/money";
 
 import { AmountField } from "./CuentaForm";
 import { FormHeader } from "./Nueva";
@@ -97,7 +97,7 @@ export function NuevaGuardo() {
               options={me.currencies.map(currencyOption)} />
           )}
           <AmountField label="¿Cuánto te dio para guardar?" symbol={symbolOf(currency)} value={amount}
-            onChange={(e) => setAmount(e.target.value)} />
+            lang={me.lang ?? "es-PE"} decimals={decimalsOf(currency)} onValue={setAmount} />
           {foreign && (
             <RateField input={rate} currency={currency} />
           )}

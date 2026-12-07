@@ -15,6 +15,7 @@ import { BackLink } from "@/components/PageHeader";
 import { SectionHeading } from "@/components/SectionHeading";
 import { ErrorAlert, type Fact, Facts, Icon, PrimaryButton, Spinner, Status } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { add, formatAmount, isNegative, parseAmount, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
@@ -394,7 +395,7 @@ function OccurrenceSheet({ id, next, name, money, lang, onClose }: {
         {tab === "amount" && (
           <label className="flex flex-col gap-0.5 text-caption font-semibold">
             ¿Cuánto esta vez?
-            <input inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)}
+            <input placeholder="0.00" {...amountInput(amount, setAmount, { lang })}
               className="h-12 border-0 border-b-2 border-input-line bg-transparent p-0 text-amount-xl tabular-nums" />
           </label>
         )}

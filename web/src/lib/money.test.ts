@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { divide, formatAmount, formatNumber, multiply, parseAmount, proportion, rateText, subtract } from "./money";
+import { divide, readAmount, typeAmount, formatAmount, formatNumber, multiply, parseAmount, proportion, rateText, subtract } from "./money";
 
 test("es-PE: punto decimal y coma de miles, símbolo antes", () => {
   expect(formatAmount(1284.9, "S/")).toBe("S/ 1,284.90");
@@ -40,4 +40,47 @@ test("las cuentas con el tipo de cambio son exactas", () => {
   expect(proportion("100.00", "1085.10", "300.00")).toBe("361.70");
   expect(rateText("3.4430")).toBe("3.443");
   expect(rateText("3.75")).toBe("3.750");
+});
+
+test("estilo BCP: cada cifra entra por la derecha y el punto ya está puesto", () => {
+  let v = "";
+  for (const k of "1250") v = typeAmount(v, v + k);
+  expect(v).toBe("12.50");
+  v = typeAmount(v, v + "0");
+  expect(v).toBe("125.00");
+  v = typeAmount(v, v + "0");
+  expect(v).toBe("1,250.00");
+  expect(typeAmount("1,250.00", "1,250.0")).toBe("125.00");   // borrar quita la última
+  expect(typeAmount("0.05", "0.0")).toBe("");                  // sin cifras queda vacío (se ve el 0.00 gris)
+  expect(typeAmount("", "0")).toBe("");                        // un cero delante no cuenta
+  expect(typeAmount("12.50", "12.50.")).toBe("12.50");         // el punto no hace nada
+  expect(typeAmount("12.50", "12.50a")).toBe("12.50");
+});
+
+test("estilo BCP: pegar o llenar de una vez se lee como está escrito", () => {
+  expect(typeAmount("", "100")).toBe("100.00");
+  expect(typeAmount("", "1,234.5")).toBe("1,234.50");
+  expect(typeAmount("", "1234.567")).toBe("12,345.67");        // no se lee: quedan sus cifras
+  expect(typeAmount("1,234.50", "100")).toBe("100.00");         // reemplaza lo que había
+  expect(typeAmount("1,234.50", "5")).toBe("0.05");             // lo selecciona todo y escribe una cifra
+  expect(typeAmount("1,234.50", "1,2834.50")).toBe("12,834.50");        // una cifra en medio se queda en su lugar
+  expect(readAmount("S/ 45")).toBeNull();
+  expect(readAmount("45")).toBe("45.00");
+  expect(readAmount("-45")).toBeNull();
+  expect(readAmount("-45", { signed: true })).toBe("-45.00");
+});
+
+test("estilo BCP: en es-ES con coma decimal, y en monedas sin céntimos", () => {
+  expect(typeAmount("12,50", "12,505", { lang: "es-ES" })).toBe("125,05");
+  expect(typeAmount("1.250,00", "1.250,000", { lang: "es-ES" })).toBe("12.500,00");
+  expect(typeAmount("1,500", "1,5005", { decimals: 0 })).toBe("15,005");
+  expect(readAmount("15000.00", { decimals: 0 })).toBe("15,000");
+  expect(readAmount("15000.50", { decimals: 0 })).toBeNull();
+});
+
+test("estilo BCP: con signo, el «-» lo pone y otro lo quita", () => {
+  expect(typeAmount("", "-", { signed: true })).toBe("-");
+  expect(typeAmount("-", "-5", { signed: true })).toBe("-0.05");
+  expect(typeAmount("-0.05", "-0.05-", { signed: true })).toBe("0.05");
+  expect(typeAmount("0.05", "0.05-")).toBe("0.05");             // sin signo, el «-» no hace nada
 });

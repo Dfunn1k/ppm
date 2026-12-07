@@ -12,7 +12,8 @@ import { RateField, useRateInput } from "@/components/RateField";
 import { ErrorAlert, Facts, Icon, PrimaryButton } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
 import { daysBetween } from "@/lib/deferral";
-import { formatAmount, formatNumber, multiply, parseAmount, subtract, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { decimalsOf, formatAmount, formatNumber, multiply, parseAmount, subtract, symbolOf } from "@/lib/money";
 import { listText } from "@/lib/utils";
 import { FilterChip } from "./Chip";
 import { Button } from "@/components/Button";
@@ -210,7 +211,7 @@ function CancelDeferralSheet({ moveId, deferral: f, open, onClose }: {
           {expense ? "¿Cuánto te devolvieron?" : "¿Cuánto devolviste?"}
           <span className="flex h-11 items-center gap-1.5 border-b-2 border-input-line">
             <span aria-hidden="true" className="text-muted-foreground">{symbolOf(currency)}</span>
-            <input inputMode="decimal" placeholder="0.00" value={typed} onChange={(e) => setTyped(e.target.value)}
+            <input placeholder="0.00" {...amountInput(typed, setTyped, { lang, decimals: decimalsOf(currency) })}
               className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-body-lg tabular-nums" />
           </span>
         </label>

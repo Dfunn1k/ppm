@@ -2,7 +2,8 @@ import { Link, useNavigate } from "react-router";
 
 import { useCatalog, useFinishSetup } from "@/api/hooks";
 import { ErrorAlert, Icon, PrimaryButton, Screen } from "@/components/ui";
-import { formatAmount, parseAmount, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { decimalsOf, formatAmount, parseAmount, symbolOf } from "@/lib/money";
 import { CuentaForm } from "@/pages/cuentas/CuentaForm";
 import { FormHeader } from "@/pages/cuentas/Nueva";
 
@@ -57,11 +58,9 @@ export function Paso3() {
             <label className="flex w-32 items-baseline gap-1 border-b-2 border-input-line aria-invalid:border-destructive" aria-invalid={cash === null}>
               <span className="text-muted-foreground">{base.symbol}</span>
               <input
-                inputMode="decimal"
                 placeholder="0.00"
                 aria-label="Lo que hay hoy en Efectivo"
-                value={choices.cash}
-                onChange={(e) => update({ cash: e.target.value })}
+                {...amountInput(choices.cash, (v) => update({ cash: v }), { lang: choices.lang, decimals: decimalsOf(base.code) })}
                 className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-body-lg font-medium tabular-nums"
               />
             </label>

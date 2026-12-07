@@ -20,6 +20,7 @@ PPM ayuda a una persona a saber cuánto tiene, cuánto debe y en qué se le va l
 - Lo que entra lleva `+` y `income` con el ícono `south_west`; lo que sale lleva `−` (signo menos, no guion) y `expense` con el ícono `north_east`; una transferencia entre tus cuentas usa `transfer` con `sync_alt` y no lleva signo. Nunca distingas entrada y salida solo por el color.
 - El monto principal de una pantalla (patrimonio, saldo de una cuenta, de una tarjeta o de una persona, disponible del sobre, total del reporte) va en `amount-display`, en Bricolage. Un monto grande que no es el principal, en `amount-display-2`. Los demás, en Plex Sans: `amount-xl`, `amount-lg` y `amount` (ver Tipografía).
 - Siempre con `web/src/lib/money.ts` o el componente `Amount`: nunca `toFixed` ni `toLocaleString` a mano.
+- Un monto se escribe como en la app del BCP: solo cifras, que entran por la derecha con el punto ya puesto (1 → 0.01, 125 → 1.25). Todo campo de monto usa `amountInput` (`web/src/lib/amountInput.ts`), con el teclado de cifras; pegar se lee como está escrito. El tipo de cambio no, porque lleva hasta 4 decimales (decisión del 7-dic).
 
 ## Color
 

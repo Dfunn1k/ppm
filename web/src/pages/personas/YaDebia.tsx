@@ -14,7 +14,7 @@ import { IconButton } from "@/components/Button";
 import { ErrorAlert, LineField, PrimaryButton, Screen, Spinner } from "@/components/ui";
 import { DateField } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
-import { currencyOption, divide, formatNumber, parseAmount, symbolOf } from "@/lib/money";
+import { currencyOption, decimalsOf, divide, formatNumber, parseAmount, symbolOf } from "@/lib/money";
 import { AmountField } from "@/pages/cuentas/CuentaForm";
 import { useInPanel } from "@/lib/panel";
 import { useBack } from "@/lib/transitions";
@@ -95,7 +95,7 @@ export function YaDebia({ editing }: { editing?: MoveDetail }) {
               options={me.currencies.map(currencyOption)} />
           )}
           <AmountField label={side === "owes_me" ? "¿Cuánto te debía?" : "¿Cuánto le debías?"} symbol={symbolOf(currency)}
-            value={amount} onChange={(e) => setAmount(e.target.value)} />
+            lang={me?.lang ?? "es-PE"} decimals={decimalsOf(currency)} value={amount} onValue={setAmount} />
           <DateField label="¿Desde cuándo?" max={todayISO()} value={date} onChange={setDate} booked
             hint="La fecha de la deuda: con ella se ve cuánto tiempo tiene." />
           {foreign && <RateField input={rate} currency={currency} side={side === "owes_me" ? "buy" : "sell"} />}

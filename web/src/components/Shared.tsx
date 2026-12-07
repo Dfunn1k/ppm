@@ -6,6 +6,7 @@
 import { useState } from "react";
 
 import { usePartners } from "@/api/hooks";
+import { amountInput } from "@/lib/amountInput";
 import { fromCents } from "@/lib/money";
 import { PersonaSheet } from "@/pages/personas/PersonaForm";
 
@@ -34,8 +35,10 @@ export function shares(s: SharedState, total: string | null, parse: (v: string) 
   return { mine: s.payer === "me" ? t - theirs.reduce((a, b) => a + b, 0) : cents(parse(s.mine || "0")), theirs };
 }
 
-export function SharedBlock({ value: s, onChange, total, category, account, format, parse, income = false, repeating = false }: {
+export function SharedBlock({ value: s, onChange, total, category, account, format, parse, lang, decimals, income = false, repeating = false }: {
   value: SharedState;
+  lang: string;                  // para escribir los montos como en la app del BCP
+  decimals?: number;
   income?: boolean;              // un ingreso: quién cobró y cuánto es de cada uno
   repeating?: boolean;           // una recurrente: «cada vez»
   onChange: (s: SharedState) => void;
@@ -110,7 +113,7 @@ export function SharedBlock({ value: s, onChange, total, category, account, form
                 <span className="text-caption text-muted-foreground">Tu parte es {what} {where}</span>
               </span>
               {s.mode === "amounts" && !mePaid ? (
-                <input inputMode="decimal" aria-label="Tu parte" placeholder="0.00" value={s.mine} onChange={(e) => set({ mine: e.target.value })}
+                <input aria-label="Tu parte" placeholder="0.00" {...amountInput(s.mine, (v) => set({ mine: v }), { lang, decimals })}
                   className="h-control w-24 border-0 border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
               ) : <span className={`font-semibold tabular-nums ${over !== null ? "text-attention" : ""}`}>{format(money2(mine))}</span>}
             </div>
@@ -129,8 +132,8 @@ export function SharedBlock({ value: s, onChange, total, category, account, form
                   </span>
                   <span className="ml-auto flex items-center gap-1">
                   {mePaid && s.mode === "amounts" ? (
-                    <input inputMode="decimal" aria-label={`Parte de ${name(p.id)}`} placeholder="0.00" value={p.amount}
-                      onChange={(e) => set({ people: s.people.map((x) => (x.id === p.id ? { ...x, amount: e.target.value } : x)) })}
+                    <input aria-label={`Parte de ${name(p.id)}`} placeholder="0.00"
+                      {...amountInput(p.amount, (v) => set({ people: s.people.map((x) => (x.id === p.id ? { ...x, amount: v } : x)) }), { lang, decimals })}
                       className="h-control w-20 border-0 border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
                   ) : mePaid || s.mode === "equal" ? <span className="font-semibold tabular-nums">{format(money2(theirs[i]!))}</span> : null}
                   <IconButton icon="close" label={`Quitar a ${name(p.id)}`} className="-mr-2.5 text-muted-foreground"

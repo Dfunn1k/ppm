@@ -25,7 +25,7 @@ import { ErrorAlert, Icon, LineField, PrimaryButton } from "@/components/ui";
 import { DateField } from "@/components/DateSheet";
 import { copyText } from "@/lib/clipboard";
 import { longDate, shortDate, todayISO } from "@/lib/dates";
-import { formatAmount, formatNumber, isNegative, isZero, parseAmount, rateText, symbolOf } from "@/lib/money";
+import { decimalsOf, formatAmount, formatNumber, isNegative, isZero, parseAmount, rateText, symbolOf } from "@/lib/money";
 
 import { AmountField } from "./CuentaForm";
 import { DetailSkeleton } from "@/components/Skeleton";
@@ -292,7 +292,7 @@ function OpeningSheet({ open, onClose, detail, base, lang }: {
             ? `Hoy dice ${formatAmount(detail.opening.amount, symbolOf(currency), lang)} al ${longDate(detail.opening.date)}. Lo reemplazamos por lo que escribas.`
             : "Esta cuenta no tiene saldo inicial. Escribe con cuánto empezó."}
         </p>
-        <AmountField label="Saldo inicial" symbol={symbolOf(currency)} value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <AmountField label="Saldo inicial" symbol={symbolOf(currency)} lang={lang} decimals={decimalsOf(currency)} signed value={amount} onValue={setAmount} />
         <DateField label="Al día" max={todayISO()} value={date} onChange={setDate} booked />
         {foreign && <RateField input={rate} currency={currency} side={side} />}
         {(problem || set.error) && <ErrorAlert>{problem ?? set.error?.message}</ErrorAlert>}

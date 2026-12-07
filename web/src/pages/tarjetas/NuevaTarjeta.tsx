@@ -11,6 +11,7 @@ import { SectionHeading } from "@/components/SectionHeading";
 import { ErrorAlert, LineField, PrimaryButton, Screen, Spinner } from "@/components/ui";
 import { DateField } from "@/components/DateSheet";
 import { shortDate, todayISO } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { formatAmount, multiply, parseAmount, symbolOf } from "@/lib/money";
 import { FormHeader } from "@/pages/cuentas/Nueva";
 import { AmountField } from "@/pages/cuentas/CuentaForm";
@@ -100,20 +101,20 @@ export function NuevaTarjeta() {
               onChange={(e) => setClosingDay(e.target.value.replace(/\D/g, ""))} className="tabular-nums" />
           </div>
           <div className="min-w-0 flex-1">
-            <LineField label={`Línea de crédito (${symbolOf(base)})`} inputMode="decimal" placeholder="5,000.00" value={limit}
-              onChange={(e) => setLimit(e.target.value)} className="tabular-nums" />
+            <LineField label={`Línea de crédito (${symbolOf(base)})`} placeholder="5,000.00"
+              {...amountInput(limit, setLimit, { lang })} className="tabular-nums" />
           </div>
         </div>
         <span className="mt-1.5 text-caption text-muted-foreground">Los dos están en tu estado de cuenta. El corte cierra cada ciclo.</span>
 
         <SectionHeading className="mt-5">Tu último estado de cuenta</SectionHeading>
         <div className="mt-3">
-          <AmountField label="¿Cuánto toca pagar?" symbol={symbolOf(base)} value={pen} onChange={(e) => setPen(e.target.value)} />
+          <AmountField label="¿Cuánto toca pagar?" symbol={symbolOf(base)} lang={lang} signed value={pen} onValue={setPen} />
         </div>
         <div className={`mt-3 grid items-end gap-4 ${other ? "grid-cols-2" : "grid-cols-1"}`}>
           {other && (
-            <LineField label={`Y en ${other === "USD" ? "dólares" : other} (${symbolOf(other)})`} inputMode="decimal" placeholder="0.00"
-              value={usd} onChange={(e) => setUsd(e.target.value)} className="tabular-nums" />
+            <LineField label={`Y en ${other === "USD" ? "dólares" : other} (${symbolOf(other)})`} placeholder="0.00"
+              {...amountInput(usd, setUsd, { lang, signed: true })} className="tabular-nums" />
           )}
           <DateField label="Pagar hasta" optional min={corte ?? undefined} value={due || null} onChange={setDue} placeholder="Sin fecha" />
         </div>

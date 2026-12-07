@@ -13,6 +13,7 @@ import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { Segmented, SheetSelect } from "@/components/Sheet";
 import { ErrorAlert, Icon, LineField, PrimaryButton, PrimaryLink, Screen, Spinner } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { add, formatAmount, formatNumber, parseAmount, symbolOf } from "@/lib/money";
 import { FormHeader } from "@/pages/cuentas/Nueva";
 import { dayDate } from "@/pages/recurrentes/Recurrentes";
@@ -22,8 +23,8 @@ function payAccounts(have: AccountRow[] | undefined, currency: string) {
   return (have ?? []).filter((a) => (a.kind === "bank" || a.kind === "cash") && (a.currency ?? currency) === currency);
 }
 
-function PartField({ label, hint, value, onChange, symbol }: {
-  label: string; hint?: string; value: string; onChange: (v: string) => void; symbol: string;
+function PartField({ label, hint, value, onChange, symbol, lang }: {
+  label: string; hint?: string; value: string; onChange: (v: string) => void; symbol: string; lang: string;
 }) {
   return (
     <label className="flex items-end gap-3">
@@ -33,7 +34,7 @@ function PartField({ label, hint, value, onChange, symbol }: {
       </span>
       <span className="flex w-35 flex-none items-baseline gap-1.5 border-b-2 border-input-line">
         <span aria-hidden="true" className="font-semibold text-muted-foreground">{symbol}</span>
-        <input inputMode="decimal" placeholder="0.00" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+        <input placeholder="0.00" aria-label={label} {...amountInput(value, onChange, { lang })}
           className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-amount-xl" />
       </span>
     </label>
@@ -103,7 +104,7 @@ export function NuevoPrestamo() {
             {fresh ? "¿Cuánto te dieron?" : "¿Cuánto debes hoy?"}
             <span className="flex items-baseline gap-2 border-b-2 border-input-line">
               <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{sym}</span>
-              <input inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)}
+              <input placeholder="0.00" {...amountInput(amount, setAmount, { lang })}
                 className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
             </span>
             <span className="font-normal text-muted-foreground">
@@ -127,9 +128,9 @@ export function NuevoPrestamo() {
                 className="h-control border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
             </label>
           </div>
-          <PartField label="Capital" hint="Baja lo que debes" value={capital} onChange={setCapital} symbol={sym} />
-          <PartField label="Interés" hint="Es gasto, en Gastos financieros" value={interest} onChange={setInterest} symbol={sym} />
-          <PartField label="Seguro" hint="Es gasto, el desgravamen" value={insurance} onChange={setInsurance} symbol={sym} />
+          <PartField label="Capital" hint="Baja lo que debes" value={capital} onChange={setCapital} symbol={sym} lang={lang} />
+          <PartField label="Interés" hint="Es gasto, en Gastos financieros" value={interest} onChange={setInterest} symbol={sym} lang={lang} />
+          <PartField label="Seguro" hint="Es gasto, el desgravamen" value={insurance} onChange={setInsurance} symbol={sym} lang={lang} />
           <div role="status" className="flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2.5 tabular-nums">
             <span className="font-semibold">Cuota de {formatAmount(total, sym, lang)} el {day || "…"} de cada mes</span>
             <span className="text-caption text-muted-foreground">
@@ -275,9 +276,9 @@ export function PagarCuota() {
         <h1 className="mt-2 text-title-hero">{l.name}</h1>
         <span className="mt-1 text-caption text-muted-foreground">La del {shortDate(l.next.occurrence)}. Copia los montos de tu boleta.</span>
         <div className="mt-5 flex flex-col gap-3.5">
-          <PartField label="Capital" hint="Baja lo que debes" value={v.Capital ?? ""} onChange={set("Capital")} symbol={sym} />
-          <PartField label="Interés" hint="Es gasto, en Gastos financieros" value={v["Interés"] ?? ""} onChange={set("Interés")} symbol={sym} />
-          <PartField label="Seguro" hint="Es gasto, el desgravamen" value={v.Seguro ?? ""} onChange={set("Seguro")} symbol={sym} />
+          <PartField label="Capital" hint="Baja lo que debes" value={v.Capital ?? ""} onChange={set("Capital")} symbol={sym} lang={lang} />
+          <PartField label="Interés" hint="Es gasto, en Gastos financieros" value={v["Interés"] ?? ""} onChange={set("Interés")} symbol={sym} lang={lang} />
+          <PartField label="Seguro" hint="Es gasto, el desgravamen" value={v.Seguro ?? ""} onChange={set("Seguro")} symbol={sym} lang={lang} />
         </div>
         <div role="status" className="mt-4 flex items-baseline justify-between rounded-md bg-muted px-4 py-3 tabular-nums">
           <span className="font-semibold">Pagas</span><span className="text-amount-xl">{formatAmount(total, sym, lang)}</span>

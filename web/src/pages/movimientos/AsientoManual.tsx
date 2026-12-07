@@ -11,6 +11,7 @@ import { IconButton } from "@/components/Button";
 import { ErrorAlert, Icon, Optional, PrimaryButton, Spinner } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { formatAmount, formatNumber, fromCents, parseAmount, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 
@@ -94,12 +95,12 @@ export function AsientoManual({ editing }: { editing?: MoveDetail }) {
               )}
             </span>
             <span className="flex border-b-2 border-input-line">
-              <input inputMode="decimal" aria-label={`Entra a ${l.account?.name ?? `la línea ${i + 1}`}`} value={l.debit} placeholder="0.00"
-                onChange={(e) => set(i, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} className={cell} />
+              <input aria-label={`Entra a ${l.account?.name ?? `la línea ${i + 1}`}`} placeholder="0.00"
+                {...amountInput(l.debit, (v) => set(i, { debit: v, credit: v ? "" : l.credit }), { lang })} className={cell} />
             </span>
             <span className="flex border-b-2 border-input-line">
-              <input inputMode="decimal" aria-label={`Sale de ${l.account?.name ?? `la línea ${i + 1}`}`} value={l.credit} placeholder="0.00"
-                onChange={(e) => set(i, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} className={cell} />
+              <input aria-label={`Sale de ${l.account?.name ?? `la línea ${i + 1}`}`} placeholder="0.00"
+                {...amountInput(l.credit, (v) => set(i, { credit: v, debit: v ? "" : l.debit }), { lang })} className={cell} />
             </span>
           </div>
         ))}

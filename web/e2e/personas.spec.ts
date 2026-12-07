@@ -81,7 +81,7 @@ test("un gasto compartido con alguien y uno que pagó otra persona se compensan"
   await page.getByRole("button", { name: /En qué/ }).click();
   await page.getByRole("dialog").getByRole("radio", { name: "Restaurantes y delivery" }).click();
   await page.getByRole("switch", { name: /Compartido/ }).check();
-  await expect(page.getByRole("textbox", { name: "¿Cuánto costó en total?" })).toHaveValue("100");
+  await expect(page.getByRole("textbox", { name: "¿Cuánto costó en total?" })).toHaveValue("100.00");
   await page.getByRole("button", { name: "Agregar a alguien" }).click();
   await page.getByRole("button", { name: "Nueva persona" }).click();
   await page.getByRole("dialog").getByLabel("¿Cómo se llama?").fill("Luis Pérez");

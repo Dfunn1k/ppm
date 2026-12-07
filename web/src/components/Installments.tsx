@@ -3,7 +3,8 @@
 // y el estado de cuenta la divide en capital e interés. De otra persona: te debe todas las cuotas.
 import { installmentClosings } from "@/lib/cards";
 import { shortDate } from "@/lib/dates";
-import { formatAmount, parseAmount, symbolOf, fromCents } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { decimalsOf, formatAmount, parseAmount, symbolOf, fromCents } from "@/lib/money";
 
 import { Facts, Icon } from "./ui";
 
@@ -39,7 +40,7 @@ export function Installments({ n, setN, cuota, setCuota, total, currency, date, 
           ¿De cuánto cada una?
           <span className="flex h-11 items-baseline gap-1.5 border-b-2 border-input-line pt-2">
             <span className="text-muted-foreground">{symbolOf(currency)}</span>
-            <input inputMode="decimal" placeholder={cents ? fromCents(plain) : "0.00"} value={cuota} onChange={(e) => setCuota(e.target.value)}
+            <input placeholder={cents ? fromCents(plain) : "0.00"} {...amountInput(cuota, setCuota, { lang, decimals: decimalsOf(currency) })}
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl tabular-nums" />
           </span>
         </label>

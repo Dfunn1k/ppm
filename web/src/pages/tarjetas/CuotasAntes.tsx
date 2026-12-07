@@ -12,7 +12,8 @@ import { CurrencyChoice } from "@/components/Sheet";
 import { ErrorAlert, Icon, LineField, PrimaryButton, Screen, Spinner } from "@/components/ui";
 import { installmentClosings } from "@/lib/cards";
 import { shortDate, todayISO } from "@/lib/dates";
-import { currencyOption, formatAmount, multiply, parseAmount, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { currencyOption, decimalsOf, formatAmount, multiply, parseAmount, symbolOf } from "@/lib/money";
 import { FormHeader } from "@/pages/cuentas/Nueva";
 
 export function CuotasAntes() {
@@ -68,7 +69,7 @@ export function CuotasAntes() {
             <CurrencyChoice label="Moneda" size="sm" value={currency} onChange={setCurrency}
               options={me.currencies.map(currencyOption)} />
           )}
-          <LineField label="¿Cuánto es el capital de cada cuota?" inputMode="decimal" placeholder="0.00" value={each} onChange={(e) => setEach(e.target.value)}
+          <LineField label="¿Cuánto es el capital de cada cuota?" placeholder="0.00" {...amountInput(each, setEach, { lang, decimals: decimalsOf(currency) })}
             className="text-amount-xl tabular-nums" />
           <div className="grid grid-cols-2 gap-4">
             <Stepper id="faltan" label="¿Cuántas faltan?" value={n} less="Una menos" more="Una más"

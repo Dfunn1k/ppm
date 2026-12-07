@@ -23,7 +23,8 @@ import { DateField } from "@/components/DateSheet";
 import { daysUntil } from "@/lib/cards";
 import { monthName } from "@/lib/months";
 import { shortDate, todayISO } from "@/lib/dates";
-import { formatAmount, formatNumber, fromCents, isNegative, isZero, parseAmount, rateText, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { decimalsOf, formatAmount, formatNumber, fromCents, isNegative, isZero, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { DetailSkeleton } from "@/components/Skeleton";
 import { useDesktop } from "@/lib/desktop";
 
@@ -336,7 +337,7 @@ function ChargeSheet({ open, onClose, card, lang }: { open: boolean; onClose: ()
           options={Object.entries(CHARGES).map(([value, c]) => ({ value, label: c.label }))} />
         <span className="text-caption text-muted-foreground">{CHARGES[kind].hint}. No cuenta en lo que debes ni en tu línea hasta que lo confirmes.</span>
         {kind === "other" && <LineField label="¿Cómo se llama?" placeholder="Comisión por envío de estado" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}
-        <LineField label="¿Cuánto fue el último?" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <LineField label="¿Cuánto fue el último?" placeholder="0.00" {...amountInput(amount, setAmount, { lang })} />
         {kind === "membership" && <DateField label="¿Cuándo te la cobran?" value={date} onChange={setDate} min={todayISO()} />}
         {(problem ?? create.error?.message) && <ErrorAlert>{problem ?? create.error?.message}</ErrorAlert>}
         <PrimaryButton type="button" onClick={save} pending={create.isPending}>Agregar cargo</PrimaryButton>
@@ -473,7 +474,7 @@ function EditSheet({ open, onClose, card, lang }: { open: boolean; onClose: () =
         }}>
         <div className="flex gap-4">
           <div className="w-28 flex-none"><LineField label="Día de corte" inputMode="numeric" maxLength={2} value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, ""))} /></div>
-          <div className="min-w-0 flex-1"><LineField label={`Línea (${symbolOf(card.limit_currency)})`} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} /></div>
+          <div className="min-w-0 flex-1"><LineField label={`Línea (${symbolOf(card.limit_currency)})`} {...amountInput(limit, setLimit, { lang, decimals: decimalsOf(card.limit_currency) })} /></div>
         </div>
         <Segmented label="Marca" size="sm" value={brand} onChange={setBrand}
           options={["Visa", "Mastercard", "Amex", "Diners"].map((b) => ({ value: b, label: b }))} />

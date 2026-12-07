@@ -9,7 +9,8 @@ import { addDays, DateField } from "@/components/DateSheet";
 import { Sheet, SheetSelect } from "@/components/Sheet";
 import { ErrorAlert, Facts, PrimaryButton } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
-import { formatAmount, formatNumber, parseAmount, subtract, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { decimalsOf, formatAmount, formatNumber, parseAmount, subtract, symbolOf } from "@/lib/money";
 
 type Plan = NonNullable<MoveDetail["plan"]>;
 
@@ -95,7 +96,7 @@ export function CancelPlanSheet({ plan, open, onClose }: { plan: Plan; title: st
               Lo que te cobró el banco
               <span className="flex h-11 items-center gap-1.5 border-b-2 border-input-line">
                 <span aria-hidden="true" className="text-muted-foreground">{symbolOf(cur)}</span>
-                <input inputMode="decimal" value={typed ?? formatNumber(plan.remaining, lang)} onChange={(e) => setTyped(e.target.value)}
+                <input {...amountInput(typed ?? formatNumber(plan.remaining, lang), setTyped, { lang, decimals: decimalsOf(cur) })}
                   className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-body-lg tabular-nums" />
               </span>
             </label>
