@@ -11,11 +11,12 @@ import { CurrencyChoice, Segmented, SheetSelect } from "@/components/Sheet";
 import { ErrorAlert, Icon, LineField, PrimaryButton } from "@/components/ui";
 import { DateField } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
-import { currencyOption, parseAmount, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { currencyOption, decimalsOf, parseAmount, symbolOf } from "@/lib/money";
 
 export type Bank = { id: number; name: string; cci_code: string | null };
 
-function schema(kind: "bank" | "cash", base: string, banks: Bank[]) {
+function schema(kind: "bank" | "cash", base: string, banks: Bank[], lang: string) {
   return z
     .object({
       name: z.string().trim().min(1, { error: "Ponle un nombre" }).max(80, { error: "Usa 80 caracteres o menos" }),
@@ -29,7 +30,7 @@ function schema(kind: "bank" | "cash", base: string, banks: Bank[]) {
       cci: z.string(),
     })
     .superRefine((v, ctx) => {
-      if (parseAmount(v.amount || "0") === null)
+      if (parseAmount(v.amount || "0", lang) === null)
         ctx.addIssue({ code: "custom", path: ["amount"], message: "Escribe un monto como 1,234.50" });
       if (v.currency !== base) {
         const rate = v.rate.trim();
@@ -69,7 +70,7 @@ export function CuentaForm({ kind, base, currencies, banks, lang, submitLabel, p
   const [dateOpen, setDateOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const form = useForm<Values>({
-    resolver: zodResolver(schema(kind, base, banks)),
+    resolver: zodResolver(schema(kind, base, banks, lang)),
     defaultValues: {
       name: "",
       currency: base,
@@ -164,7 +165,11 @@ export function CuentaForm({ kind, base, currencies, banks, lang, submitLabel, p
           symbol={symbolOf(currency)}
           hint={kind === "bank" ? "Lo que diga hoy la app de tu banco. Queda como saldo inicial." : "Queda como saldo inicial."}
           error={errors.amount?.message}
-          {...form.register("amount")}
+          lang={lang}
+          decimals={decimalsOf(currency)}
+          signed
+          value={form.watch("amount")}
+          onValue={(v) => form.setValue("amount", v, { shouldValidate: form.formState.isSubmitted })}
         />
       </div>
 
@@ -216,11 +221,16 @@ export function CuentaForm({ kind, base, currencies, banks, lang, submitLabel, p
 }
 
 /** El monto grande: el símbolo de la moneda delante y cifras tabulares. */
-export function AmountField({ label, symbol, hint, error, ...props }: React.ComponentProps<"input"> & {
+export function AmountField({ label, symbol, hint, error, value, onValue, lang, decimals, signed, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & {
   label: string;
   symbol: string;
   hint?: string;
   error?: string;
+  value: string;
+  onValue: (v: string) => void;
+  lang: string;
+  decimals?: number;
+  signed?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -229,8 +239,8 @@ export function AmountField({ label, symbol, hint, error, ...props }: React.Comp
         <span className={`flex items-baseline gap-2 border-b-2 ${error ? "border-destructive" : "border-input-line"}`}>
           <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{symbol}</span>
           <input
-            inputMode="decimal"
             placeholder="0.00"
+            {...amountInput(value, onValue, { lang, decimals, signed })}
             aria-description={`En ${symbol}`}
             aria-invalid={error ? true : undefined}
             className="h-13 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-hero text-foreground"

@@ -57,6 +57,57 @@ export function parseAmount(input: string, lang = "es-PE"): string | null {
   return `${whole}.${(cents + "00").slice(0, 2)}`;
 }
 
+// --- Escribir un monto como en la app del BCP ----------------------------------------------------
+// Solo se escriben cifras: el punto ya está puesto y cada cifra entra por la derecha (1 → 0.01,
+// 12 → 0.12, 125 → 1.25). Borrar quita la última. Pegar, o llenar el campo de una vez, se lee como
+// está escrito («100» → 100.00). Elegido por Dany el 7-dic-2026.
+
+type Typing = { lang?: string; decimals?: number; signed?: boolean };
+const MAX_DIGITS = 14;   // 999,999,999,999.99
+
+/** Las cifras (sin ceros delante) como se ven en el campo: «123450» → «1,234.50». */
+function shown(digits: string, negative: boolean, lang: string, decimals: number): string {
+  const d = digits.replace(/^0+/, "").slice(0, MAX_DIGITS);
+  if (!d) return negative ? "-" : "";
+  const s = sep(lang);
+  const padded = d.padStart(decimals + 1, "0");
+  const whole = padded.slice(0, padded.length - decimals);
+  const tail = decimals ? `${s.decimal}${padded.slice(-decimals)}` : "";
+  return `${negative ? "-" : ""}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, s.thousands)}${tail}`;
+}
+
+/** Un monto escrito entero («1,234.5», «100», el de la API) tal como se ve en el campo, o null si no se lee. */
+export function readAmount(text: string, { lang = "es-PE", decimals = 2, signed = false }: Typing = {}): string | null {
+  const parsed = parseAmount(text.replace("−", "-"), lang);
+  if (parsed === null || (!signed && isNegative(parsed))) return null;
+  const [whole = "0", cents = ""] = parsed.replace("-", "").split(".");
+  if (cents.slice(decimals).replace(/0/g, "")) return null;   // céntimos en una moneda que no los tiene
+  return shown(`${whole}${cents.slice(0, decimals)}`, isNegative(parsed), lang, decimals);
+}
+
+/** ¿Se pegó o se llenó de una vez? Entró más de un carácter, o algo reemplazó parte de lo que había
+ *  (escribir una cifra sobre todo lo seleccionado no cuenta: esa cifra empieza de nuevo, como en el BCP). */
+function replaced(before: string, after: string): boolean {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  const added = after.length - start - end;
+  const removed = before.length - start - end;
+  return added > 1 || (added === 1 && removed > 0 && after.length > 1);
+}
+
+/** Lo que queda en el campo después de un cambio: `before` es lo que había, `raw` lo que trae el input. */
+export function typeAmount(before: string, raw: string, opts: Typing = {}): string {
+  const { lang = "es-PE", decimals = 2, signed = false } = opts;
+  if (replaced(before, raw)) {   // se pegó o se llenó de una vez: se lee como está escrito
+    const read = readAmount(raw, opts);
+    if (read !== null) return read;
+  }
+  const minus = signed && (raw.match(/[-−]/g)?.length ?? 0) % 2 === 1;   // otro «-» le quita el signo
+  return shown(raw.replace(/\D/g, ""), minus, lang, decimals);
+}
+
 export function isZero(amount: string) {
   return /^-?0*(\.0*)?$/.test(amount);
 }
@@ -77,6 +128,11 @@ export function currencyOption(code: string): { value: string; label: string; hi
   const sym = symbolOf(code);
   const label = name ? `${name[0]!.toUpperCase()}${name.slice(1)}` : code;
   return { value: code, label, hint: sym === label ? undefined : sym };
+}
+
+/** Los decimales de una moneda (0 en el yen o el peso chileno; 2 si no se sabe). */
+export function decimalsOf(code: string | null | undefined) {
+  return (code ? FORMATS.get(code)?.decimals : undefined) ?? 2;
 }
 
 export function symbolOf(code: string | null | undefined) {

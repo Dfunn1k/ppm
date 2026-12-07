@@ -11,7 +11,8 @@ import { SheetSelect, SEGMENTS, segment } from "@/components/Sheet";
 import { ErrorAlert, Facts, Icon, PrimaryButton, Screen, Spinner } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { shortDate, todayISO } from "@/lib/dates";
-import { CURRENCY_NAME, formatAmount, formatNumber, parseAmount, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { CURRENCY_NAME, decimalsOf, formatAmount, formatNumber, parseAmount, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 
 export function PagarTarjeta() {
@@ -133,7 +134,7 @@ export function PagarTarjeta() {
             ) : (
               <label className="mt-3 flex items-baseline gap-2 border-b-2 border-input-line">
                 <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(cur)}</span>
-                <input inputMode="decimal" placeholder="0.00" aria-label="Otro monto" value={amount} onChange={(e) => setAmount(e.target.value)}
+                <input placeholder="0.00" aria-label="Otro monto" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(cur) })}
                   autoFocus={mode === "other"}
                   className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
               </label>

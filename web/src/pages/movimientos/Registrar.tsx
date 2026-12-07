@@ -30,7 +30,8 @@ import { NO_SHARED, SharedBlock, type SharedState, shares } from "@/components/S
 import { shortDate, todayISO } from "@/lib/dates";
 import { MODE_NAME, ruleText } from "@/lib/recurrence";
 import { isPersonKind } from "@/lib/kinds";
-import { currencyOption, divide, formatAmount, formatNumber, fromCents, isZero, multiply, parseAmount, proportion, rateText, subtract, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { currencyOption, decimalsOf, divide, formatAmount, formatNumber, fromCents, isZero, multiply, parseAmount, proportion, rateText, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 
 import { AsientoManual } from "./AsientoManual";
@@ -370,7 +371,7 @@ export function Registrar({ editing, recurring, reminder }: {
           <span aria-hidden="true">{amountLabel}</span>
           <span className="flex items-baseline gap-2 border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
-            <input ref={focusAmount} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)}
+            <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               aria-label={amountLabel} aria-description={`En ${symbolOf(currency)}`}
               className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
           </span>
@@ -411,7 +412,7 @@ export function Registrar({ editing, recurring, reminder }: {
                     Entraron
                     <span className="flex items-baseline gap-1.5 border-b-2 border-input-line">
                       <span aria-hidden="true" className="font-semibold text-muted-foreground">{symbolOf(toCurrency)}</span>
-                      <input inputMode="decimal" placeholder="0.00" value={toAmount} onChange={(e) => setToAmount(e.target.value)}
+                      <input placeholder="0.00" {...amountInput(toAmount, setToAmount, { lang, decimals: decimalsOf(toCurrency) })}
                         className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl" />
                     </span>
                   </label>
@@ -482,8 +483,8 @@ export function Registrar({ editing, recurring, reminder }: {
                   )}
                   <label className="flex w-28 items-baseline gap-1 border-b-2 border-input-line">
                     <span aria-hidden="true" className="text-muted-foreground">{symbolOf(currency)}</span>
-                    <input inputMode="decimal" placeholder="0.00" aria-label={`Monto para ${p.category?.name ?? `la parte ${i + 1}`}`}
-                      value={p.amount} onChange={(e) => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
+                    <input placeholder="0.00" aria-label={`Monto para ${p.category?.name ?? `la parte ${i + 1}`}`}
+                      {...amountInput(p.amount, (v) => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, amount: v } : x))), { lang, decimals: decimalsOf(currency) })}
                       className="h-8 min-w-0 flex-1 border-0 bg-transparent p-0 text-right font-medium tabular-nums" />
                   </label>
                   {parts.length > 1 && (
@@ -512,7 +513,7 @@ export function Registrar({ editing, recurring, reminder }: {
           )}
 
           {(kind === "expense" || kind === "income") && !(card && inInstallments) && !deferring && !isLater && (
-            <SharedBlock value={shared} onChange={setShared} total={total} category={split ? null : parts[0]?.category?.name ?? null}
+            <SharedBlock value={shared} onChange={setShared} lang={lang} decimals={decimalsOf(currency)} total={total} category={split ? null : parts[0]?.category?.name ?? null}
               account={other ? null : account?.name ?? null} format={(v) => formatAmount(v, symbolOf(currency), lang)}
               parse={(v) => parseAmount(v, lang)} income={kind === "income"} repeating={repeating} />
           )}

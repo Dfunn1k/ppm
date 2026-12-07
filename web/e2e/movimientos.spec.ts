@@ -35,7 +35,13 @@ async function chooseCategory(page: Page, opener: RegExp, name: string) {
 test("un gasto simple: aparece en el mes y baja la cuenta", async ({ page }) => {
   await readyUser(page);
   await page.getByRole("link", { name: "Registrar un movimiento" }).click();
-  await page.getByRole("textbox", { name: "¿Cuánto gastaste?" }).fill("35.50");
+  // Como en la app del BCP: solo cifras, que entran por la derecha con el punto ya puesto
+  const amount = page.getByRole("textbox", { name: "¿Cuánto gastaste?" });
+  await amount.pressSequentially("355");
+  await expect(amount).toHaveValue("3.55");
+  await amount.press(".");
+  await amount.pressSequentially("0");
+  await expect(amount).toHaveValue("35.50");
   await chooseAccount(page, "Sale de", "BCP");
   await chooseCategory(page, /En qué/, "Restaurantes y delivery");
   await page.getByLabel("Nota").fill("Almuerzo con el equipo");

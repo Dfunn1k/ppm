@@ -73,9 +73,9 @@ function Form({ card, base, lang, onClose, onSaved, suggest }: {
     <Sheet title="Corregir lo que debías al empezar" open onClose={onClose}>
       <form noValidate onSubmit={save} className="flex flex-col gap-4 px-3">
         <p className="text-caption text-muted-foreground">{summary}</p>
-        <AmountField label={`Lo que tocaba pagar en ${symbolOf(base)}`} symbol={symbolOf(base)} value={pen} onChange={(e) => setPen(e.target.value)} />
+        <AmountField label={`Lo que tocaba pagar en ${symbolOf(base)}`} symbol={symbolOf(base)} lang={lang} signed value={pen} onValue={setPen} />
         {other && (
-          <AmountField label={`Y en ${symbolOf(other)}`} symbol={symbolOf(other)} value={usd} onChange={(e) => setUsd(e.target.value)} />
+          <AmountField label={`Y en ${symbolOf(other)}`} symbol={symbolOf(other)} lang={lang} signed value={usd} onValue={setUsd} />
         )}
         {other && Number(usdValue) > 0 && <RateField input={rate} currency={other} side="sell" />}
         <p className="text-caption text-muted-foreground">Las cuotas de antes de PPM no cambian: van en «Cuotas de antes de PPM».</p>

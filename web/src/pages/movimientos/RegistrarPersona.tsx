@@ -19,7 +19,8 @@ import { ErrorAlert, Icon, Optional, PrimaryButton, Spinner, SwitchRow } from "@
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
 import { type PersonKind, isPersonKind } from "@/lib/kinds";
-import { add, CURRENCY_NAME, currencyOption, divide, formatAmount, formatNumber, multiply, parseAmount, rateText, subtract, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { add, CURRENCY_NAME, currencyOption, decimalsOf, divide, formatAmount, formatNumber, multiply, parseAmount, rateText, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { useDesktopFocus } from "@/lib/desktop";
 import { accountOption } from "@/components/AccountSub";
@@ -190,7 +191,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
           {t.ask}
           <span className="flex items-baseline gap-2 border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
-            <input ref={focusAmount} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)}
+            <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
           </span>
         </label>
@@ -222,7 +223,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
                 ¿Cuánto de la deuda en {nameOf(debtCur)} cancela?
                 <span className="flex items-baseline gap-2 border-b-2 border-input-line">
                   <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{symbolOf(debtCur)}</span>
-                  <input inputMode="decimal" placeholder={formatNumber(have, lang)} value={debtAmount} onChange={(e) => setDebtAmount(e.target.value)}
+                  <input placeholder={formatNumber(have, lang)} {...amountInput(debtAmount, setDebtAmount, { lang, decimals: decimalsOf(debtCur) })}
                     className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl" />
                 </span>
               </label>

@@ -18,6 +18,7 @@ import {
 import { OptionList, Segmented, Sheet } from "@/components/Sheet";
 import { ErrorAlert, Facts, Icon, LineField, PrimaryButton, Spinner } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { formatAmount, formatNumber, isNegative, isZero, parseAmount, symbolOf } from "@/lib/money";
 import { Pill } from "@/components/Pill";
 
@@ -91,7 +92,7 @@ export function Importar() {
           {!mapping.columns.balance && (
             <div className="mt-4">
               <LineField label={`Saldo según tu banco${result.date_to ? ` al ${shortDate(result.date_to)}` : ""}`} optional
-                inputMode="decimal" placeholder="0.00" value={balance} onChange={(e) => setBalance(e.target.value)}
+                placeholder="0.00" {...amountInput(balance, setBalance, { lang, signed: true })}
                 hint="El archivo no lo trae. Con él comprobamos que no falte ningún movimiento." />
             </div>
           )}

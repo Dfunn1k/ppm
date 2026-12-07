@@ -16,7 +16,8 @@ import { IconButton } from "@/components/Button";
 import { ErrorAlert, Icon, Optional, PrimaryButton, Spinner } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { todayISO } from "@/lib/dates";
-import { currencyOption, formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
+import { amountInput } from "@/lib/amountInput";
+import { currencyOption, decimalsOf, formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { useDesktopFocus } from "@/lib/desktop";
 
@@ -79,7 +80,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
           ¿Cuánto te devolvieron?
           <span className="flex items-baseline gap-2 border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
-            <input ref={focusAmount} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)}
+            <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
           </span>
         </label>

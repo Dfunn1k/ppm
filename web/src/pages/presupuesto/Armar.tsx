@@ -14,6 +14,7 @@ import { Segmented } from "@/components/Sheet";
 import { ListSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon, LineField } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
+import { amountInput } from "@/lib/amountInput";
 import { add, formatNumber, isNegative, parseAmount, subtract } from "@/lib/money";
 import { monthOnly } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -84,8 +85,8 @@ function Form({ budget: b, first, back }: { budget: BudgetMonth; first: string; 
     onSuccess: () => navigate(withMonth("/presupuesto", since), { replace: true }),
   });
   const input = (id: number, label: string) => (
-    <input inputMode="decimal" autoComplete="off" placeholder="0.00" aria-label={label}
-      value={values[id] ?? ""} onChange={(e) => setValues({ ...values, [id]: e.target.value })}
+    <input placeholder="0.00" aria-label={label}
+      {...amountInput(values[id] ?? "", (v) => setValues({ ...values, [id]: v }), { lang })}
       aria-invalid={parse(values[id]) === null ? true : undefined}
       className="h-control w-28 flex-none rounded-md border border-border bg-background px-3 text-right font-semibold tabular-nums aria-invalid:border-destructive" />
   );
@@ -105,8 +106,7 @@ function Form({ budget: b, first, back }: { budget: BudgetMonth; first: string; 
         </span>
       </div>
       <div className="mt-5">
-        <LineField label="¿Cuánto vas a gastar al mes?" inputMode="decimal" placeholder="0.00" autoComplete="off" value={cap}
-          onChange={(e) => setCap(e.target.value)} className="text-amount-xl tabular-nums"
+        <LineField label="¿Cuánto vas a gastar al mes?" placeholder="0.00" {...amountInput(cap, setCap, { lang })} className="text-amount-xl tabular-nums"
           error={tope === null ? "Escribe el monto con números" : undefined}
           hint={a.months > 1 ? `Tus gastos promedian ${money(a.total)} al mes (${period}).` : a.months === 1 ? `Tus gastos de ${period}: ${money(a.total)}.` : undefined} />
       </div>

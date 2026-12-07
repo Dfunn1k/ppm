@@ -50,7 +50,7 @@ test("el paso 3 guarda el efectivo y crea los bancos al empezar", async ({ page 
 
   await expect(page).toHaveURL("/bienvenida/3");
   await expect(page.getByText("Cuenta digital BCP")).toBeVisible();
-  await expect(page.getByLabel("Lo que hay hoy en Efectivo")).toHaveValue("320");   // no se perdió
+  await expect(page.getByLabel("Lo que hay hoy en Efectivo")).toHaveValue("320.00");   // no se perdió
   await page.getByRole("button", { name: "Guardar y empezar" }).click();
 
   await expect(page).toHaveURL("/inicio");
