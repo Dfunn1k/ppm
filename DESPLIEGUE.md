@@ -286,3 +286,52 @@ Pasos:
    - **Intervalo:** 5 minutos.
 3. En los contactos de alerta, deja tu correo (y la app de UptimeRobot o Telegram, si quieres el aviso en el celular).
 4. Pruébalo: `docker compose stop api`, espera el aviso (unos 5 a 10 minutos) y vuelve con `docker compose start api`. Debe llegar un segundo aviso de que volvió.
+
+
+## Proxy de entrada compartido (activación coordinada)
+
+El modo predeterminado sigue siendo `standalone`: el Caddy de PPM sirve web,
+API y TLS. Fusionar este cambio no transfiere por sí solo los puertos públicos.
+Para compartir la VPS, prepara primero el proyecto de infraestructura separado
+`/opt/proxy-entrada`, sus certificados y la reversión. Luego activa en `.env`:
+
+```dotenv
+PPM_WEB_TARGET=static
+PPM_BIND_ADDRESS=127.0.0.1
+PPM_HTTP_PORT=18080
+PPM_HTTPS_PORT=18443
+PPM_INGRESS_NETWORK=ppm-ingress
+```
+
+`web` pasa a ser nginx sin privilegios, solo para archivos de Vite. No tiene
+TLS ni proxy de API. El Caddy compartido se conecta a la red externa
+`ppm-ingress`, creada por este compose, y dirige `/api/*` a `ppm-api:8000`
+quitando `/api`, y el resto a `ppm-web:80`. Ningún puerto de API o base se
+publica. La base no pertenece a la red de entrada. La web tiene raíz de solo
+lectura y tmpfs; sus archivos quedan dentro de la imagen y cada despliegue
+recrea esa imagen sin copiar artefactos a directorios mutables compartidos.
+La API conserva su red normal para PostgreSQL y sus conexiones salientes.
+El proxy debe preservar las cabeceras de seguridad del Caddyfile de PPM.
+
+Los mapeos de loopback se conservan para diagnóstico/compatibilidad; en modo
+static, solo el puerto HTTP tiene servicio. El proxy utiliza DNS Docker,
+no direcciones IP de contenedores. Las dos aplicaciones usan redes de entrada
+distintas y el proxy no monta el socket de Docker ni los datos de las apps.
+
+Transición: respaldar y validar; guardar copia privada de `.env`; cambiar las
+variables; recrear solo `web`; iniciar el proxy; comprobar HTTPS, API, assets,
+rutas SPA, caché y Fábrica. La base y la API no necesitan reiniciarse por el
+cambio de servidor estático, pero la primera adopción de la red sí requiere
+recrear la API. Programar una breve ventana. No usar `down` ni borrar volúmenes.
+El despliegue automático sigue leyendo las mismas variables de `.env`.
+
+Reversión de infraestructura: parar el proxy, restaurar las variables previas,
+recrear `web` con `PPM_WEB_TARGET=standalone`. Conservar los volúmenes
+`caddy_data`/`caddy_config`, también en modo compartido, para mantener la
+reversión. No ejecutar dos administradores de certificados para el mismo
+servicio a la vez. La reversión de código/datos sigue la sección existente.
+
+El Caddy compartido tiene su propio ciclo de cambios; actualizar PPM no lo
+recrea. Sus certificados deben respaldarse de forma privada. Hay un solo
+punto de entrada en una sola VPS: esta configuración no constituye alta
+disponibilidad ni evita una caída del servidor completo.

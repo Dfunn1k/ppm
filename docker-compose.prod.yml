@@ -6,7 +6,7 @@
 #   migrate  dbmate aplica las migraciones pendientes y termina (como ppm, el dueño)
 #   usuario-api  le pone su contraseña a ppm_api, el usuario con que entra la API, y termina
 #   api      FastAPI (un proceso; incluye el importador diario de SUNAT); los adjuntos, en el volumen filestore
-#   web      Caddy: la web ya construida, /api/… hacia la API y HTTPS automático (puertos 80 y 443)
+#   web      standalone: Caddy con TLS; static: nginx solo para archivos, detrás del proxy compartido
 #
 # Todo lo que cambia entre servidores va en .env (copia deploy/.env.example).
 name: ppm-prod   # distinto del de desarrollo (ppm): nunca se pisan
@@ -72,6 +72,10 @@ services:
       PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}                 # el contacto de /privacidad
     volumes:
       - filestore:/var/lib/ppm/filestore   # los adjuntos (extractos): una carpeta por persona
+    networks:
+      default:
+      ingress:
+        aliases: [ppm-api]
     # Un solo proceso: el importador de SUNAT corre dentro de él (con más, correría varias veces)
     command: ["uv", "run", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
               "--proxy-headers", "--forwarded-allow-ips", "*"]
@@ -80,19 +84,42 @@ services:
         condition: service_completed_successfully
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      target: ${PPM_WEB_TARGET:-standalone}
     restart: unless-stopped
     environment:
       PPM_DOMAIN: ${PPM_DOMAIN}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${PPM_BIND_ADDRESS:-0.0.0.0}:${PPM_HTTP_PORT:-80}:80"
+      - "${PPM_BIND_ADDRESS:-0.0.0.0}:${PPM_HTTPS_PORT:-443}:443"
+      - "${PPM_BIND_ADDRESS:-0.0.0.0}:${PPM_HTTPS_PORT:-443}:443/udp"
     volumes:
       - caddy_data:/data        # los certificados: no se borran
       - caddy_config:/config
+    networks:
+      ingress:
+        aliases: [ppm-web]
+      web_egress:
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     depends_on:
       - api
+
+networks:
+  web_egress:
+    # Standalone necesita salida para ACME; no comparte la red de PostgreSQL.
+  ingress:
+    name: ${PPM_INGRESS_NETWORK:-ppm-ingress}
+    internal: true
 
 volumes:
   pgdata:

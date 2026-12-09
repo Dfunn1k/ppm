@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["web/**", "api/**", "docker-compose.yml", ".github/workflows/web.yml"]
+    paths: ["web/**", "api/**", "docker-compose.yml", "docker-compose.prod.yml", "deploy/proxy/**", "deploy/probar_proxy.py", ".github/workflows/web.yml"]
 
 jobs:
   web:
@@ -80,3 +80,13 @@ jobs:
           path: |
             web/playwright-report
             web/test-results
+
+  proxy-produccion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir el servidor estático de producción
+        run: docker build --target static -t ppm-proxy-review-web:local web
+      - name: Comprobar proxy, API y web en una red aislada
+        run: python3 deploy/probar_proxy.py
