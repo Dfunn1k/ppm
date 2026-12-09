@@ -1,0 +1,16 @@
+ppm.danychavezdev.com {
+    encode zstd gzip
+    handle_path /api/* {
+        reverse_proxy ppm-api:8000
+    }
+    handle {
+        reverse_proxy ppm-web:80
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+}
