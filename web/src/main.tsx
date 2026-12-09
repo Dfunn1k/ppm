@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 
 import { App } from "./App";
+import { NavHistory } from "./lib/history";
 import { ViewTransitions } from "./lib/transitions";
 
 const queryClient = new QueryClient({
@@ -25,6 +26,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ViewTransitions />
+        <NavHistory />
         <App />
       </BrowserRouter>
     </QueryClientProvider>

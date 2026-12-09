@@ -142,6 +142,7 @@ test("Editar se abre en el panel de Registrar, sobre el movimiento, y al guardar
   await expect(page.getByRole("heading", { name: "Almuerzo" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Almuerzo/ }).first()).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "¿Cuánto gastaste?" })).toHaveValue("25.00");
+  await expect(panel.getByRole("textbox", { name: "¿Cuánto gastaste?" })).toBeFocused();   // al editar, en la computadora sigue
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(page).toHaveURL(movimiento);
@@ -425,4 +426,25 @@ test("Por clasificar en escritorio: la lista a la izquierda y se clasifica al la
   await page.getByRole("radio", { name: "Taxi y apps" }).click();
   await page.getByRole("radio", { name: "Taxi y apps" }).press("Enter");
   await expect(page.getByText("Bandeja vacía")).toBeVisible();
+});
+
+test("desde Gastos, una categoría abre Movimientos con la flecha que vuelve al reporte, aunque abras un movimiento al lado", async ({ page }) => {
+  await readyUser(page);
+  for (const [amount, note] of [["10", "Café"], ["20", "Menú"]] as const) {
+    await page.goto("/registrar");
+    await spend(page, amount, note);
+    await page.getByRole("button", { name: "Registrar gasto" }).click();
+    await expect(page).toHaveURL("/movimientos");
+  }
+  await page.goto("/mas/reportes/gastos");
+  await page.getByRole("button", { name: /Comida y bebida/ }).click();
+  await page.getByRole("link", { name: /Restaurantes y delivery/ }).click();
+  await expect(page).toHaveURL(/\/movimientos\?mes=\d{4}-\d{2}&categoria=\d+/);
+  const volver = page.getByRole("link", { name: "Volver a Gastos" });
+  await expect(volver).toBeVisible();                            // en la lista de la computadora también se ve
+  await page.getByRole("link", { name: /Café/ }).click();        // el movimiento se abre al lado
+  await expect(page.getByRole("heading", { name: "Café" })).toBeVisible();
+  await volver.click();
+  await expect(page).toHaveURL(/\/mas\/reportes\/gastos/);
+  await expect(page.getByRole("button", { name: /Comida y bebida/ })).toHaveAttribute("aria-expanded", "true");
 });

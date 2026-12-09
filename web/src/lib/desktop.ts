@@ -42,13 +42,15 @@ export function isDesktop() {
   return query()?.matches ?? false;
 }
 
-/** En la computadora, el campo empieza con el foco (el monto al registrar): un ref que se pone en el
- *  input y lo enfoca la primera vez que aparece, aunque la pantalla pinte antes un «cargando». */
-export function useDesktopFocus<T extends HTMLElement>() {
+/** El campo con que empieza un formulario (el monto al registrar): un ref que se pone en el input y
+ *  lo enfoca la primera vez que aparece, aunque la pantalla pinte antes un «cargando». En el celular
+ *  abre el teclado de una vez (Android; Safari no lo deja y espera el primer toque). Con `always`
+ *  en falso (al editar) solo enfoca en la computadora, donde no hay teclado que tape la pantalla. */
+export function useStartFocus<T extends HTMLElement>(always = true) {
   const done = useRef(false);
   return useCallback((el: T | null) => {
-    if (!el || done.current || !isDesktop()) return;
+    if (!el || done.current || !(always || isDesktop())) return;
     done.current = true;
     el.focus({ preventScroll: true });
-  }, []);
+  }, [always]);
 }

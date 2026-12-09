@@ -94,7 +94,7 @@ export function CancelPlanSheet({ plan, open, onClose }: { plan: Plan; title: st
           {kind === "prepaid" && (
             <label className="flex flex-col gap-1.5 text-caption font-semibold">
               Lo que te cobró el banco
-              <span className="flex h-11 items-center gap-1.5 border-b-2 border-input-line">
+              <span className="flex h-11 items-center gap-1.5 line-field border-b-2 border-input-line">
                 <span aria-hidden="true" className="text-muted-foreground">{symbolOf(cur)}</span>
                 <input {...amountInput(typed ?? formatNumber(plan.remaining, lang), setTyped, { lang, decimals: decimalsOf(cur) })}
                   className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-body-lg tabular-nums" />

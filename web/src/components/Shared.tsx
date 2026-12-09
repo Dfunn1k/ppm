@@ -114,7 +114,7 @@ export function SharedBlock({ value: s, onChange, total, category, account, form
               </span>
               {s.mode === "amounts" && !mePaid ? (
                 <input aria-label="Tu parte" placeholder="0.00" {...amountInput(s.mine, (v) => set({ mine: v }), { lang, decimals })}
-                  className="h-control w-24 border-0 border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
+                  className="h-control w-24 border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
               ) : <span className={`font-semibold tabular-nums ${over !== null ? "text-attention" : ""}`}>{format(money2(mine))}</span>}
             </div>
             {s.people.map((p, i) => {
@@ -134,7 +134,7 @@ export function SharedBlock({ value: s, onChange, total, category, account, form
                   {mePaid && s.mode === "amounts" ? (
                     <input aria-label={`Parte de ${name(p.id)}`} placeholder="0.00"
                       {...amountInput(p.amount, (v) => set({ people: s.people.map((x) => (x.id === p.id ? { ...x, amount: v } : x)) }), { lang, decimals })}
-                      className="h-control w-20 border-0 border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
+                      className="h-control w-20 border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-right font-semibold tabular-nums" />
                   ) : mePaid || s.mode === "equal" ? <span className="font-semibold tabular-nums">{format(money2(theirs[i]!))}</span> : null}
                   <IconButton icon="close" label={`Quitar a ${name(p.id)}`} className="-mr-2.5 text-muted-foreground"
                     onClick={() => onChange({ ...s, payer: isPayer ? "me" : s.payer, people: s.people.filter((x) => x.id !== p.id) })} />

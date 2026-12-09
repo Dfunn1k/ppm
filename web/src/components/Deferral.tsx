@@ -209,7 +209,7 @@ function CancelDeferralSheet({ moveId, deferral: f, open, onClose }: {
           options={accounts.map((a) => ({ value: String(a.id), label: a.name, hint: formatAmount(a.balances[0]?.amount ?? "0.00", symbolOf(a.currency), lang) }))} />
         <label className="flex flex-col gap-1.5 text-caption font-semibold">
           {expense ? "¿Cuánto te devolvieron?" : "¿Cuánto devolviste?"}
-          <span className="flex h-11 items-center gap-1.5 border-b-2 border-input-line">
+          <span className="flex h-11 items-center gap-1.5 line-field border-b-2 border-input-line">
             <span aria-hidden="true" className="text-muted-foreground">{symbolOf(currency)}</span>
             <input placeholder="0.00" {...amountInput(typed, setTyped, { lang, decimals: decimalsOf(currency) })}
               className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-body-lg tabular-nums" />
