@@ -22,7 +22,7 @@ import { type PersonKind, isPersonKind } from "@/lib/kinds";
 import { amountInput } from "@/lib/amountInput";
 import { add, CURRENCY_NAME, currencyOption, decimalsOf, divide, formatAmount, formatNumber, multiply, parseAmount, rateText, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
-import { useDesktopFocus } from "@/lib/desktop";
+import { useStartFocus } from "@/lib/desktop";
 import { accountOption } from "@/components/AccountSub";
 
 const TEXT: Record<PersonKind, { ask: string; who: string; into: boolean; submit: string; role: "owes_me" | "i_owe" | "keep" }> = {
@@ -60,7 +60,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const fromDebt = Number(search.get("deuda")) || null;
   const [amount, setAmount] = useState(editing ? formatNumber(editing.summary.amount, lang)
     : search.get("monto") ? formatNumber(search.get("monto")!, lang) : "");
-  const focusAmount = useDesktopFocus<HTMLInputElement>();
+  const focusAmount = useStartFocus<HTMLInputElement>(!editing);
   const [date, setDate] = useState(editing?.summary.date ?? todayISO());
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing?.summary.ref ?? "");
@@ -189,7 +189,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
 
         <label className="mt-3 flex flex-col gap-0.5 text-caption font-semibold">
           {t.ask}
-          <span className="flex items-baseline gap-2 border-b-2 border-input-line">
+          <span className="flex items-baseline gap-2 line-field border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
             <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
@@ -221,7 +221,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
             <div className="mt-3 flex flex-col gap-1 border-b border-border pb-3">
               <label className="flex flex-col gap-0.5 text-caption font-semibold">
                 ¿Cuánto de la deuda en {nameOf(debtCur)} cancela?
-                <span className="flex items-baseline gap-2 border-b-2 border-input-line">
+                <span className="flex items-baseline gap-2 line-field border-b-2 border-input-line">
                   <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{symbolOf(debtCur)}</span>
                   <input placeholder={formatNumber(have, lang)} {...amountInput(debtAmount, setDebtAmount, { lang, decimals: decimalsOf(debtCur) })}
                     className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl" />
@@ -247,7 +247,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
               )}
             </>
           )}
-          <div className="flex min-h-row-sm items-center gap-3 border-b border-border">
+          <div className="flex min-h-row-sm items-center gap-3 line-field border-b border-border">
             <button type="button" aria-expanded={dateOpen} onClick={() => setDateOpen(!dateOpen)}
               className="hit-area flex h-9 flex-none items-center gap-1 rounded-full border border-border px-3 text-caption font-semibold hover:bg-muted">
               <Icon name="event" />{dateLabel(date)}

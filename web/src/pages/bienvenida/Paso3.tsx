@@ -55,7 +55,7 @@ export function Paso3() {
               <span className="font-semibold">Efectivo</span>
               <span className="text-caption text-muted-foreground">Ya viene creada</span>
             </span>
-            <label className="flex w-32 items-baseline gap-1 border-b-2 border-input-line aria-invalid:border-destructive" aria-invalid={cash === null}>
+            <label className="flex w-32 items-baseline gap-1 line-field border-b-2 border-input-line aria-invalid:border-destructive" aria-invalid={cash === null}>
               <span className="text-muted-foreground">{base.symbol}</span>
               <input
                 placeholder="0.00"

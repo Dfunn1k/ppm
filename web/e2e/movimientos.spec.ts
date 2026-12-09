@@ -37,6 +37,7 @@ test("un gasto simple: aparece en el mes y baja la cuenta", async ({ page }) => 
   await page.getByRole("link", { name: "Registrar un movimiento" }).click();
   // Como en la app del BCP: solo cifras, que entran por la derecha con el punto ya puesto
   const amount = page.getByRole("textbox", { name: "¿Cuánto gastaste?" });
+  await expect(amount).toBeFocused();   // también en el celular: se abre el teclado de cifras de una vez
   await amount.pressSequentially("355");
   await expect(amount).toHaveValue("3.55");
   await amount.press(".");

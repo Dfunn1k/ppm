@@ -115,6 +115,7 @@ Se diseña primero el celular y se agrega hacia arriba:
 ## Foco y accesibilidad
 
 - El foco de teclado es un anillo de 2px sólido en `ring`, separado 2px del elemento.
+- En un campo de una línea el foco es la línea, no el anillo: pasa de `input-line` a `ring` y suma 1px por dentro (3px en total), sin mover nada; con error queda en `destructive`. Va con la utilidad `line-field`, en el campo o en la caja que lleva la línea (decisión del 9-dic, boceto Caso31).
 - El texto cumple al menos 4.5:1 sobre su fondo en los dos temas; íconos, bordes de campo y el anillo de foco, al menos 3:1. Vale con cada acento (tinta, trigo, morado y azul) y para el texto grande basta 3:1.
 - La meta es WCAG 2.2 AA.
 - Todo se puede usar con teclado y el foco siempre se ve.

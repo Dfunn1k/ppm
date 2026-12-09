@@ -94,11 +94,11 @@ export function AsientoManual({ editing }: { editing?: MoveDetail }) {
                 </button>
               )}
             </span>
-            <span className="flex border-b-2 border-input-line">
+            <span className="flex line-field border-b-2 border-input-line">
               <input aria-label={`Entra a ${l.account?.name ?? `la línea ${i + 1}`}`} placeholder="0.00"
                 {...amountInput(l.debit, (v) => set(i, { debit: v, credit: v ? "" : l.credit }), { lang })} className={cell} />
             </span>
-            <span className="flex border-b-2 border-input-line">
+            <span className="flex line-field border-b-2 border-input-line">
               <input aria-label={`Sale de ${l.account?.name ?? `la línea ${i + 1}`}`} placeholder="0.00"
                 {...amountInput(l.credit, (v) => set(i, { credit: v, debit: v ? "" : l.debit }), { lang })} className={cell} />
             </span>
@@ -120,7 +120,7 @@ export function AsientoManual({ editing }: { editing?: MoveDetail }) {
           </div>
         )}
 
-        <div className="mt-2 flex min-h-row-sm items-center gap-3 border-b border-border">
+        <div className="mt-2 flex min-h-row-sm items-center gap-3 line-field border-b border-border">
           <button type="button" aria-expanded={dateOpen} onClick={() => setDateOpen(!dateOpen)}
             className="hit-area flex h-9 flex-none items-center gap-1 rounded-full border border-border px-3 text-caption font-semibold hover:bg-muted">
             <Icon name="event" />{dateLabel(date)}

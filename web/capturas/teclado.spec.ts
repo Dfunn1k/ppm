@@ -47,7 +47,7 @@ for (const size of pick(SIZES, process.env.PPM_TAMANOS_TECLADO ?? "390x844,1440x
               const cs = getComputedStyle(e);
               return (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== "none";
             };
-            const wrap = el.closest("label, [class*='focus-within']");
+            const wrap = el.closest("label, .line-field, [class*='focus-within']");   // el campo de una línea marca el foco en su línea
             const visible = ring(el) || (!!wrap && ring(wrap))
               || getComputedStyle(el).borderBottomColor !== getComputedStyle(el).borderTopColor;
             const r = el.getBoundingClientRect();

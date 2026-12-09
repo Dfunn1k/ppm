@@ -160,7 +160,7 @@ export function SheetSelect({ label, sheetTitle, options, value, onChange, error
         aria-haspopup="dialog"
         aria-invalid={error ? true : undefined}
         onClick={() => setOpen(true)}
-        className="flex h-11 items-center gap-2 border-b-2 border-input-line text-left text-body-lg aria-invalid:border-destructive"
+        className="flex h-11 items-center gap-2 line-field border-b-2 border-input-line text-left text-body-lg aria-invalid:border-destructive"
       >
         <span id={`${id}-value`} className="min-w-0 flex-1 truncate">
           {current?.label ?? "Elige una opción"}

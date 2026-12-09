@@ -20,6 +20,8 @@ import { useDesktop } from "@/lib/desktop";
 import { monthName, monthOptions } from "@/lib/months";
 import { formatAmount, isZero, symbolOf } from "@/lib/money";
 import { accountOption } from "@/components/AccountSub";
+import { BackLink } from "@/components/PageHeader";
+import { useArrival } from "@/lib/history";
 
 const DAYS = ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"];
 
@@ -63,6 +65,8 @@ export function Movimientos() {
     tag_id: params.get("etiqueta") ? Number(params.get("etiqueta")) : undefined,
   };
   const month = useMonth(filters);
+  // Abierto filtrado desde otra pantalla (una categoría en Reportes › Gastos): la flecha vuelve ahí
+  const arrival = useArrival(["categoria", "etiqueta", "cuenta", "tipo", "pendientes", "q"].some((k) => params.has(k)));
 
   // Siempre desde la URL actual: la búsqueda se aplica 300 ms después y no debe pisar un filtro
   // elegido mientras tanto
@@ -97,6 +101,11 @@ export function Movimientos() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10">
+      {arrival && (
+        <div className="-mx-2.5 -mt-4 mb-2 flex min-h-control items-center">
+          <BackLink to="/movimientos" label="Volver" arrival={arrival} />
+        </div>
+      )}
       <span className="text-label text-muted-foreground">Movimientos</span>
       <button type="button" aria-haspopup="dialog" onClick={() => setSheet("month")}
         className="mt-2 flex min-h-control items-center gap-1 self-start text-title-1">

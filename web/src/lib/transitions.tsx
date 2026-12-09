@@ -68,6 +68,7 @@ export function ViewTransitions() {
       if (isRail() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a");
       if (!a || !a.getAttribute("href") || a.target || a.hasAttribute("download")) return;
+      if (a.dataset.back === "true") return;   // la flecha que vuelve en el historial (BackLink) se anima sola
       const url = new URL(a.href);
       if (url.origin !== window.location.origin || url.pathname.startsWith("/api/")) return;
       const to = url.pathname + url.search + url.hash;

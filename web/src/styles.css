@@ -548,6 +548,28 @@
 /* Pares de dato y valor en una ficha: el nombre se corta antes que el monto */
 @utility grid-cols-pairs { grid-template-columns: minmax(0, 1fr) auto; }
 
+/* Campo de una línea (la de 2 px en input-line abajo): con foco, la línea pasa a ring y suma 1 px por
+   dentro, sin el anillo de :focus-visible. Va en el campo o en la caja que lleva la línea; los botones
+   de adentro (− y +) siguen con su anillo. Un campo con error deja su línea en rojo y solo engorda. */
+@utility line-field {
+  &:focus-visible,
+  &:has(input:focus-visible, textarea:focus-visible) {
+    outline: none;
+    border-bottom-color: var(--ring);
+    box-shadow: inset 0 -1px 0 var(--ring);
+  }
+  &[aria-invalid="true"]:focus-visible,
+  &[aria-invalid="true"]:has(input:focus-visible, textarea:focus-visible),
+  &:has([aria-invalid="true"]:focus-visible) {
+    border-bottom-color: var(--destructive);
+    box-shadow: inset 0 -1px 0 var(--destructive);
+  }
+  & input:focus-visible,
+  & textarea:focus-visible {
+    outline: none;
+  }
+}
+
 /* La tabla de una tarjeta en escritorio: fecha, movimiento y monto */
 @utility grid-cols-card-ledger { grid-template-columns: 4rem minmax(0, 1fr) 7.5rem; }
 
@@ -671,7 +693,9 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-right: env(safe-area-
 .pane-list > main { max-width: none; }
 .pane-detail > main { max-width: 52rem; padding-inline: 2.5rem; }
 .register-panel > main { max-width: none; min-height: 100%; }
-.pane :is(a, button)[aria-label^="Volver"] { visibility: hidden; }
+.pane :is(a, button)[aria-label^="Volver"]:not([data-arrival]) { visibility: hidden; }
+/* Salvo la de una pestaña a la que llegaste desde otra sección (Movimientos desde Reportes): esa
+   pantalla no está al lado (decisión «Volver a donde estabas», 9-dic). */
 
 @media (prefers-reduced-motion: reduce) {
   /* Las siluetas dejan de latir; el círculo que gira se queda (README › Foco y accesibilidad) */

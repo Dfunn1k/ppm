@@ -164,7 +164,7 @@ export function LineField({ label, error, hint, action, optional, className, ...
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={cn(
-            "h-11 min-w-0 flex-1 border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg text-foreground aria-invalid:border-destructive",
+            "h-11 min-w-0 flex-1 border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-body-lg text-foreground aria-invalid:border-destructive",
             action && "pr-20",
             className,
           )}

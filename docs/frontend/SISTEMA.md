@@ -262,7 +262,7 @@ La matriz de la misión (16 tamaños, más zoom, texto grande y teclado) se foto
 | Normal | Como en las tablas de abajo | — |
 | Hover (solo con mouse) | Fondo `muted` | Las filas, los botones de contorno y los de solo ícono. El botón principal se oscurece apenas. Con dedo no existe (2.4) |
 | Presionado | Fondo `muted` más oscuro, sin moverse | La misma regla en todos lados; hoy hay 3 maneras |
-| Foco | Anillo de 2 px en `ring`, separado 2 px (README) | **En el elemento que recibe el foco o en la caja que lo envuelve, nunca solo un cambio de color** (AUDITORIA d11 y d12: los buscadores sin anillo y PersonPicker) |
+| Foco | Anillo de 2 px en `ring`, separado 2 px (README); en un campo de una línea, su línea en `ring` y 1 px más gruesa (`line-field`, 9-dic) | **En el elemento que recibe el foco o en la caja que lo envuelve, nunca solo un cambio de color** (AUDITORIA d11 y d12: los buscadores sin anillo y PersonPicker). La línea cambia de color y de grosor |
 | Elegido | `selected` en filas y opciones; `mark-selected` en la lista del escritorio; `aria-pressed`, `aria-selected` o `aria-current` según el caso | Nunca solo el color del acento (1.10) |
 | Deshabilitado | Opacidad 50 %, sin hover y sin cursor de mano | Una sola opacidad (hoy 50, 60 y 70). Un botón principal deshabilitado lleva una ayuda que dice por qué, si no es obvio |
 | Cargando | En un botón: el círculo que gira en lugar de la flecha, mismo ancho, `aria-busy`. En una pantalla: la silueta con su forma (decisión «Mientras carga», 13-nov) | Una pantalla nunca muestra solo el círculo. Las 20 que lo hacen pasan a silueta |
@@ -288,7 +288,7 @@ Las variantes se arman con `cva`, que ya está instalado. **Nuevo** = hoy no exi
 | **`ProgressBar`** (Ajustar `Segments` y `ShareBar`) | Una barra de avance o de proporción | `tone`: categoría, trigo (solo «para mayo», regla del trigo), `expense` (pasado del límite). `size`: `sm` 6, `md` 10. Un solo trato para el lector de pantalla: `role="meter"` con su valor en palabras | 11 barras a mano, 5 altos y 4 tratos |
 | **`SearchField`** (nuevo, sale de `OptionList`) | El buscador | Con o sin «limpiar» | 8 copias, 2 sin anillo de foco |
 | **`Segmented`** (Ajustar) | Elegir una entre 2 a 4 opciones | 44 de alto. `Registrar` y `MasTipos` usan el mismo | La barra duplicada de Gasto / Ingreso / Transferir / Más |
-| **`LineField`, `SheetSelect`, `DateField`, `PersonPicker`, `RateField`** (Ajustar) | Los campos de línea (decisión A) | 44 de alto mínimo; foco con anillo en la caja que los envuelve | PersonPicker con su foco distinto |
+| **`LineField`, `SheetSelect`, `DateField`, `PersonPicker`, `RateField`** (Ajustar) | Los campos de línea (decisión A) | 44 de alto mínimo; foco en su línea (`line-field`, en el campo o en la caja que lo envuelve) | PersonPicker con su foco distinto |
 | **`ArchiveSheet`** (Mover) | Confirmar archivar o borrar | — | 2 copias (cuenta y tarjeta) |
 
 **Se documentan como están**, porque ya se usan bien:

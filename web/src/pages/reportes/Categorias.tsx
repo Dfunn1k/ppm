@@ -2,7 +2,6 @@
 // un segmento lo destaca); en un año, las barras de cada mes (apiladas por grupo en Gastos); y la
 // lista por grupo, que se despliega con sus categorías. Una categoría abre sus movimientos.
 // El color de cada grupo es el de su categoría, siempre con su ícono y nombre al lado.
-import { useState } from "react";
 import { Link } from "react-router";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
@@ -15,6 +14,7 @@ import { add } from "@/lib/money";
 import { ReportBones } from "@/components/Skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { monthName, monthOnly } from "@/lib/months";
+import { useEntryState } from "@/lib/history";
 
 import {
   ChartTip, MONTH_SHORT, PeriodBar, ReportHeader, ShareBar, Trend, Versus, against, catColor, delta, useMoney, usePeriod,
@@ -32,8 +32,9 @@ function CategoryReportView({ kind, p }: { kind: "expense" | "income"; p: Return
   const report = useCategoryReport(kind, p.period);
   const money = useMoney();
   // Los grupos resaltados en la dona y en las barras: todos los que abriste o tocaste, no solo el último
-  const [marked, setMarked] = useState<number[]>([]);
-  const [open, setOpen] = useState<number[]>([]);
+  // Se quedan en esta entrada: al volver de los movimientos de una categoría, el grupo sigue abierto
+  const [marked, setMarked] = useEntryState<number[]>(`${kind}-marcados`, []);
+  const [open, setOpen] = useEntryState<number[]>(`${kind}-abiertos`, []);
   const expense = kind === "expense";
 
   if (report.isPending) return <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-4 pb-10"><ReportHeader title={expense ? "Gastos" : "Ingresos"} /><PeriodBar p={p} /><ReportBones chart={expense ? "donut" : "bars"} /></main>;
@@ -52,10 +53,10 @@ function CategoryReportView({ kind, p }: { kind: "expense" | "income"; p: Return
   const toggle = (g: Group) => {
     if (open.includes(g.id)) {
       setOpen(open.filter((x) => x !== g.id));
-      setMarked((m) => m.filter((x) => x !== g.id));
+      setMarked(marked.filter((x) => x !== g.id));
     } else {
       setOpen([...open, g.id]);
-      setMarked((m) => (m.includes(g.id) ? m : [...m, g.id]));
+      setMarked(marked.includes(g.id) ? marked : [...marked, g.id]);
     }
   };
   const moves = (id: number, name: string) =>

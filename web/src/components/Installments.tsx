@@ -30,7 +30,7 @@ export function Installments({ n, setN, cuota, setCuota, total, currency, date, 
       <div className="grid grid-cols-2 items-end gap-4">
         <div className="flex flex-col gap-1.5">
           <span id="cuantas" className="text-caption font-semibold">¿Cuántas cuotas?</span>
-          <div role="group" aria-labelledby="cuantas" className="flex h-11 items-center justify-between border-b-2 border-input-line">
+          <div role="group" aria-labelledby="cuantas" className="flex h-11 items-center justify-between line-field border-b-2 border-input-line">
             <button type="button" aria-label="Una cuota menos" onClick={() => setN(Math.max(2, n - 1))} className={step}><Icon name="remove" /></button>
             <span className="text-amount-xl tabular-nums">{n}</span>
             <button type="button" aria-label="Una cuota más" onClick={() => setN(Math.min(60, n + 1))} className={step}><Icon name="add" /></button>
@@ -38,7 +38,7 @@ export function Installments({ n, setN, cuota, setCuota, total, currency, date, 
         </div>
         <label className="flex flex-col gap-1.5 text-caption font-semibold">
           ¿De cuánto cada una?
-          <span className="flex h-11 items-baseline gap-1.5 border-b-2 border-input-line pt-2">
+          <span className="flex h-11 items-baseline gap-1.5 line-field border-b-2 border-input-line pt-2">
             <span className="text-muted-foreground">{symbolOf(currency)}</span>
             <input placeholder={cents ? fromCents(plain) : "0.00"} {...amountInput(cuota, setCuota, { lang, decimals: decimalsOf(currency) })}
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl tabular-nums" />

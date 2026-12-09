@@ -65,6 +65,17 @@ test("los reportes: índice, gastos por grupo, flujo, patrimonio y personas", as
   await grupos.getByRole("button", { name: /Comida y bebida/ }).click();
   await grupos.getByRole("link", { name: /Supermercado y mercado/ }).click();
   await expect(page).toHaveURL(/\/movimientos\?mes=\d{4}-\d{2}&categoria=\d+/);
+  // La flecha vuelve a Gastos como lo dejaste, aunque quites el filtro: con «Comida y bebida» abierto
+  await page.getByRole("button", { name: "Supermercado y mercado" }).click();
+  await page.getByRole("link", { name: "Volver a Gastos" }).click();
+  await expect(page).toHaveURL(/\/mas\/reportes\/gastos/);
+  await expect(grupos.getByRole("button", { name: /Comida y bebida/ })).toHaveAttribute("aria-expanded", "true");
+  // Por la barra, Movimientos es una pestaña: sin flecha (en Reportes no hay barra; se llega desde Más)
+  await page.goto("/mas");
+  await page.getByRole("navigation", { name: "Navegación principal" }).getByRole("link", { name: "Movimientos" }).click();
+  await expect(page).toHaveURL(/\/movimientos/);   // la pestaña recuerda el mes que veías
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Volver/ })).toHaveCount(0);
 
   await page.goto("/mas/reportes/gastos");
   await page.getByRole("radio", { name: "Año" }).click();
