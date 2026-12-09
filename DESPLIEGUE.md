@@ -331,6 +331,11 @@ recrear `web` con `PPM_WEB_TARGET=standalone`. Conservar los volúmenes
 reversión. No ejecutar dos administradores de certificados para el mismo
 servicio a la vez. La reversión de código/datos sigue la sección existente.
 
+El bloque de PPM del proxy que manda es `deploy/proxy/ppm.caddy`: un cambio se
+hace primero ahí, en un PR (el CI lo prueba con `deploy/probar_proxy.py`), y
+después se copia al servidor. Si la copia del servidor difiere, se corrige el
+servidor, no el repo.
+
 El Caddy compartido tiene su propio ciclo de cambios; actualizar PPM no lo
 recrea. Sus certificados deben respaldarse de forma privada. Hay un solo
 punto de entrada en una sola VPS: esta configuración no constituye alta
