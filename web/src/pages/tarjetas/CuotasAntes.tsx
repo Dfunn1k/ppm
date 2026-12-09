@@ -110,7 +110,7 @@ function Stepper({ id, label, value, less, more, onChange }: {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span id={id} className="text-caption font-semibold">{label}</span>
-      <div role="group" aria-labelledby={id} className="flex h-11 items-center justify-between border-b-2 border-input-line">
+      <div role="group" aria-labelledby={id} className="flex h-11 items-center justify-between line-field border-b-2 border-input-line">
         <button type="button" aria-label={less} onClick={() => onChange(value - 1)} className={step}><Icon name="remove" /></button>
         <span className="text-amount-xl tabular-nums">{value}</span>
         <button type="button" aria-label={more} onClick={() => onChange(value + 1)} className={step}><Icon name="add" /></button>

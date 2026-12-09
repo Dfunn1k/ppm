@@ -132,7 +132,7 @@ export function PagarTarjeta() {
             {chosen === "month" ? (
               <span className="mt-3 text-amount-input">{money(dueNow!, cur)}</span>
             ) : (
-              <label className="mt-3 flex items-baseline gap-2 border-b-2 border-input-line">
+              <label className="mt-3 flex items-baseline gap-2 line-field border-b-2 border-input-line">
                 <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(cur)}</span>
                 <input placeholder="0.00" aria-label="Otro monto" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(cur) })}
                   autoFocus={mode === "other"}

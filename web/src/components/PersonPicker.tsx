@@ -53,7 +53,7 @@ export function PersonPicker({ label, value, onChange, only, canAdd = true, opti
   return (
     <div className="relative flex flex-col gap-1.5">
       <label htmlFor={`${id}-input`} className="flex justify-between gap-2 text-caption font-semibold">{label}{optional && <Optional />}</label>
-      <div className="flex min-h-control items-center gap-2 border-b-2 border-input-line focus-within:border-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+      <div className="flex min-h-control items-center gap-2 line-field border-b-2 border-input-line">
         {chosen && query === null && <Avatar name={chosen.name} size={28} />}
         <input id={`${id}-input`} role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list"
           aria-activedescendant={open && options[active] ? `${id}-o${active}` : undefined} autoComplete="off"

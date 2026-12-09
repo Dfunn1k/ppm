@@ -236,7 +236,7 @@ export function AmountField({ label, symbol, hint, error, value, onValue, lang, 
     <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-0.5 text-caption font-semibold">
         {label}
-        <span className={`flex items-baseline gap-2 border-b-2 ${error ? "border-destructive" : "border-input-line"}`}>
+        <span className={`flex items-baseline gap-2 line-field border-b-2 ${error ? "border-destructive" : "border-input-line"}`}>
           <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{symbol}</span>
           <input
             placeholder="0.00"

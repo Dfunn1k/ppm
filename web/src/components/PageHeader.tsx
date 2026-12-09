@@ -1,15 +1,29 @@
 // La cabecera de una pantalla a la que entras (design-system/components/PageHeader): la flecha para
 // volver, la etiqueta opcional, el título en title-hero y las acciones a la derecha. En un panel de
-// escritorio la flecha no se ve, porque la lista está al lado (styles.css, .pane).
-import type { ReactNode } from "react";
+// escritorio la flecha no se ve, porque la lista está al lado (styles.css, .pane). La flecha vuelve a
+// donde estabas (BackLink).
+import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Icon } from "@/components/Icon";
+import { type Previous, usePrevious } from "@/lib/history";
+import { useBack } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
 
-export function BackLink({ to, label, className }: { to: string; label: string; className?: string }) {
+/** La flecha para volver. Si llegaste desde otra pantalla de PPM, vuelve a ella tal como la dejaste
+ *  (con atrás del historial); si abriste el enlace directo, va a `to`, su lugar fijo (decisión «Volver
+ *  a donde estabas», 9-dic). */
+export function BackLink({ to, label, className, arrival }: {
+  to: string; label: string; className?: string;
+  /** En una pestaña (Movimientos), de dónde llegaste: useArrival. */
+  arrival?: Previous & { go: () => void };
+}) {
+  const previous = usePrevious();
+  const prev = arrival ?? previous;
+  const back = useBack();
+  const onClick = prev ? (e: MouseEvent) => { e.preventDefault(); if (arrival) arrival.go(); else back(); } : undefined;
   return (
-    <Link to={to} aria-label={label} className={cn("grid size-control flex-none place-items-center rounded-full hover:bg-muted active:bg-muted", className)}>
+    <Link to={prev ? prev.path + prev.search : to} onClick={onClick} data-back={prev ? "true" : undefined} data-arrival={arrival ? "true" : undefined} aria-label={prev?.title ? `Volver a ${prev.title}` : prev ? "Volver" : label} className={cn("grid size-control flex-none place-items-center rounded-full hover:bg-muted active:bg-muted", className)}>
       <Icon name="arrow_back" size="md" />
     </Link>
   );

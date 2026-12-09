@@ -19,7 +19,7 @@ import { todayISO } from "@/lib/dates";
 import { amountInput } from "@/lib/amountInput";
 import { currencyOption, decimalsOf, formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
-import { useDesktopFocus } from "@/lib/desktop";
+import { useStartFocus } from "@/lib/desktop";
 
 export function Reembolso({ editing }: { editing?: MoveDetail }) {
   const navigate = useNavigate();
@@ -32,7 +32,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
   const lang = me?.lang ?? "es-PE";
   const [accountId, setAccountId] = useState(editing?.account_id ? String(editing.account_id) : "");
   const [amount, setAmount] = useState(editing ? formatNumber(editing.summary.amount, lang) : "");
-  const focusAmount = useDesktopFocus<HTMLInputElement>();
+  const focusAmount = useStartFocus<HTMLInputElement>(!editing);
   const [category, setCategory] = useState<Category | null>(editing?.splits[0]?.category ?? null);
   const [picking, setPicking] = useState(false);
   const [date, setDate] = useState(editing?.summary.date ?? todayISO());
@@ -78,7 +78,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
         <MasHeader kind="refund" locked={!!editing} account={account?.id} />
         <label className="mt-3 flex flex-col gap-0.5 text-caption font-semibold">
           ¿Cuánto te devolvieron?
-          <span className="flex items-baseline gap-2 border-b-2 border-input-line">
+          <span className="flex items-baseline gap-2 line-field border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
             <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
@@ -108,7 +108,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
             </span>
             <Icon name="expand_more" size="md" className="text-muted-foreground" />
           </button>
-          <div className="flex min-h-row-sm items-center gap-3 border-b border-border">
+          <div className="flex min-h-row-sm items-center gap-3 line-field border-b border-border">
             <button type="button" aria-expanded={dateOpen} onClick={() => setDateOpen(!dateOpen)}
               className="hit-area flex h-9 flex-none items-center gap-1 rounded-full border border-border px-3 text-caption font-semibold hover:bg-muted">
               <Icon name="event" />{dateLabel(date)}

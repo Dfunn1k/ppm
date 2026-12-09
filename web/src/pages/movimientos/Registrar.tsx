@@ -38,7 +38,7 @@ import { AsientoManual } from "./AsientoManual";
 import { Reembolso } from "./Reembolso";
 import { RegistrarPersona } from "./RegistrarPersona";
 import { YaDebia } from "@/pages/personas/YaDebia";
-import { useDesktopFocus } from "@/lib/desktop";
+import { useStartFocus } from "@/lib/desktop";
 import { accountOption } from "@/components/AccountSub";
 import { FilterChip } from "@/components/Chip";
 
@@ -117,7 +117,7 @@ export function Registrar({ editing, recurring, reminder }: {
   const [ofOther, setOfOther] = useState(false);
   const [toAccountId, setToAccountId] = useState<string>(editing?.to_account_id ? String(editing.to_account_id) : "");
   const [amount, setAmount] = useState(editing ? fmt(editing.summary.amount) : rec ? fmt(rec.amount.replace("-", "")) : "");
-  const focusAmount = useDesktopFocus<HTMLInputElement>();
+  const focusAmount = useStartFocus<HTMLInputElement>(!editing && !recurring);
   const [toAmount, setToAmount] = useState(editing?.summary.to_amount ? fmt(editing.summary.to_amount) : "");
   const [parts, setParts] = useState<Part[]>(
     editing?.splits.length
@@ -369,7 +369,7 @@ export function Registrar({ editing, recurring, reminder }: {
 
         <label className="mt-5 flex flex-col gap-0.5 text-caption font-semibold">
           <span aria-hidden="true">{amountLabel}</span>
-          <span className="flex items-baseline gap-2 border-b-2 border-input-line">
+          <span className="flex items-baseline gap-2 line-field border-b-2 border-input-line">
             <span aria-hidden="true" className="text-amount-input-symbol font-semibold text-muted-foreground">{symbolOf(currency)}</span>
             <input ref={focusAmount} placeholder="0.00" {...amountInput(amount, setAmount, { lang, decimals: decimalsOf(currency) })}
               aria-label={amountLabel} aria-description={`En ${symbolOf(currency)}`}
@@ -410,7 +410,7 @@ export function Registrar({ editing, recurring, reminder }: {
                 <div className="mt-3 grid grid-cols-2 items-end gap-4 border-b border-border pb-3">
                   <label className="flex flex-col gap-0.5 text-caption font-semibold">
                     Entraron
-                    <span className="flex items-baseline gap-1.5 border-b-2 border-input-line">
+                    <span className="flex items-baseline gap-1.5 line-field border-b-2 border-input-line">
                       <span aria-hidden="true" className="font-semibold text-muted-foreground">{symbolOf(toCurrency)}</span>
                       <input placeholder="0.00" {...amountInput(toAmount, setToAmount, { lang, decimals: decimalsOf(toCurrency) })}
                         className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-xl" />
@@ -481,7 +481,7 @@ export function Registrar({ editing, recurring, reminder }: {
                       <span className="truncate font-semibold">{p.category?.name ?? "Elige una categoría"}</span>
                     </button>
                   )}
-                  <label className="flex w-28 items-baseline gap-1 border-b-2 border-input-line">
+                  <label className="flex w-28 items-baseline gap-1 line-field border-b-2 border-input-line">
                     <span aria-hidden="true" className="text-muted-foreground">{symbolOf(currency)}</span>
                     <input placeholder="0.00" aria-label={`Monto para ${p.category?.name ?? `la parte ${i + 1}`}`}
                       {...amountInput(p.amount, (v) => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, amount: v } : x))), { lang, decimals: decimalsOf(currency) })}
@@ -517,7 +517,7 @@ export function Registrar({ editing, recurring, reminder }: {
               account={other ? null : account?.name ?? null} format={(v) => formatAmount(v, symbolOf(currency), lang)}
               parse={(v) => parseAmount(v, lang)} income={kind === "income"} repeating={repeating} />
           )}
-          <div className="flex min-h-row-sm items-center gap-3 border-b border-border">
+          <div className="flex min-h-row-sm items-center gap-3 line-field border-b border-border">
             {!repeating && (
               <button type="button" aria-expanded={dateOpen} onClick={() => setDateOpen(!dateOpen)}
                 className="hit-area flex h-9 flex-none items-center gap-1 rounded-full border border-border px-3 text-caption font-semibold hover:bg-muted">
@@ -585,7 +585,7 @@ export function Registrar({ editing, recurring, reminder }: {
                   <label className="flex w-24 flex-none flex-col gap-0.5 text-caption font-semibold">
                     Cada
                     <input inputMode="numeric" value={every} onChange={(e) => setEvery(e.target.value.replace(/\D/g, ""))}
-                      className="h-control border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
+                      className="h-control border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
                   </label>
                   <div className="min-w-0 flex-1">
                     <Segmented label="Unidad" size="sm" value={unit} onChange={(v) => setUnit(v as RuleIn["interval"])}
@@ -594,7 +594,7 @@ export function Registrar({ editing, recurring, reminder }: {
                 </div>
               )}
               <button type="button" aria-haspopup="dialog" onClick={() => setDateOpen(true)}
-                className="flex flex-col items-start border-b-2 border-input-line pb-1.5 text-left">
+                className="flex flex-col items-start line-field border-b-2 border-input-line pb-1.5 text-left">
                 <span className="text-caption font-semibold">¿Qué día?</span>
                 <span className="flex w-full items-center gap-2 text-body-lg">
                   <Facts className="flex-1" items={[["Se repite", ruleText(ruleNow)], ["Desde", shortDate(date)]]} />
@@ -608,7 +608,7 @@ export function Registrar({ editing, recurring, reminder }: {
                 <label className="flex flex-col gap-0.5 text-caption font-semibold">
                   ¿Cuántas veces?
                   <input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
-                    className="h-control border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
+                    className="h-control border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
                 </label>
               )}
               <div role="radiogroup" aria-label="¿Cómo se registra?" className="flex flex-col gap-1">

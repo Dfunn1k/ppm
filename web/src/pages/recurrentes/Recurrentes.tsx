@@ -396,7 +396,7 @@ function OccurrenceSheet({ id, next, name, money, lang, onClose }: {
           <label className="flex flex-col gap-0.5 text-caption font-semibold">
             ¿Cuánto esta vez?
             <input placeholder="0.00" {...amountInput(amount, setAmount, { lang })}
-              className="h-12 border-0 border-b-2 border-input-line bg-transparent p-0 text-amount-xl tabular-nums" />
+              className="h-12 border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-amount-xl tabular-nums" />
           </label>
         )}
         {tab === "skip" && (

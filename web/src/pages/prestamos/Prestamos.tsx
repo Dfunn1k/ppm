@@ -32,7 +32,7 @@ function PartField({ label, hint, value, onChange, symbol, lang }: {
         <span className="font-semibold">{label}</span>
         {hint && <span className="text-caption-sm text-muted-foreground">{hint}</span>}
       </span>
-      <span className="flex w-35 flex-none items-baseline gap-1.5 border-b-2 border-input-line">
+      <span className="flex w-35 flex-none items-baseline gap-1.5 line-field border-b-2 border-input-line">
         <span aria-hidden="true" className="font-semibold text-muted-foreground">{symbol}</span>
         <input placeholder="0.00" aria-label={label} {...amountInput(value, onChange, { lang })}
           className="h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-amount-xl" />
@@ -102,7 +102,7 @@ export function NuevoPrestamo() {
             options={[{ value: "paying", label: "Ya lo venía pagando" }, { value: "fresh", label: "Recién me lo dieron" }]} />
           <label className="flex flex-col gap-0.5 text-caption font-semibold">
             {fresh ? "¿Cuánto te dieron?" : "¿Cuánto debes hoy?"}
-            <span className="flex items-baseline gap-2 border-b-2 border-input-line">
+            <span className="flex items-baseline gap-2 line-field border-b-2 border-input-line">
               <span aria-hidden="true" className="text-amount-xl text-muted-foreground">{sym}</span>
               <input placeholder="0.00" {...amountInput(amount, setAmount, { lang })}
                 className="h-16 min-w-0 flex-1 border-0 bg-transparent p-0 text-amount-input" />
@@ -120,12 +120,12 @@ export function NuevoPrestamo() {
             <label className="flex flex-col gap-0.5 text-caption font-semibold">
               Se paga el día
               <input inputMode="numeric" value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, ""))}
-                className="h-control border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
+                className="h-control border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
             </label>
             <label className="flex flex-col gap-0.5 text-caption font-semibold">
               Cuotas que faltan
               <input inputMode="numeric" value={left} onChange={(e) => setLeft(e.target.value.replace(/\D/g, ""))}
-                className="h-control border-0 border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
+                className="h-control border-0 line-field border-b-2 border-input-line bg-transparent p-0 text-body-lg tabular-nums" />
             </label>
           </div>
           <PartField label="Capital" hint="Baja lo que debes" value={capital} onChange={setCapital} symbol={sym} lang={lang} />
