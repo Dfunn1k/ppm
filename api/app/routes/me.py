@@ -24,7 +24,8 @@ class CurrencyFormatOut(BaseModel):
 WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent",   # saved = Para mayo
                    "cards", "unclassified", "people", "loans", "compare", "flow", "perday", "daily",
                    "networth", "dollar", "age", "where",                              # el catálogo (Caso33)
-                   "category", "tag", "account"]                                      # los que eliges
+                   "category", "tag", "account",                                      # los que eliges
+                   "upcoming", "calendar", "quick", "shared"]                         # tanda 3
 WidgetSize = Literal["s", "m", "l"]      # chico, mediano, grande
 
 

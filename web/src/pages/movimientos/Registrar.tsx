@@ -3,11 +3,11 @@
 // en otra moneda con el tipo del día (editable); entre monedas con los dos montos y, al vender, el
 // costo del cambio o la ganancia; con tarjeta, en soles o dólares y en cuotas; por confirmar.
 // «Se repite» lo vuelve una recurrente (X1): la regla, hasta cuándo y cómo se registra.
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
-  type AccountRow, type Category, type MoveDetail, type MoveIn, type RecurringDetail, type RuleIn, useAccounts, useMe, useMove,
+  type AccountRow, type Category, type Frequent, type MoveDetail, type MoveIn, type RecurringDetail, type RuleIn, useAccounts, useMe, useMove,
   usePartners, useRecurring, useReminderDone, useSaveMove, useSaveRecurring, useUploadAttachment,
 } from "@/api/hooks";
 import { PendingFiles } from "@/components/Attachments";
@@ -103,12 +103,14 @@ export function Registrar({ editing, recurring, reminder }: {
   const fmt = (v: string) => formatNumber(v, lang);
 
   const [search] = useSearchParams();
+  // Desde «Registrar rápido» del Inicio (Caso33, tanda 3): un gasto de siempre, ya lleno
+  const quick = !editing && !source ? (location.state as { quick?: Frequent } | null)?.quick : undefined;
   const tipo = search.get("tipo");
   const rec = source?.row;
   const initialKind = editing?.summary.kind ?? rec?.kind ?? (tipo === "income" || tipo === "transfer" ? tipo : "expense");
   const [kind, setKind] = useState<Kind>(initialKind as Kind);
   const [accountId, setAccountId] = useState<string>(
-    editing?.account_id ? String(editing.account_id) : rec ? String(rec.account_id) : search.get("cuenta") ?? "");
+    editing?.account_id ? String(editing.account_id) : rec ? String(rec.account_id) : quick ? String(quick.account_id) : search.get("cuenta") ?? "");
   const [cardCurrency, setCardCurrency] = useState<string | null>(editing?.summary.currency ?? rec?.currency ?? null);
   const [inInstallments, setInInstallments] = useState(false);
   const [installments, setInstallments] = useState(6);
@@ -116,21 +118,31 @@ export function Registrar({ editing, recurring, reminder }: {
   const [owner, setOwner] = useState<number | null>(null);   // en cuotas, de otra persona: le prestaste la tarjeta
   const [ofOther, setOfOther] = useState(false);
   const [toAccountId, setToAccountId] = useState<string>(editing?.to_account_id ? String(editing.to_account_id) : "");
-  const [amount, setAmount] = useState(editing ? fmt(editing.summary.amount) : rec ? fmt(rec.amount.replace("-", "")) : "");
-  const focusAmount = useStartFocus<HTMLInputElement>(!editing && !recurring);
+  const [amount, setAmount] = useState(editing ? fmt(editing.summary.amount) : rec ? fmt(rec.amount.replace("-", ""))
+    : quick?.amount ? fmt(quick.amount) : "");
+  const startFocus = useStartFocus<HTMLInputElement>(!editing && !recurring);
+  // El monto de un gasto de siempre queda marcado: si cambió, se escribe encima
+  const marked = useRef(false);
+  const focusAmount = useCallback((el: HTMLInputElement | null) => {
+    startFocus(el);
+    if (el && quick?.amount && !marked.current && document.activeElement === el) { marked.current = true; el.select(); }
+  }, [startFocus, quick?.amount]);
   const [toAmount, setToAmount] = useState(editing?.summary.to_amount ? fmt(editing.summary.to_amount) : "");
   const [parts, setParts] = useState<Part[]>(
     editing?.splits.length
       ? editing.splits.filter((s) => !s.partner_id).map((s) => ({ category: s.category, partner: null, amount: fmt(s.amount) }))
       : source?.categories.length
         ? source.categories.map((c, i) => ({ category: c, amount: fmt(source.splits[i] ?? "0") }))
-        : [{ category: null, amount: "" }],
+        : quick
+          ? [{ category: { id: quick.category_id, name: quick.category, icon: quick.icon, color: quick.color }, amount: "" }]
+          : [{ category: null, amount: "" }],
   );
   const [split, setSplit] = useState((editing?.splits.filter((s) => !s.partner_id).length ?? source?.categories.length ?? 0) > 1);
   const [date, setDate] = useState(editing?.summary.date ?? recurring?.rule.start ?? todayISO());
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing && editing.summary.ref !== editing.splits[0]?.category?.name ? editing.summary.ref
-    : rec && rec.name !== rec.category?.name && !rec.name.startsWith("Transferencia a ") ? rec.name : "");
+    : rec && rec.name !== rec.category?.name && !rec.name.startsWith("Transferencia a ") ? rec.name
+    : quick && quick.ref !== quick.category ? quick.ref : "");
   const [pending, setPending] = useState(editing ? !editing.summary.posted : false);
   const [sheetFor, setSheetFor] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

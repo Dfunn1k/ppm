@@ -2,7 +2,10 @@
 // cada widget, su encabezado y lo que reciben para dibujarse.
 import type { ReactNode } from "react";
 
-import type { BudgetMonth, Categories, CategoryReport, Home, HomeSpending, Loan, NetWorthReport, Overview, PeopleReport, Tag, TagReport } from "@/api/hooks";
+import type {
+  BudgetMonth, Categories, CategoryReport, Frequent, Home, HomeShared, HomeSpending, HomeUpcoming, Loan, NetWorthReport, Overview,
+  PeopleReport, Tag, TagReport,
+} from "@/api/hooks";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +28,8 @@ export type CatalogData = {
   networth?: NetWorthReport; budget?: BudgetMonth;
   // Los que eliges (tanda 2): las listas de dónde se elige y lo gastado en el mes (y en el año)
   categories?: Categories; expenses?: CategoryReport; tags?: Tag[]; tagMonth?: TagReport; tagYear?: TagReport;
+  // Los que piden una consulta nueva (tanda 3)
+  upcoming?: HomeUpcoming; calendarWeeks?: HomeUpcoming; calendarMonth?: HomeUpcoming; frequent?: Frequent[]; shared?: HomeShared;
 };
 
 export type Ctx = {

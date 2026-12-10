@@ -30,6 +30,7 @@ import { monthName, monthOptions } from "@/lib/months";
 import { cn } from "@/lib/utils";
 import { CatalogBody, catalogHas, inCatalog, useCatalogData } from "@/pages/inicio/catalogo";
 import { CARD, type Ctx, Heading, type PendingItem } from "@/pages/inicio/common";
+import { isQuery, QueryBody, queryHas } from "@/pages/inicio/consultas";
 import { ChosenBody, chosenHas, chosenName, chosenOptions, NOTHING, PICK } from "@/pages/inicio/eliges";
 import { Gallery } from "@/pages/inicio/Galeria";
 import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
@@ -85,7 +86,8 @@ export function Inicio() {
     pending: items.length > 0, saved: true, recent: true,
     budget: !!b?.started && b.plan_from !== null, spending: h.top.length > 0, accounts: h.accounts.length > 0,
   };
-  const has = (w: Widget) => (isChosen(w.id) ? chosenHas(w, ctx.d) : inCatalog(w.id) ? catalogHas(w.id, ctx) : !!own[w.id]);
+  const has = (w: Widget) => (isChosen(w.id) ? chosenHas(w, ctx.d) : isQuery(w.id) ? queryHas(w.id, w.size, ctx.d)
+    : inCatalog(w.id) ? catalogHas(w.id, ctx) : !!own[w.id]);
   const save = (next: Widget[]) => update.mutate({ home_layout: next });
   const shown = layout.filter(has);
   const single = alone(shown);
@@ -186,6 +188,7 @@ function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
 /** Lo de adentro de un widget, en su tamaño. */
 function WidgetBody({ w, size, ctx }: { w: Widget; size: Size; ctx: Ctx }) {
   if (isChosen(w.id)) return <ChosenBody w={w} size={size} ctx={ctx} />;
+  if (isQuery(w.id)) return <QueryBody id={w.id} size={size} ctx={ctx} />;
   if (inCatalog(w.id)) return <CatalogBody id={w.id} size={size} ctx={ctx} />;
   switch (w.id) {
     case "pending": return <PendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;

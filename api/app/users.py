@@ -46,6 +46,8 @@ WIDGETS: dict[str, tuple[str, ...]] = {
     "networth": ("m", "l"), "dollar": ("s", "m"), "age": ("s",), "where": ("m",),
     # Los que eliges (tanda 2): guardan cuál (ref) y se pueden poner varias veces, uno por cada cuál
     "category": ("s", "m"), "tag": ("s", "m"), "account": ("s", "m"),
+    # Los que piden una consulta nueva (tanda 3)
+    "upcoming": ("m", "l"), "calendar": ("m", "l"), "quick": ("s", "m", "l"), "shared": ("s", "m"),
 }
 CHOSEN = ("category", "tag", "account")
 PERIODS = ("month", "year")    # de una etiqueta: lo del mes o lo del año

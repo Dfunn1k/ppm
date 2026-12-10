@@ -4,7 +4,8 @@
 import { Link } from "react-router";
 
 import {
-  type MonthFilters, useAccountDetails, useAccounts, useBudget, useCategories, useCategoryReport, useHomeSpending, useLoans, useMonths,
+  type MonthFilters, useAccountDetails, useAccounts, useBudget, useCategories, useCategoryReport, useHomeFrequent, useHomeShared,
+  useHomeSpending, useHomeUpcoming, useLoans, useMonths,
   useNetWorthReport, usePeopleReport, useTagReport, useTags,
 } from "@/api/hooks";
 import { CategoryChip } from "@/components/CategorySheet";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { NET_PARTS, Versus } from "@/pages/reportes/common";
 
 import { CARD, type CatalogData, type Ctx, Heading, LABEL, SMALL } from "./common";
+import { calendarRange, upcomingRange } from "./consultas";
 
 /** Los widgets de este archivo. */
 export const CATALOG = ["cards", "unclassified", "people", "loans", "compare", "flow", "perday", "daily",
@@ -37,6 +39,9 @@ const NEEDS = {
   budget: ["budget", "perday", "age", "daily", "category"],
   categories: ["category"],
   tags: ["tag"],
+  upcoming: ["upcoming"],
+  frequent: ["quick"],
+  shared: ["shared"],
 } as const satisfies Record<string, readonly WidgetId[]>;
 
 /** Los datos de los widgets puestos (o de todos, en Editar: `all`, para la galería). `isPending` mientras
@@ -57,19 +62,33 @@ export function useCatalogData(list: readonly Widget[], month: string, all: bool
   const period = (p: "month" | "year") => all ? want("tags") : list.some((w) => w.id === "tag" && w.period === p);
   const tagMonth = useTagReport(month, period("month"));
   const tagYear = useTagReport(month.slice(0, 4), period("year"));
+  const near = upcomingRange();
+  const upcoming = useHomeUpcoming(near.from, near.to, want("upcoming"));
+  const calendar = (size: Size) => all || list.some((w) => w.id === "calendar" && w.size === size);
+  const weeks = calendarRange("m", month);
+  const whole = calendarRange("l", month);
+  const calendarWeeks = useHomeUpcoming(weeks.from, weeks.to, calendar("m"));
+  const calendarMonth = useHomeUpcoming(whole.from, whole.to, calendar("l"));
+  const frequent = useHomeFrequent(want("frequent"));
+  const shared = useHomeShared(month, want("shared"));
   const details = useAccountDetails([...new Set(list.filter((w) => w.id === "account" && w.ref).map((w) => w.ref!))]);
   const moves = useMonths(list.filter((w) => w.id === "category" && w.size === "m" && w.ref).map((w) => categoryMoves(month, w.ref!)));
   // Una consulta apagada sigue «pending» en TanStack: solo cuenta la que se pidió
   const isPending = (want("accounts") && accounts.isPending) || loans.isPending || (want("people") && people.isPending)
     || (want("spending") && spending.isPending) || (want("networth") && networth.isPending) || (want("budget") && budget.isPending)
     || (want("categories") && (categories.isPending || expenses.isPending)) || (want("tags") && tags.isPending)
-    || (period("month") && tagMonth.isPending) || (period("year") && tagYear.isPending) || details.isPending || moves.isPending;
+    || (period("month") && tagMonth.isPending) || (period("year") && tagYear.isPending) || details.isPending || moves.isPending
+    || (want("upcoming") && upcoming.isPending) || (calendar("m") && calendarWeeks.isPending) || (calendar("l") && calendarMonth.isPending)
+    || (want("frequent") && frequent.isPending) || (want("shared") && shared.isPending);
   return {
     isPending,
     data: {
       accounts: accounts.data, people: people.data, loans: loans.data, spending: spending.data, networth: networth.data, budget: budget.data,
       categories: categories.data, expenses: expenses.data, tags: tags.data,
       tagMonth: period("month") ? tagMonth.data : undefined, tagYear: period("year") ? tagYear.data : undefined,
+      upcoming: want("upcoming") ? upcoming.data : undefined, frequent: want("frequent") ? frequent.data : undefined,
+      shared: want("shared") ? shared.data : undefined,
+      calendarWeeks: calendar("m") ? calendarWeeks.data : undefined, calendarMonth: calendar("l") ? calendarMonth.data : undefined,
     },
   };
 }

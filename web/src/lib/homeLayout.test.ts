@@ -11,7 +11,7 @@ test("mover un widget a otro lugar", () => {
 });
 
 test("lo que falta va a Agregar, en el orden del catálogo", () => {
-  expect(missing([w("recent", "m"), w("pending", "m")]).slice(0, 3)).toEqual(["cards", "unclassified", "people"]);
+  expect(missing([w("recent", "m"), w("pending", "m")]).slice(0, 3)).toEqual(["cards", "upcoming", "quick"]);
   expect(missing([])).toHaveLength(Object.keys(WIDGETS).length);
   // Los que eliges se agregan otra vez, con otro cuál
   expect(missing([{ id: "tag", size: "s", ref: 3, period: "month" }])).toContain("tag");
@@ -24,7 +24,7 @@ test("la llave de un widget: los que eliges con cuál y cuándo", () => {
 });
 
 test("cada widget del catálogo tiene su pasillo y al menos un tamaño", () => {
-  expect(Object.keys(WIDGETS)).toHaveLength(21);
+  expect(Object.keys(WIDGETS)).toHaveLength(25);
   for (const [id, meta] of Object.entries(WIDGETS)) {
     expect(Object.keys(AISLES), id).toContain(meta.aisle);
     expect(meta.sizes.length, id).toBeGreaterThan(0);
