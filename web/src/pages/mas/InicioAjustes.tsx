@@ -2,7 +2,7 @@
 // cuenta arranca el +. Cada cambio se guarda al instante.
 import { Switch } from "@/components/Switch";
 
-import { type HomeSetup, useAccounts, useHomeSetup, useMe, useSaveHomeSetup, useUpdateMe } from "@/api/hooks";
+import { type HomeSetup, useAccounts, useHomeSetup, useMe, useSaveHomeSetup } from "@/api/hooks";
 import { SheetSelect } from "@/components/Sheet";
 import { SectionHeading } from "@/components/SectionHeading";
 import { BackLink } from "@/components/PageHeader";
@@ -15,7 +15,6 @@ export function InicioAjustes() {
   const setup = useHomeSetup();
   const money = (useAccounts().data?.have ?? []).filter((a) => a.kind === "cash" || a.kind === "bank" || a.kind === "card");
   const save = useSaveHomeSetup();
-  const updateMe = useUpdateMe();
   if (!me || setup.isPending) return <Spinner />;
   if (setup.isError) return <main className="mx-auto max-w-md px-6 pt-8"><ErrorAlert>{setup.error.message}</ErrorAlert></main>;
   const s = setup.data;
@@ -43,7 +42,7 @@ export function InicioAjustes() {
         <BackLink to="/mas" label="Volver a Más" />
       </div>
       <h1 className="mt-6 text-title-hero">Tu Inicio</h1>
-      <p className="mt-3 text-muted-foreground">Qué cuentas ves al abrir PPM, en qué orden, y con cuál arranca el + al registrar.</p>
+      <p className="mt-3 text-muted-foreground">Qué cuentas ves al abrir PPM, en qué orden, y con cuál arranca el + al registrar. Qué widgets ves y de qué tamaño se cambia en el Inicio, con «Editar el Inicio».</p>
 
       <section aria-label="Cuentas en el Inicio" className="mt-6 flex flex-col">
         <SectionHeading>Cuentas en el Inicio</SectionHeading>
@@ -66,18 +65,6 @@ export function InicioAjustes() {
           </div>
         ))}
         <span className="mt-1.5 text-caption text-muted-foreground">Las apagadas siguen en Cuentas; solo no aparecen en el Inicio.</span>
-      </section>
-
-      <section aria-label="Presupuesto en el Inicio" className="mt-6 flex flex-col">
-        <SectionHeading>Presupuesto</SectionHeading>
-        <div className="flex min-h-16 items-center gap-2.5 border-b border-border">
-          <span className="grid size-9 flex-none place-items-center rounded-full bg-secondary text-secondary-foreground"><Icon name="savings" /></span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-semibold">Tarjeta del presupuesto</span>
-            <span className="text-caption text-muted-foreground">Lo que gastaste de tu tope y lo que se pasó, si ya armaste tu presupuesto</span>
-          </span>
-          <Switch on={me.home_budget} label="Ver el presupuesto en el Inicio" onClick={() => updateMe.mutate({ home_budget: !me.home_budget })} />
-        </div>
       </section>
 
       <div className="mt-5 flex flex-col gap-1.5">

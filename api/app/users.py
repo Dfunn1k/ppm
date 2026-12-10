@@ -30,6 +30,36 @@ class ShortcutError(Exception):
     pass
 
 
+# Tu Inicio con widgets (0051): los widgets de debajo del saldo y los tamaños que ofrece cada uno
+# (s = chico, media fila; m = mediano, fila entera; l = grande, fila entera con el doble de filas).
+WIDGETS: dict[str, tuple[str, ...]] = {
+    "pending": ("m", "l"), "budget": ("s", "m"), "saved": ("s", "m"),
+    "spending": ("m", "l"), "accounts": ("m", "l"), "recent": ("m", "l"),
+}
+
+
+@dataclass(frozen=True)
+class Widget:
+    id: str                   # 'pending', 'budget', 'saved' (Para mayo), 'spending', 'accounts', 'recent'
+    size: str                 # 's', 'm' o 'l'
+
+
+# El Inicio de siempre: el de quien no lo cambió (boceto Caso32)
+DEFAULT_LAYOUT = (Widget("pending", "m"), Widget("saved", "s"), Widget("budget", "s"), Widget("spending", "m"),
+                  Widget("accounts", "m"), Widget("recent", "m"))
+
+
+class LayoutError(Exception):
+    pass
+
+
+def home_layout(saved: list[dict] | None) -> list[Widget]:
+    """Lo guardado, sin lo que ya no existe ni tamaños que el widget ya no ofrece; sin nada, el de siempre."""
+    if saved is None:
+        return list(DEFAULT_LAYOUT)
+    return [Widget(w["id"], w["size"]) for w in saved if w.get("size") in WIDGETS.get(w.get("id"), ())]
+
+
 def shortcut_map(saved: dict[str, str] | None) -> dict[str, str]:
     return {**SHORTCUTS, **{k: v for k, v in (saved or {}).items() if k in SHORTCUTS}}
 
@@ -58,7 +88,8 @@ class Me:
     has_password: bool = True         # False si creó la cuenta con Google y aún no tiene contraseña
     shortcuts: dict[str, str] = field(default_factory=lambda: dict(SHORTCUTS))   # tecla de cada atajo
     shortcut_hints: bool = True       # mostrar las pistas de los atajos en la pantalla
-    home_budget: bool = True          # la tarjeta del presupuesto en el Inicio
+    home_layout: list[Widget] = field(default_factory=lambda: list(DEFAULT_LAYOUT))   # los widgets del Inicio
+    home_layout_custom: bool = False  # False: el Inicio de siempre
 
 
 def get_me(user_id: int) -> Me:
@@ -79,7 +110,7 @@ def get_me(user_id: int) -> Me:
                                FROM res_users_currency uc JOIN res_currency c ON c.id = uc.currency_id
                                LEFT JOIN res_currency_format f ON f.currency_id = c.id AND f.lang_id = u.lang_id),
                             '{}'),
-                   u.oauth_email, u.password IS NOT NULL, u.ui_shortcuts, u.ui_shortcut_hints, u.home_budget
+                   u.oauth_email, u.password IS NOT NULL, u.ui_shortcuts, u.ui_shortcut_hints, u.home_layout
               FROM res_users u
               LEFT JOIN res_country co  ON co.id = u.country_id
               LEFT JOIN res_currency cur ON cur.id = u.currency_id
@@ -89,19 +120,37 @@ def get_me(user_id: int) -> Me:
               notice_days=row[11], ui_private=row[12], home_account_id=row[13], lock_date=row[14],
               icons=list(row[15]), formats=[CurrencyFormat(c, s, int(d)) for c, s, d in row[16]],
               google_email=row[17], has_password=row[18], shortcuts=shortcut_map(row[19]), shortcut_hints=row[20],
-              home_budget=row[21])
+              home_layout=home_layout(row[21]), home_layout_custom=row[21] is not None)
 
 
 def update(user_id: int, name: str | None, ui_theme: str | None, ui_accent: str | None,
-           notice_days: int | None = None, ui_private: bool | None = None, home_budget: bool | None = None) -> Me:
+           notice_days: int | None = None, ui_private: bool | None = None) -> Me:
     """Lo que la persona cambia de sí misma: su nombre, cómo se ve PPM y con cuánto aviso."""
     with user_transaction(user_id) as conn:
         conn.execute(
             "UPDATE res_users SET name = coalesce(%s, name), ui_theme = coalesce(%s, ui_theme),"
             " ui_accent = coalesce(%s, ui_accent), notice_days = coalesce(%s, notice_days),"
-            " ui_private = coalesce(%s, ui_private), home_budget = coalesce(%s, home_budget)",
-            (name.strip() if name else None, ui_theme, ui_accent, notice_days, ui_private, home_budget))
+            " ui_private = coalesce(%s, ui_private)",
+            (name.strip() if name else None, ui_theme, ui_accent, notice_days, ui_private))
     return get_me(user_id)
+
+
+def set_home_layout(user_id: int, layout: list[Widget] | None) -> None:
+    """Guardar los widgets del Inicio, en su orden; None vuelve al Inicio de siempre. Cada widget va una
+    vez y en un tamaño que ofrece; la lista puede quedar vacía (todos quitados)."""
+    if layout is not None:
+        seen: set[str] = set()
+        for w in layout:
+            if w.id not in WIDGETS:
+                raise LayoutError(f"No hay un widget «{w.id}»")
+            if w.size not in WIDGETS[w.id]:
+                raise LayoutError(f"El widget «{w.id}» no viene en ese tamaño")
+            if w.id in seen:
+                raise LayoutError(f"El widget «{w.id}» está dos veces")
+            seen.add(w.id)
+    value = None if layout is None else Jsonb([{"id": w.id, "size": w.size} for w in layout])
+    with user_transaction(user_id) as conn:
+        conn.execute("UPDATE res_users SET home_layout = %s", (value,))
 
 
 def set_shortcuts(user_id: int, changes: dict[str, str] | None, hints: bool | None) -> None:

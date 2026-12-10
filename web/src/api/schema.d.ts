@@ -3427,10 +3427,15 @@ export interface components {
              */
             shortcut_hints: boolean;
             /**
-             * Home Budget
-             * @default true
+             * Home Layout
+             * @default []
              */
-            home_budget: boolean;
+            home_layout: components["schemas"]["WidgetOut"][];
+            /**
+             * Home Layout Custom
+             * @default false
+             */
+            home_layout_custom: boolean;
         };
         /** MePatch */
         MePatch: {
@@ -3452,8 +3457,10 @@ export interface components {
             } | null;
             /** Shortcut Hints */
             shortcut_hints?: boolean | null;
-            /** Home Budget */
-            home_budget?: boolean | null;
+            /** Home Layout */
+            home_layout?: components["schemas"]["WidgetIn"][] | null;
+            /** Home Layout Reset */
+            home_layout_reset?: boolean | null;
         };
         /** MoneyOut */
         MoneyOut: {
@@ -4963,6 +4970,32 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WidgetIn */
+        WidgetIn: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent";
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "s" | "m" | "l";
+        };
+        /** WidgetOut */
+        WidgetOut: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent";
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "s" | "m" | "l";
         };
         /** WithPartnerIn */
         WithPartnerIn: {

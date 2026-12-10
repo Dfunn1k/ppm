@@ -14,6 +14,7 @@ export function screens(ids: Ids): Screen[] {
     pub("recuperar", "/recuperar", true),
     pub("privacidad", "/privacidad"),
     s("inicio", "/inicio"),
+    s("inicio-editar", "/inicio?editar=1"),
     s("por-clasificar", "/por-clasificar"),
     s("pendientes", "/pendientes"),
     s("movimientos", "/movimientos"),

@@ -83,7 +83,7 @@ class Home:
     expense_total: Decimal
     saved: Decimal               # lo que entró − lo que salió (puede ser negativo)
     saved_percent: int | None    # qué parte de lo que entró; None si no entró nada
-    top: list[TopCategory]       # las 3 categorías principales con más gasto
+    top: list[TopCategory]       # las 6 categorías principales con más gasto (el widget mediano muestra 3)
     recent: list[moves.MoveSummary]
     foreign: list[Foreign]
     accounts: list[HomeAccount]  # las cuentas de dinero que se ven, en su orden
@@ -108,11 +108,11 @@ def home(user_id: int, ym: str) -> Home:
              GROUP BY r.id, r.name, r.icon, r.color
             HAVING sum(l.balance) > 0
              ORDER BY sum(l.balance) DESC, r.name
-             LIMIT 3""", (f"{ym}-01", f"{ym}-01")).fetchall()
+             LIMIT 6""", (f"{ym}-01", f"{ym}-01")).fetchall()
         heads = conn.execute(
             "SELECT id, date, ref, state FROM account_move WHERE date <= user_today()"
             " ORDER BY date DESC, id DESC LIMIT 12").fetchall()
-        recent = [s for s in moves.summaries(conn, heads) if s.kind != "opening"][:3]
+        recent = [s for s in moves.summaries(conn, heads) if s.kind != "opening"][:6]   # grande: 6; mediano: 3
         money = _ordered(conn, o.have)
 
     spent = m.expense_total

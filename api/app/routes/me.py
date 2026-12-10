@@ -21,6 +21,15 @@ class CurrencyFormatOut(BaseModel):
     decimals: int
 
 
+WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent"]   # saved = Para mayo
+WidgetSize = Literal["s", "m", "l"]      # chico, mediano, grande
+
+
+class WidgetOut(BaseModel):
+    id: WidgetId
+    size: WidgetSize
+
+
 class MeOut(BaseModel):
     id: int
     name: str
@@ -44,11 +53,17 @@ class MeOut(BaseModel):
     has_password: bool = True            # False: creó la cuenta con Google y aún no tiene contraseña
     shortcuts: dict[str, str] = {}       # tecla de cada atajo de escritorio: register, search, edit, help
     shortcut_hints: bool = True          # mostrar las pistas de los atajos
-    home_budget: bool = True             # la tarjeta del presupuesto en el Inicio
+    home_layout: list[WidgetOut] = []    # los widgets del Inicio, en su orden (0051)
+    home_layout_custom: bool = False     # False: el Inicio de siempre
 
     @classmethod
     def of(cls, me: users.Me) -> "MeOut":
         return cls(**asdict(me))
+
+
+class WidgetIn(BaseModel):
+    id: WidgetId
+    size: WidgetSize
 
 
 class SetupIn(BaseModel):
@@ -67,7 +82,8 @@ class MePatch(BaseModel):
     lang: str | None = None              # formato de números y fechas: 'es-PE' o 'es-ES'
     shortcuts: dict[str, str] | None = None   # cambiar teclas ({"register": "r"}); {} = las de fábrica
     shortcut_hints: bool | None = None   # prender o apagar las pistas de los atajos
-    home_budget: bool | None = None      # mostrar o esconder la tarjeta del presupuesto en el Inicio
+    home_layout: list[WidgetIn] | None = None   # los widgets del Inicio, en su orden
+    home_layout_reset: bool | None = None       # True: volver al Inicio de siempre
 
 
 class OptionOut(BaseModel):
@@ -114,8 +130,14 @@ def update(body: MePatch, session: CurrentSession = Depends(current_session)) ->
             users.set_shortcuts(session.user_id, body.shortcuts, body.shortcut_hints)
         except users.ShortcutError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+    if body.home_layout is not None or body.home_layout_reset:
+        try:
+            users.set_home_layout(session.user_id, None if body.home_layout_reset
+                                  else [users.Widget(w.id, w.size) for w in body.home_layout or []])
+        except users.LayoutError as e:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
     return MeOut.of(users.update(session.user_id, body.name, body.ui_theme, body.ui_accent, body.notice_days,
-                                  body.ui_private, body.home_budget))
+                                  body.ui_private))
 
 
 @router.post("/me/setup", summary="Configuración inicial (los 3 pasos)")

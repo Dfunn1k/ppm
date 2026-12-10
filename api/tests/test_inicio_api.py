@@ -48,9 +48,11 @@ def test_el_inicio_de_un_mes_normal(ana: Ana):
     assert (h["income_total"], h["expense_total"], h["saved"], h["saved_percent"]) == ("4850.00", "1902.80", "2947.20", 61)
     # Por categoría principal: la hija suma a su principal; la transferencia no es gasto
     assert [(t["name"], t["amount"], t["share"]) for t in h["top"]] == [
-        ("Vivienda", "1000.00", 53), ("Comida y bebida", "640.80", 34), ("Transporte", "212.00", 11)]
+        ("Vivienda", "1000.00", 53), ("Comida y bebida", "640.80", 34), ("Transporte", "212.00", 11),
+        ("Comunicaciones", "50.00", 3)]                 # hasta 6: el widget grande (0051); el mediano muestra 3
     assert h["top"][0]["icon"] == "home" and h["top"][0]["color"] == 6
-    assert [r["ref"] for r in h["recent"]] == ["Transferencia a Efectivo", "Celular", "Taxi y apps"]
+    assert [r["ref"] for r in h["recent"]] == ["Transferencia a Efectivo", "Celular", "Taxi y apps",
+                                           "Restaurantes y delivery", "Supermercado y mercado", "Alquiler"]
 
 
 def test_un_mes_en_negativo(ana: Ana):

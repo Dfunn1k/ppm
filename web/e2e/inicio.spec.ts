@@ -58,6 +58,47 @@ test("el Inicio: para mayo, en qué se va la plata y los últimos movimientos", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("S/ 2,500.00");
 });
 
+test("Editar el Inicio: quitar, mover, cambiar de tamaño, arrastrar y volver al de siempre", async ({ page }) => {
+  await readyUser(page);
+  for (const ref of ["Uno", "Dos", "Tres", "Cuatro"]) await record(page, { kind: "expense", ref }, "Taxi y apps", "10");
+  await page.reload();
+  const recientes = page.getByRole("region", { name: "Últimos movimientos" });
+  await expect(recientes.getByRole("link", { name: /S\/|10\.00/ })).toHaveCount(3);       // mediano: 3
+
+  await page.getByRole("button", { name: "Editar el Inicio" }).click();
+  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
+  await expect(widgets).toHaveText(["Pendientes", "Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
+  // Con las flechas: el foco sigue al widget
+  await page.getByRole("button", { name: "Subir Últimos movimientos" }).click();
+  await expect(page.getByRole("button", { name: "Subir Últimos movimientos" })).toBeFocused();
+  await expect(widgets.nth(4)).toHaveText("Últimos movimientos");
+  await page.getByRole("radiogroup", { name: "Tamaño de Últimos movimientos" }).getByRole("radio", { name: "Grande" }).click();
+  await page.getByRole("button", { name: "Quitar Pendientes" }).click();
+  // Arrastrando de la manija: Mis cuentas sobre Últimos movimientos (lejos de los bordes, que desplazan solos)
+  await page.locator('[data-widget="recent"]').evaluate((e) => { e.scrollIntoView({ block: "start" }); window.scrollBy(0, -160); });
+  const from = (await page.locator('[data-widget="accounts"] [title="Arrastrar"]').boundingBox())!;
+  const to = (await page.locator('[data-widget="recent"]').boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(widgets).toHaveText(["Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
+  await page.getByRole("button", { name: "Listo" }).click();
+
+  // Se guardó en la cuenta: sigue igual al recargar
+  await page.reload();
+  await expect(recientes.getByRole("link", { name: /10\.00/ })).toHaveCount(4);            // grande: hasta 6
+  await expect(page.getByRole("region", { name: "Pendientes" })).toHaveCount(0);
+  const orden = await page.getByRole("region").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  expect(orden.indexOf("Mis cuentas")).toBeLessThan(orden.indexOf("Últimos movimientos"));
+  expect(orden.indexOf("Para mayo")).toBeLessThan(orden.indexOf("Mis cuentas"));
+
+  await page.getByRole("button", { name: "Editar el Inicio" }).click();
+  await page.getByRole("button", { name: "Volver al Inicio de siempre" }).click();
+  await expect(widgets.first()).toHaveText("Pendientes");
+  await expect(page.getByRole("button", { name: "Volver al Inicio de siempre" })).toHaveCount(0);
+});
+
 test("el aviso de los por confirmar lleva al movimiento", async ({ page }) => {
   await readyUser(page);
   await record(page, { kind: "expense", ref: "Luz", pending: true }, "Servicios", "80");
