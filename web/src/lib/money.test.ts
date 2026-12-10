@@ -40,6 +40,13 @@ test("las cuentas con el tipo de cambio son exactas", () => {
   expect(proportion("100.00", "1085.10", "300.00")).toBe("361.70");
   expect(rateText("3.4430")).toBe("3.443");
   expect(rateText("3.75")).toBe("3.750");
+  expect(rateText("3.447000")).toBe("3.447");     // la API ya manda 6 decimales (0050)
+  expect(rateText("0.250000")).toBe("0.250");
+  // Una moneda que vale poco en soles: con sus decimales, hasta 6
+  expect(rateText("0.000136")).toBe("0.000136");
+  expect(rateText("0.000850")).toBe("0.00085");
+  expect(rateText("0.050000")).toBe("0.050");
+  expect(multiply("100000.00", "0.000136")).toBe("13.60");
 });
 
 test("estilo BCP: cada cifra entra por la derecha y el punto ya está puesto", () => {

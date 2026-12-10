@@ -114,5 +114,5 @@ test("Z1: solo el administrador ve el tipo de cambio y lo carga a mano", async (
   await expect(hoja).toBeHidden();
 
   const r = (await (await page.request.get("/api/rates?date=2000-12-31")).json()) as { currency: string; buy: string }[];
-  expect(r.find((x) => x.currency === "USD")?.buy).toBe("3.5200");
+  expect(r.find((x) => x.currency === "USD")?.buy).toBe("3.520000");   // 6 decimales (0050)
 });

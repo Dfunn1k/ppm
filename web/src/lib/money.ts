@@ -141,7 +141,7 @@ export function symbolOf(code: string | null | undefined) {
 
 // --- Cuentas exactas con el tipo de cambio (BigInt, nunca float) --------------------------------
 
-/** «3.4430» → 34430n con 4 decimales. Lo que sobra de decimales se corta. */
+/** «3.4430» → 34430n con 4 decimales (`places`). Lo que sobra de decimales se corta. */
 function scaled(text: string, places: number): bigint {
   const t = text.trim();
   const negative = t.startsWith("-");
@@ -189,9 +189,12 @@ export function subtract(a: string, b: string): string {
   return unscaled(scaled(a, 2) - scaled(b, 2), 2);
 }
 
-/** Un tipo de la API («3.4430») como se escribe: con 3 decimales (los de SUNAT). */
+/** Un tipo de la API («3.447000») como se escribe: con 3 decimales (los de SUNAT) desde 0.1; si
+ *  vale menos (una moneda que vale poco en soles), con los que tenga hasta 6: «0.000136». */
 export function rateText(rate: string): string {
-  return unscaled(roundDiv(scaled(rate, 6), 1000n), 3);
+  const six = scaled(rate, 6);
+  if ((six < 0n ? -six : six) >= 100_000n) return unscaled(roundDiv(six, 1000n), 3);
+  return unscaled(six, 6).replace(/(\.\d{3}\d*?)0+$/, "$1");
 }
 
 /** a × b ÷ c, en céntimos: lo que costó una parte de lo que hay («100.00» × «740.00» ÷ «200.00» = «370.00»). */
