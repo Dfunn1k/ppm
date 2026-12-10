@@ -1083,6 +1083,50 @@ export function useHomeSpending(month: string, enabled = true) {
   });
 }
 
+export type HomeUpcoming = components["schemas"]["UpcomingListOut"];
+export type UpcomingItem = components["schemas"]["UpcomingOut"];
+export type Frequent = components["schemas"]["FrequentOut"];
+export type HomeShared = components["schemas"]["SharedOut"];
+
+/** Lo que viene entre dos fechas (Lo que viene y el Calendario del Inicio). */
+export function useHomeUpcoming(from: string, to: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["home", "upcoming", from, to],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/home/upcoming", { params: { query: { from, to } } });
+      if (!data) fail(response, error);
+      return data;
+    },
+  });
+}
+
+/** Tus gastos de siempre (Registrar rápido). */
+export function useHomeFrequent(enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["home", "frequent"],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/home/frequent");
+      if (!data) fail(response, error);
+      return data;
+    },
+  });
+}
+
+/** Los gastos compartidos del mes y tu parte (Lo compartido). */
+export function useHomeShared(month: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["home", "shared", month],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/home/shared", { params: { query: { month } } });
+      if (!data) fail(response, error);
+      return data;
+    },
+  });
+}
+
 export type HomeSetup = components["schemas"]["HomeSetupOut"];
 type HomeSetupIn = components["schemas"]["HomeSetupIn"];
 

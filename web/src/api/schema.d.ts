@@ -1018,6 +1018,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lo que viene: recurrentes, cuotas, pagos de tarjeta y cobros con personas, por fecha */
+        get: operations["upcoming_home_upcoming_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/home/frequent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Registrar rápido: tus gastos de siempre de los últimos 90 días */
+        get: operations["frequent_home_frequent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/home/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lo compartido: los gastos del mes con la parte de otra persona */
+        get: operations["shared_home_shared_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/home/setup": {
         parameters: {
             query?: never;
@@ -3029,6 +3080,34 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /** FrequentOut */
+        FrequentOut: {
+            /** Ref */
+            ref: string;
+            /** Category Id */
+            category_id: number;
+            /** Category */
+            category: string;
+            /** Icon */
+            icon: string | null;
+            /** Color */
+            color: number | null;
+            /** Account Id */
+            account_id: number;
+            /** Account */
+            account: string;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string | null;
+            /** Count */
+            count: number;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
         /** GroupLineOut */
         GroupLineOut: {
             /** Id */
@@ -4555,6 +4634,41 @@ export interface components {
             /** Owes Me */
             owes_me: boolean;
         };
+        /** SharedMoveOut */
+        SharedMoveOut: {
+            /** Id */
+            id: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Ref */
+            ref: string;
+            /** People */
+            people: string[];
+            /** Mine */
+            mine: string;
+            /** Total */
+            total: string;
+            /** Paid By Other */
+            paid_by_other: boolean;
+        };
+        /** SharedOut */
+        SharedOut: {
+            /** Month */
+            month: string;
+            /** Mine */
+            mine: string;
+            /** Total */
+            total: string;
+            /** Owed */
+            owed: string;
+            /** Owe */
+            owe: string;
+            /** Moves */
+            moves: components["schemas"]["SharedMoveOut"][];
+        };
         /** SignupIn */
         SignupIn: {
             /** Name */
@@ -4999,6 +5113,45 @@ export interface components {
             /** Spent */
             spent: string;
         };
+        /** UpcomingListOut */
+        UpcomingListOut: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Currency */
+            currency: string;
+            /** Items */
+            items: components["schemas"]["UpcomingOut"][];
+        };
+        /** UpcomingOut */
+        UpcomingOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "recurring" | "loan" | "card" | "partner";
+            /** Name */
+            name: string;
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string;
+            /** Base */
+            base: string | null;
+            /** Recurring Id */
+            recurring_id: number | null;
+            /** Account Id */
+            account_id: number | null;
+            /** Partner Id */
+            partner_id: number | null;
+        };
         /** UserRateOut */
         UserRateOut: {
             /** Currency */
@@ -5034,7 +5187,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account" | "upcoming" | "calendar" | "quick" | "shared";
             /**
              * Size
              * @enum {string}
@@ -5051,7 +5204,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account" | "upcoming" | "calendar" | "quick" | "shared";
             /**
              * Size
              * @enum {string}
@@ -7565,6 +7718,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SpendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upcoming_home_upcoming_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpcomingListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    frequent_home_frequent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrequentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shared_home_shared_get: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedOut"];
                 };
             };
             /** @description Validation Error */

@@ -186,6 +186,51 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
   await expect(page.getByRole("button", { name: /Viaje Cusco/ })).toHaveAttribute("aria-expanded", "true");
 });
 
+test("los que piden una consulta: lo que viene, el calendario, registrar rápido y lo compartido", async ({ page }) => {
+  await readyUser(page);
+  const iso = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+  const cats = (await (await page.request.get("/api/categories?kind=expense")).json()).groups
+    .flatMap((g: { children: { id: number; name: string }[] }) => g.children);
+  const cat = (name: string) => cats.find((c: { name: string }) => c.name === name).id;
+  const efectivo = (await (await page.request.get("/api/accounts")).json()).have[0].id;
+  // Netflix se repite cada mes desde dentro de 5 días
+  const rec = await (await page.request.post("/api/recurring", { data: {
+    move: { kind: "expense", account_id: efectivo, amount: "44.90", ref: "Netflix", splits: [{ category_id: cat("Software y apps"), amount: "44.90" }] },
+    rule: { interval: "month", start: iso(5) }, mode: "reminder" } })).json();
+  // El menú de siempre, tres veces
+  for (const d of [-1, -2, -4]) {
+    await page.request.post("/api/moves", { data: { kind: "expense", account_id: efectivo, amount: "15.00", ref: "Menú", date: iso(d),
+      splits: [{ category_id: cat("Restaurantes y delivery"), amount: "15.00" }] } });
+  }
+  // Una pollada con Luis: tu parte 40 de 80
+  const luis = (await (await page.request.post("/api/partners", { data: { name: "Luis Pérez" } })).json()).id;
+  await page.request.post("/api/moves", { data: { kind: "expense", account_id: efectivo, amount: "80.00", ref: "Pollada", date: iso(0),
+    splits: [{ category_id: cat("Restaurantes y delivery"), amount: "40.00" }, { partner_id: luis, amount: "40.00" }] } });
+  await page.request.patch("/api/me", { data: { home_layout: [
+    { id: "upcoming", size: "m" }, { id: "calendar", size: "m" }, { id: "quick", size: "m" }, { id: "shared", size: "m" }] } });
+  await page.goto("/inicio");
+
+  const viene = page.getByRole("region", { name: "Lo que viene" });
+  await expect(viene.getByRole("link", { name: /Netflix/ })).toHaveAttribute("href", `/recurrentes/${rec.id}`);
+  await expect(viene).toContainText("− 44.90");
+  // El calendario: el día de Netflix tiene algo; al tocarlo, abajo aparece
+  const cal = page.getByRole("region", { name: "Calendario del mes" });
+  await cal.getByRole("button", { name: new RegExp(`^\\S+ ${Number(iso(5).slice(8))} de .*: 1 cosa`) }).click();
+  await expect(cal.getByRole("link", { name: /Netflix/ })).toBeVisible();
+  // Lo compartido: tu parte y lo que te deben
+  const comp = page.getByRole("region", { name: /Lo compartido/ });
+  await expect(comp.getByRole("link", { name: /Pollada/ })).toContainText("Con Luis Pérez");
+  await expect(comp).toContainText("De esto te deben");
+  // Registrar rápido: el menú ya lleno, con el monto marcado; un toque más y se guarda
+  await page.getByRole("region", { name: "Registrar rápido" }).getByRole("button", { name: /Menú/ }).click();
+  await expect(page).toHaveURL("/registrar");
+  await expect(page.getByRole("textbox", { name: "¿Cuánto gastaste?" })).toHaveValue("15.00");
+  await page.getByRole("button", { name: "Registrar gasto" }).click();
+  await expect(page).toHaveURL("/movimientos");
+  const f = await (await page.request.get("/api/home/frequent")).json();
+  expect([f[0].ref, f[0].count, f[0].account_id]).toEqual(["Menú", 4, efectivo]);
+});
+
 test("con el widget Por clasificar, Pendientes no lo repite", async ({ page }) => {
   await readyUser(page);
   await page.goto("/registrar");

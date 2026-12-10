@@ -145,6 +145,8 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
     { id: "category", size: "m", ref: cat("Supermercado y mercado") }, { id: "category", size: "s", ref: group("Vivienda") },
     { id: "account", size: "s", ref: bcp }, { id: "account", size: "m", ref: cash },
     ...(viajeId ? [{ id: "tag", size: "m", ref: viajeId, period: "year" }] : []),
+    // Los que piden una consulta nueva (tanda 3)
+    { id: "upcoming", size: "m" }, { id: "calendar", size: "l" }, { id: "quick", size: "m" }, { id: "shared", size: "m" },
   ] } });
   if (!layout.ok()) throw new Error(`El Inicio de muestra no se guardó: ${await layout.text()}`);
 
