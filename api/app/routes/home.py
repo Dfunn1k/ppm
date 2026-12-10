@@ -82,10 +82,39 @@ class HomeOut(BaseModel):
     accounts: list[HomeAccountOut]
 
 
+class GroupPaceOut(BaseModel):
+    id: int
+    name: str
+    icon: str | None
+    color: int | None
+    amount: Decimal
+    previous: Decimal
+
+
+class SpendDayOut(BaseModel):
+    date: dt.date
+    amount: Decimal
+
+
+class SpendingOut(BaseModel):
+    month: str
+    through: dt.date | None
+    expense: Decimal
+    previous: Decimal
+    groups: list[GroupPaceOut]
+    days: list[SpendDayOut]
+
+
 @router.get("/home", summary="El Inicio: hoy y el mes elegido")
 def home(month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$")],
          session: CurrentSession = Depends(current_session)) -> HomeOut:
     return HomeOut.model_validate(asdict(logic.home(session.user_id, month)))
+
+
+@router.get("/home/spending", summary="El gasto del mes día por día y contra el mes anterior hasta el mismo día")
+def spending(month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$")],
+             session: CurrentSession = Depends(current_session)) -> SpendingOut:
+    return SpendingOut.model_validate(asdict(logic.spending(session.user_id, month)))
 
 
 @router.get("/home/setup", summary="Más › Inicio: las cuentas del Inicio, su orden y la cuenta del +")

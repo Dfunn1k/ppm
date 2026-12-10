@@ -1001,6 +1001,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El gasto del mes día por día y contra el mes anterior hasta el mismo día */
+        get: operations["spending_home_spending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/home/setup": {
         parameters: {
             query?: never;
@@ -3029,6 +3046,21 @@ export interface components {
             /** Children */
             children: components["schemas"]["CategoryLineOut"][];
         };
+        /** GroupPaceOut */
+        GroupPaceOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Icon */
+            icon: string | null;
+            /** Color */
+            color: number | null;
+            /** Amount */
+            amount: string;
+            /** Previous */
+            previous: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4545,6 +4577,31 @@ export interface components {
              */
             until: string;
         };
+        /** SpendDayOut */
+        SpendDayOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Amount */
+            amount: string;
+        };
+        /** SpendingOut */
+        SpendingOut: {
+            /** Month */
+            month: string;
+            /** Through */
+            through: string | null;
+            /** Expense */
+            expense: string;
+            /** Previous */
+            previous: string;
+            /** Groups */
+            groups: components["schemas"]["GroupPaceOut"][];
+            /** Days */
+            days: components["schemas"]["SpendDayOut"][];
+        };
         /** SplitIn */
         SplitIn: {
             /** Category Id */
@@ -4977,7 +5034,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where";
             /**
              * Size
              * @enum {string}
@@ -4990,7 +5047,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where";
             /**
              * Size
              * @enum {string}
@@ -7467,6 +7524,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spending_home_spending_get: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingOut"];
                 };
             };
             /** @description Validation Error */

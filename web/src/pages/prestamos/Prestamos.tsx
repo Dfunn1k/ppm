@@ -1,7 +1,6 @@
 // C4 · Préstamo de banco: crearlo (ya lo venía pagando o recién me lo dieron), su detalle (lo que
 // debes, la próxima cuota y las pagadas) y pagar la cuota con los montos de la boleta.
 import { SectionHeading } from "@/components/SectionHeading";
-import { ProgressBar } from "@/components/ProgressBar";
 import { PageHeader } from "@/components/PageHeader";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -11,7 +10,7 @@ import { usePanel } from "@/components/AppNav";
 import { type AccountRow, useAccounts, useCatalog, useCreateLoan, useLoan, useMe, usePayLoan } from "@/api/hooks";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
 import { Segmented, SheetSelect } from "@/components/Sheet";
-import { ErrorAlert, Icon, LineField, PrimaryButton, PrimaryLink, Screen, Spinner } from "@/components/ui";
+import { ErrorAlert, Icon, LineField, LoanProgress, PrimaryButton, PrimaryLink, Screen, Spinner } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
 import { amountInput } from "@/lib/amountInput";
 import { add, formatAmount, formatNumber, parseAmount, symbolOf } from "@/lib/money";
@@ -161,8 +160,6 @@ export function Prestamo() {
   const progress = Number(l.start_debt) > 0 ? Math.min(100, Math.round((1 - Number(l.debt) / Number(l.start_debt)) * 100)) : 0;
   const total = l.paid_count + l.left_count;
   const progressText = paidOff ? "Lo terminaste de pagar" : `${l.paid_count} de ${total} cuotas`;
-  // Un punto por cuota, lleno si ya la pagaste (caso 7); con muchas cuotas, la barra del capital
-  const dots = !paidOff && total > 0 && total <= 36;
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-4 pb-28 md:max-w-160 md:pb-10">
       <PageHeader back={{ to: "/cuentas", label: "Volver a cuentas" }} title={l.name}
@@ -171,15 +168,7 @@ export function Prestamo() {
       <span className="text-amount-display">{money(l.debt)}</span>
       <span className="text-caption text-muted-foreground">Solo el capital, sin los intereses que faltan</span>
       <div className="mt-2 flex flex-col gap-1.5">
-        {dots ? (
-          <div role="img" aria-label={`Pagaste ${progressText}`} className="flex flex-wrap gap-1">
-            {Array.from({ length: total }, (_, i) => (
-              <span key={i} className={`size-2.5 rounded-full ${i < l.paid_count ? "bg-primary" : "border-2 border-input-line"}`} />
-            ))}
-          </div>
-        ) : (
-          <ProgressBar value={paidOff ? 100 : progress} max={100} tone="primary" size="md" label={progressText} />
-        )}
+        <LoanProgress paid={paidOff ? total : l.paid_count} total={total} progress={paidOff ? 100 : progress} label={progressText} />
         <span className="text-caption text-muted-foreground">{progressText}</span>
       </div>
 

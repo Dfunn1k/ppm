@@ -21,7 +21,9 @@ class CurrencyFormatOut(BaseModel):
     decimals: int
 
 
-WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent"]   # saved = Para mayo
+WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent",   # saved = Para mayo
+                   "cards", "unclassified", "people", "loans", "compare", "flow", "perday", "daily",
+                   "networth", "dollar", "age", "where"]                              # el catálogo (Caso33)
 WidgetSize = Literal["s", "m", "l"]      # chico, mediano, grande
 
 

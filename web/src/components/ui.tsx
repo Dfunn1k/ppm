@@ -5,6 +5,7 @@ import { Link, type LinkProps } from "react-router";
 
 import { buttonVariants } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { ProgressBar } from "@/components/ProgressBar";
 import { cn } from "@/lib/utils";
 
 export { Icon };
@@ -133,6 +134,23 @@ export function Segments({ done, total, className }: { done: number; total: numb
       {Array.from({ length: total }, (_, i) => <span key={i} className={cn("h-1.5 flex-1 rounded-xs", i < done ? "bg-foreground" : "bg-border")} />)}
     </span>
   );
+}
+
+/** El avance de un préstamo (caso 7): un punto por cuota, lleno si ya la pagaste; con más de 36 cuotas
+ * (o ya pagado), la barra del capital. Lo dice el lector como «Pagaste 3 de 12 cuotas». */
+export function LoanProgress({ paid, total, progress, label, className }: {
+  paid: number; total: number; progress: number; label: string; className?: string;
+}) {
+  if (total > 0 && total <= 36 && paid < total) {
+    return (
+      <div role="img" aria-label={`Pagaste ${label}`} className={cn("flex flex-wrap gap-1", className)}>
+        {Array.from({ length: total }, (_, i) => (
+          <span key={i} className={`size-2.5 rounded-full ${i < paid ? "bg-primary" : "border-2 border-input-line"}`} />
+        ))}
+      </div>
+    );
+  }
+  return <ProgressBar value={progress} max={100} tone="primary" size="md" label={label} className={className} />;
 }
 
 /** El ejemplo de un formato de números y fechas como una fila de Movimientos (caso 7): se ve tal como

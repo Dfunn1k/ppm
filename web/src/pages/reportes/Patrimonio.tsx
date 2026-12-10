@@ -10,7 +10,7 @@ import { add, formatAmount, isNegative, rateText, subtract, symbolOf } from "@/l
 import { cn } from "@/lib/utils";
 import { monthName } from "@/lib/months";
 
-import { ChartTip, MONTH_SHORT, ReportHeader, useMoney } from "./common";
+import { ChartTip, MONTH_SHORT, NET_PARTS, ReportHeader, useMoney } from "./common";
 import { ReportBones } from "@/components/Skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { isZero } from "@/lib/money";
@@ -18,13 +18,7 @@ import { isZero } from "@/lib/money";
 /** «S/ 12.00» sin el signo: el signo lo dice la flecha o la palabra. */
 const unsigned = (v: string) => v.replace("-", "");
 
-const PARTS: Record<string, { label: string; op: string }> = {
-  bank: { label: "Bancos", op: "opacity-100" },
-  foreign: { label: "En otras monedas", op: "opacity-70" },
-  receivable: { label: "Me deben", op: "opacity-45" },
-  cash: { label: "Efectivo", op: "opacity-25" },
-  other: { label: "Otros (cuotas por venir, por clasificar)", op: "opacity-15" },
-};
+const PARTS = NET_PARTS;
 
 export function ReportePatrimonio() {
   const report = useNetWorthReport();

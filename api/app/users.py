@@ -32,15 +32,24 @@ class ShortcutError(Exception):
 
 # Tu Inicio con widgets (0051): los widgets de debajo del saldo y los tamaños que ofrece cada uno
 # (s = chico, media fila; m = mediano, fila entera; l = grande, fila entera con el doble de filas).
+# El catálogo (boceto Caso33, 10-dic) suma los de la tanda 1: los que usan datos que PPM ya calcula.
 WIDGETS: dict[str, tuple[str, ...]] = {
     "pending": ("m", "l"), "budget": ("s", "m"), "saved": ("s", "m"),
     "spending": ("m", "l"), "accounts": ("m", "l"), "recent": ("m", "l"),
+    # El día a día
+    "cards": ("s", "m", "l"), "unclassified": ("s",),
+    # Personas
+    "people": ("s", "m", "l"), "loans": ("s", "m", "l"),
+    # El mes
+    "compare": ("s", "m"), "flow": ("s", "m"), "perday": ("s", "m"), "daily": ("m", "l"),
+    # Tu plata
+    "networth": ("m", "l"), "dollar": ("s", "m"), "age": ("s",), "where": ("m",),
 }
 
 
 @dataclass(frozen=True)
 class Widget:
-    id: str                   # 'pending', 'budget', 'saved' (Para mayo), 'spending', 'accounts', 'recent'
+    id: str                   # una llave de WIDGETS: 'pending', 'saved' (Para mayo), 'cards'…
     size: str                 # 's', 'm' o 'l'
 
 

@@ -1,5 +1,5 @@
 // Lo que las pantallas le piden a la API, con TanStack Query. Ninguna pantalla llama a `api` directo.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "./client";
 import type { components } from "./schema";
@@ -284,8 +284,9 @@ type CustodyIn = components["schemas"]["CustodyIn"];
 
 const ACCOUNTS = ["accounts"] as const;
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ACCOUNTS,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/accounts");
@@ -1048,6 +1049,21 @@ export function useHome(month: string) {
   });
 }
 
+export type HomeSpending = components["schemas"]["SpendingOut"];
+
+/** El gasto del mes día por día y contra el mes anterior hasta el mismo día (widgets del catálogo). */
+export function useHomeSpending(month: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["home", "spending", month],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/home/spending", { params: { query: { month } } });
+      if (!data) fail(response, error);
+      return data;
+    },
+  });
+}
+
 export type HomeSetup = components["schemas"]["HomeSetupOut"];
 type HomeSetupIn = components["schemas"]["HomeSetupIn"];
 
@@ -1345,14 +1361,21 @@ export function useReminderDone() {
   });
 }
 
+async function getLoan(id: number) {
+  const { data, error, response } = await api.GET("/loans/{account_id}", { params: { path: { account_id: id } } });
+  if (!data) fail(response, error);
+  return data;
+}
+
 export function useLoan(id: number) {
-  return useQuery({
-    queryKey: ["loans", id],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/loans/{account_id}", { params: { path: { account_id: id } } });
-      if (!data) fail(response, error);
-      return data;
-    },
+  return useQuery({ queryKey: ["loans", id], queryFn: () => getLoan(id) });
+}
+
+/** Varios préstamos a la vez (el widget Mis préstamos del Inicio). */
+export function useLoans(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: ["loans", id], queryFn: () => getLoan(id) })),
+    combine: (rs) => ({ data: rs.flatMap((r) => (r.data ? [r.data] : [])), isPending: rs.some((r) => r.isPending) }),
   });
 }
 
@@ -1599,8 +1622,9 @@ export function useFlowMoves(period: string, line: Pick<CashLine, "kind" | "dire
   });
 }
 
-export function useNetWorthReport() {
+export function useNetWorthReport(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...REPORTS, "net-worth"],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/reports/net-worth");
@@ -1610,8 +1634,9 @@ export function useNetWorthReport() {
   });
 }
 
-export function usePeopleReport() {
+export function usePeopleReport(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...REPORTS, "people"],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/reports/people");

@@ -99,6 +99,57 @@ test("Editar el Inicio: quitar, mover, cambiar de tamaño, arrastrar y volver al
   await expect(page.getByRole("button", { name: "Volver al Inicio de siempre" })).toHaveCount(0);
 });
 
+test("la galería: buscar, elegir el pasillo y el tamaño, y agregar un widget del catálogo", async ({ page }) => {
+  await readyUser(page);
+  await record(page, { kind: "expense", ref: "Menú" }, "Restaurantes y delivery", "15");
+  await page.goto("/inicio?editar=1");
+  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
+  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  const hoja = page.getByRole("dialog", { name: "Agregar al Inicio" });
+  // Los que ya tienes dicen «Ya está»; los demás, su +
+  await expect(hoja.getByRole("button", { name: "Agregar Pendientes" })).toHaveCount(0);
+  await hoja.getByRole("radio", { name: "El mes" }).click();
+  await expect(hoja.getByRole("region", { name: "Personas" })).toHaveCount(0);
+  await hoja.getByRole("searchbox", { name: "Buscar un widget" }).fill("salio");      // sin tilde también
+  await expect(hoja.getByRole("listitem")).toHaveCount(1);
+  await hoja.getByRole("button", { name: "Agregar Entró y salió" }).click();
+  // Elegir el tamaño, con la vista previa
+  const tam = page.getByRole("dialog", { name: "Entró y salió" });
+  await tam.getByRole("radio", { name: "Chico" }).click();
+  await tam.getByRole("button", { name: "Agregar al Inicio" }).click();
+  await expect(widgets.last()).toHaveText("Entró y salió");
+  await expect(page.getByRole("button", { name: "Subir Entró y salió" })).toBeFocused();
+  // Uno de un solo tamaño se agrega de una
+  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Edad del dinero" }).click();
+  await expect(widgets.last()).toHaveText("Edad del dinero");
+  await page.getByRole("button", { name: "Listo" }).click();
+  // En el Inicio: el chico con lo que te quedó (− S/ 15.00, sin ingresos)
+  await expect(page.getByRole("link", { name: /Te faltó/ })).toContainText("S/ 15.00");
+  const me = await (await page.request.get("/api/me")).json();
+  expect(me.home_layout.slice(-2)).toEqual([{ id: "flow", size: "s" }, { id: "age", size: "s" }]);
+});
+
+test("con el widget Por clasificar, Pendientes no lo repite", async ({ page }) => {
+  await readyUser(page);
+  await page.goto("/registrar");
+  await page.getByRole("textbox", { name: "¿Cuánto gastaste?" }).fill("48.90");
+  await page.getByRole("button", { name: /En qué/ }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: /Lo clasifico después/ }).click();
+  await page.getByRole("button", { name: "Registrar gasto" }).click();
+  await expect(page).toHaveURL("/movimientos");
+  await page.goto("/inicio");
+  await expect(page.getByRole("region", { name: "Pendientes" }).getByRole("link", { name: /por clasificar/ })).toBeVisible();
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "pending", size: "m" }, { id: "unclassified", size: "s" }] } });
+  await page.reload();
+  const widget = page.getByRole("link", { name: /^Por clasificar/ });
+  await expect(widget).toContainText("1");
+  await widget.click();
+  await expect(page).toHaveURL("/por-clasificar");
+  await page.goBack();
+  await expect(page.getByRole("region", { name: "Pendientes" })).toHaveCount(0);           // solo tenía ese aviso
+});
+
 test("el aviso de los por confirmar lleva al movimiento", async ({ page }) => {
   await readyUser(page);
   await record(page, { kind: "expense", ref: "Luz", pending: true }, "Servicios", "80");

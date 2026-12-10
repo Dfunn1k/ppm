@@ -15,6 +15,16 @@ import { formatAmount, symbolOf } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
 
+/** Cómo está repartido tu patrimonio: el nombre de cada parte y su tono de trigo (Patrimonio y el widget
+ *  del Inicio). */
+export const NET_PARTS: Record<string, { label: string; op: string }> = {
+  bank: { label: "Bancos", op: "opacity-100" },
+  foreign: { label: "En otras monedas", op: "opacity-70" },
+  receivable: { label: "Me deben", op: "opacity-45" },
+  cash: { label: "Efectivo", op: "opacity-25" },
+  other: { label: "Otros (cuotas por venir, por clasificar)", op: "opacity-15" },
+};
+
 export const catColor = (c: number | null | undefined) => `var(--cat-${c ?? 0})`;
 
 export function ReportHeader({ title }: { title: string }) {

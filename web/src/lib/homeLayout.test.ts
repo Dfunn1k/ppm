@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { alone, missing, moveTo, type Widget } from "./homeLayout";
+import { AISLES, alone, missing, moveTo, type Widget, WIDGETS } from "./homeLayout";
 
 const w = (id: Widget["id"], size: Widget["size"]): Widget => ({ id, size });
 
@@ -11,8 +11,17 @@ test("mover un widget a otro lugar", () => {
 });
 
 test("lo que falta va a Agregar, en el orden del catálogo", () => {
-  expect(missing([w("recent", "m"), w("pending", "m")])).toEqual(["saved", "budget", "spending", "accounts"]);
-  expect(missing([])).toHaveLength(6);
+  expect(missing([w("recent", "m"), w("pending", "m")]).slice(0, 3)).toEqual(["cards", "unclassified", "people"]);
+  expect(missing([])).toHaveLength(Object.keys(WIDGETS).length);
+});
+
+test("cada widget del catálogo tiene su pasillo y al menos un tamaño", () => {
+  expect(Object.keys(WIDGETS)).toHaveLength(18);
+  for (const [id, meta] of Object.entries(WIDGETS)) {
+    expect(Object.keys(AISLES), id).toContain(meta.aisle);
+    expect(meta.sizes.length, id).toBeGreaterThan(0);
+    expect(meta.blurb, id).not.toMatch(/·/);
+  }
 });
 
 test("un chico sin otro chico al lado ocupa la fila entera", () => {

@@ -1,8 +1,9 @@
 // I1 · Inicio: lo que realmente tengo hoy (los dólares al tipo de hoy) arriba y fijo; debajo, tus widgets
 // en una cuadrícula (boceto Caso32, 9-dic): Pendientes, Para mayo (en trigo, el sello de PPM),
-// Presupuesto, en qué se va la plata, mis cuentas y los últimos movimientos, en el orden y el tamaño
-// que elegiste en «Editar el Inicio». Se guarda en tu cuenta. El ojo esconde todos los montos.
-import { useEffect, useState, type ReactNode } from "react";
+// Presupuesto, en qué se va la plata, mis cuentas y los últimos movimientos, más los del catálogo
+// (Caso33, 10-dic: inicio/catalogo.tsx), en el orden y el tamaño que elegiste en «Editar el Inicio».
+// Se guarda en tu cuenta. El ojo esconde todos los montos.
+import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
@@ -15,22 +16,21 @@ import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components
 import { activityCaption, NoticeAmounts, noticeView, sectionOf } from "@/components/Pending";
 import { Pill } from "@/components/Pill";
 import { ProgressBar } from "@/components/ProgressBar";
-import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { OptionList, Sheet } from "@/components/Sheet";
 import { HomeSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
 import { useDragSort } from "@/lib/dragSort";
-import { alone, missing, moveTo, SIZE_NAME, type Size, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
+import { alone, moveTo, SIZE_NAME, type Size, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
 import { CURRENCY_NAME, formatAmount, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
 import { monthName, monthOptions } from "@/lib/months";
 import { cn } from "@/lib/utils";
+import { CatalogBody, catalogHas, inCatalog, useCatalogData } from "@/pages/inicio/catalogo";
+import { CARD, type Ctx, Heading, type PendingItem } from "@/pages/inicio/common";
+import { Gallery } from "@/pages/inicio/Galeria";
 import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
-
-/** El marco de cada widget: una tarjeta. */
-const CARD = "flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 lg:p-5";
 
 /** Cuánto ocupa cada tamaño en la cuadrícula: 2 columnas en el celular y la tablet, 4 desde 1024 px.
  *  Un chico es media fila; a menos de 288 px de cuadrícula no caben dos y va en la fila entera. Un chico
@@ -41,16 +41,8 @@ function place(size: Size, single: boolean, editing: boolean) {
   return size === "l" ? "col-span-2 lg:row-span-2" : "col-span-2";
 }
 
-/** El encabezado de cada sección, con su enlace a la derecha (un <h2>; el enlace se toca en 44 px). */
-function Heading({ label, to, link }: { label: string; to: string; link: string }) {
-  return <SectionHeading action={<SectionAction to={to} className="underline">{link}</SectionAction>}>{label}</SectionHeading>;
-}
-
-type Ctx = {
-  h: Home; month: string; lang: string; hidden: boolean;
-  amount: (v: string, cur: string) => string; money: (v: string) => string;
-  pending: PendingItem[]; lateCount: number;
-};
+/** Todos los widgets: en Editar se piden los datos de todos, para las vistas previas de la galería. */
+const ALL = Object.keys(WIDGETS) as WidgetId[];
 
 export function Inicio() {
   const me = useMe().data;
@@ -58,14 +50,14 @@ export function Inicio() {
   const month = params.get("mes") ?? todayISO().slice(0, 7);
   const home = useHome(month);
   const layout = me?.home_layout ?? [];
-  const wantsBudget = layout.some((w) => w.id === "budget");
-  // Pendientes y el presupuesto se esperan junto con el resto: si llegan después, empujan lo de abajo
-  const pending = usePending();
-  const budget = useBudget(month, !!me && wantsBudget);
   const update = useUpdateMe();
   const [picking, setPicking] = useState(false);
   // El modo Editar vive en la dirección (?editar=1): se puede abrir directo y sobrevive a recargar
   const editing = params.has("editar");
+  // Pendientes y los datos de cada widget se esperan junto con el resto: si llegan después, empujan lo
+  // de abajo. Solo se piden los de los widgets puestos.
+  const pending = usePending();
+  const catalog = useCatalogData(!me ? [] : editing ? ALL : layout.map((w) => w.id), month);
   const setEditing = (on: boolean) => setParams((p) => {
     const next = new URLSearchParams(p);
     if (on) next.set("editar", "1"); else next.delete("editar");
@@ -74,22 +66,26 @@ export function Inicio() {
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const lang = me?.lang ?? "es-PE";
   const hidden = !!me?.ui_private;
-  const items = usePendingItems(lang, hidden);
+  // Con el widget Por clasificar puesto, Pendientes no lo repite (Caso33, 3A)
+  const items = usePendingItems(lang, hidden, layout.some((w) => w.id === "unclassified"));
 
-  if (!me?.currency || home.isPending || pending.isPending || (wantsBudget && budget.isPending)) return <HomeSkeleton />;
+  if (!me?.currency || home.isPending || pending.isPending || (!editing && catalog.isPending)) return <HomeSkeleton />;
   if (home.isError) return <main className="mx-auto max-w-md px-6 pt-8 md:max-w-160"><ErrorAlert>{home.error.message}</ErrorAlert></main>;
   const h = home.data;
   const amount = (v: string, cur: string) => (hidden ? `${symbolOf(cur)} ••••` : formatAmount(v, symbolOf(cur), lang));
   const money = (v: string) => amount(v, h.currency);
-  const ctx: Ctx = { h, month, lang, hidden, amount, money, pending: items, lateCount: pending.data?.late ?? 0 };
-  const b = budget.data;
+  const ctx: Ctx = {
+    h, month, lang, hidden, amount, money, noticeDays: me.notice_days, pending: items, lateCount: pending.data?.late ?? 0, d: catalog.data,
+  };
+  const b = catalog.data.budget;
   // Un widget sin nada que mostrar no ocupa lugar (como antes): Pendientes al día, sin plan, sin gastos
-  const has: Record<WidgetId, boolean> = {
+  const own: Partial<Record<WidgetId, boolean>> = {
     pending: items.length > 0, saved: true, recent: true,
     budget: !!b?.started && b.plan_from !== null, spending: h.top.length > 0, accounts: h.accounts.length > 0,
   };
+  const has = (id: WidgetId) => (inCatalog(id) ? catalogHas(id, ctx) : !!own[id]);
   const save = (next: Widget[]) => update.mutate({ home_layout: next });
-  const shown = layout.filter((w) => has[w.id]);
+  const shown = layout.filter((w) => has(w.id));
   const single = alone(shown);
 
   return (
@@ -187,6 +183,7 @@ function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
 
 /** Lo de adentro de un widget, en su tamaño. */
 function WidgetBody({ id, size, ctx }: { id: WidgetId; size: Size; ctx: Ctx }) {
+  if (inCatalog(id)) return <CatalogBody id={id} size={size} ctx={ctx} />;
   switch (id) {
     case "pending": return <PendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
     case "saved": return size === "s" ? <SavedSmall ctx={ctx} /> : <SavedCard ctx={ctx} />;
@@ -367,14 +364,12 @@ const ORDER = { late: 0, today: 1, soon: 2 } as const;
 /** En modo privado, «S/ 50.00» → «S/ ••••» en los textos de los avisos. */
 const AMOUNT = /(S\/|US\$|€)\s?[\d.,]+/g;
 
-type PendingItem = { key: string; to: string; title: string; amounts: string[]; caption: ReactNode; late: boolean; date: string };
-
-/** Los avisos y actividades, del más urgente al menos. */
-function usePendingItems(lang: string, hidden: boolean): PendingItem[] {
+/** Los avisos y actividades, del más urgente al menos; sin los por clasificar si tienen su widget. */
+function usePendingItems(lang: string, hidden: boolean, noUnclassified: boolean): PendingItem[] {
   const box = usePending().data;
   if (!box) return [];
   return [
-    ...box.notices.map((n) => {
+    ...box.notices.filter((n) => !(noUnclassified && n.kind === "suspense")).map((n) => {
       const v = noticeView(n, box.today, lang);
       return { key: n.key, to: v.to, title: v.name, amounts: hidden ? v.amounts.map((a) => a.replace(AMOUNT, "$1 ••••")) : v.amounts, caption: v.caption, late: n.late, date: n.date, section: sectionOf(n, box.today) };
     }),
@@ -415,13 +410,13 @@ function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; r
  *  flechas, sus tamaños y la × para quitarlo; lo quitado baja a «Agregar al Inicio». Cada cambio se
  *  guarda al momento; «Listo» solo sale. */
 function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: {
-  layout: Widget[]; custom: boolean; ctx: Ctx; has: Record<WidgetId, boolean>;
+  layout: Widget[]; custom: boolean; ctx: Ctx; has: (id: WidgetId) => boolean;
   onSave: (next: Widget[]) => void; onReset: () => void; onDone: () => void; error?: string;
 }) {
   const [focus, setFocus] = useState<string | null>(null);
+  const [gallery, setGallery] = useState(false);
   const { drag, handle } = useDragSort((from, to) => onSave(moveTo(layout, from, to)));
   const list = drag ? moveTo(layout, drag.from, drag.over) : layout;
-  const away = missing(layout);
 
   // Al mover, quitar o agregar, el foco sigue al widget (o a su botón de agregar)
   useEffect(() => {
@@ -439,12 +434,14 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
     onSave(moveTo(layout, i, i + by));
     setFocus(`[data-widget="${layout[i]!.id}"] [data-tool="${tool}"]`);
   };
+  // Al quitar uno, el foco pasa al que quedó en su lugar (o a «Agregar un widget» si no queda ninguno)
   const remove = (i: number) => {
+    const next = layout[i + 1] ?? layout[i - 1];
     onSave(layout.filter((_, k) => k !== i));
-    setFocus(`[data-add="${layout[i]!.id}"]`);
+    setFocus(next ? `[data-widget="${next.id}"] [data-tool="up"]` : "[data-add-open]");
   };
-  const add = (id: WidgetId) => {
-    onSave([...layout, { id, size: WIDGETS[id].sizes.includes("m") ? "m" : WIDGETS[id].sizes[0]! }]);
+  const add = (id: WidgetId, size: Size) => {
+    onSave([...layout, { id, size }]);
     setFocus(`[data-widget="${id}"] [data-tool="up"]`);
   };
 
@@ -492,7 +489,7 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
                   </div>
                 </div>
                 <div inert aria-hidden="true" className="max-h-48 overflow-hidden opacity-50">
-                  {has[w.id]
+                  {has(w.id)
                     ? <WidgetBody id={w.id} size={w.size} ctx={ctx} />
                     : <span className="text-caption">Ahora no tiene nada que mostrar: aparece cuando haya.</span>}
                 </div>
@@ -502,17 +499,12 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
         </ul>
       </div>
 
-      <section aria-label="Agregar al Inicio" className="mt-6 flex flex-col">
-        <SectionHeading>Agregar al Inicio</SectionHeading>
-        {away.length === 0 && <span className="py-3 text-caption text-muted-foreground">Ya están todos.</span>}
-        {away.map((id) => (
-          <div key={id} className="flex min-h-row items-center gap-3 border-b border-border">
-            <Avatar kind="account" icon={WIDGETS[id].icon} />
-            <span className="min-w-0 flex-1 truncate font-semibold">{WIDGETS[id].name}</span>
-            <IconButton icon="add" label={`Agregar ${WIDGETS[id].name}`} data-add={id} onClick={() => add(id)} />
-          </div>
-        ))}
-      </section>
+      {list.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets.</p>}
+      <Button variant="secondary" start="add" className="mt-6" data-add-open onClick={() => setGallery(true)}>
+        Agregar un widget
+      </Button>
+      <Gallery open={gallery} onClose={() => setGallery(false)} layout={layout} has={has} onAdd={add}
+        preview={(id, size) => <WidgetBody id={id} size={size} ctx={ctx} />} />
       {custom && (
         <Button variant="ghost" className="mt-4 self-start" onClick={onReset}>Volver al Inicio de siempre</Button>
       )}
