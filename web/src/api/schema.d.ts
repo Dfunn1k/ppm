@@ -5034,12 +5034,16 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account";
             /**
              * Size
              * @enum {string}
              */
             size: "s" | "m" | "l";
+            /** Ref */
+            ref?: number | null;
+            /** Period */
+            period?: ("month" | "year") | null;
         };
         /** WidgetOut */
         WidgetOut: {
@@ -5047,12 +5051,16 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where";
+            id: "pending" | "budget" | "saved" | "spending" | "accounts" | "recent" | "cards" | "unclassified" | "people" | "loans" | "compare" | "flow" | "perday" | "daily" | "networth" | "dollar" | "age" | "where" | "category" | "tag" | "account";
             /**
              * Size
              * @enum {string}
              */
             size: "s" | "m" | "l";
+            /** Ref */
+            ref?: number | null;
+            /** Period */
+            period?: ("month" | "year") | null;
         };
         /** WithPartnerIn */
         WithPartnerIn: {

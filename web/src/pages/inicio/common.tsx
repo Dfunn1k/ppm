@@ -2,11 +2,15 @@
 // cada widget, su encabezado y lo que reciben para dibujarse.
 import type { ReactNode } from "react";
 
-import type { BudgetMonth, Home, HomeSpending, Loan, NetWorthReport, Overview, PeopleReport } from "@/api/hooks";
+import type { BudgetMonth, Categories, CategoryReport, Home, HomeSpending, Loan, NetWorthReport, Overview, PeopleReport, Tag, TagReport } from "@/api/hooks";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
+import { cn } from "@/lib/utils";
 
 /** El marco de cada widget: una tarjeta. */
 export const CARD = "flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 lg:p-5";
+/** Un widget chico (o uno que se toca entero) y su rótulo. */
+export const SMALL = cn(CARD, "flex-1 gap-2");
+export const LABEL = "text-label text-muted-foreground";
 
 /** El encabezado de cada sección, con su enlace a la derecha (un <h2>; el enlace se toca en 44 px). */
 export function Heading({ label, to, link }: { label: string; to: string; link: string }) {
@@ -19,6 +23,8 @@ export type PendingItem = { key: string; to: string; title: string; amounts: str
 export type CatalogData = {
   accounts?: Overview; people?: PeopleReport; loans: Loan[]; spending?: HomeSpending;
   networth?: NetWorthReport; budget?: BudgetMonth;
+  // Los que eliges (tanda 2): las listas de dónde se elige y lo gastado en el mes (y en el año)
+  categories?: Categories; expenses?: CategoryReport; tags?: Tag[]; tagMonth?: TagReport; tagYear?: TagReport;
 };
 
 export type Ctx = {

@@ -44,13 +44,24 @@ WIDGETS: dict[str, tuple[str, ...]] = {
     "compare": ("s", "m"), "flow": ("s", "m"), "perday": ("s", "m"), "daily": ("m", "l"),
     # Tu plata
     "networth": ("m", "l"), "dollar": ("s", "m"), "age": ("s",), "where": ("m",),
+    # Los que eliges (tanda 2): guardan cuál (ref) y se pueden poner varias veces, uno por cada cuál
+    "category": ("s", "m"), "tag": ("s", "m"), "account": ("s", "m"),
 }
+CHOSEN = ("category", "tag", "account")
+PERIODS = ("month", "year")    # de una etiqueta: lo del mes o lo del año
 
 
 @dataclass(frozen=True)
 class Widget:
     id: str                   # una llave de WIDGETS: 'pending', 'saved' (Para mayo), 'cards'…
     size: str                 # 's', 'm' o 'l'
+    ref: int | None = None    # de los que eliges: la categoría (o grupo), la etiqueta o la cuenta
+    period: str | None = None # de una etiqueta: 'month' o 'year'
+
+    @property
+    def key(self) -> tuple:
+        """Lo que no se repite en el Inicio: el widget, y en los que eliges, cuál y cuándo."""
+        return (self.id, self.ref, self.period)
 
 
 # El Inicio de siempre: el de quien no lo cambió (boceto Caso32)
@@ -62,11 +73,32 @@ class LayoutError(Exception):
     pass
 
 
-def home_layout(saved: list[dict] | None) -> list[Widget]:
-    """Lo guardado, sin lo que ya no existe ni tamaños que el widget ya no ofrece; sin nada, el de siempre."""
+def home_layout(saved: list[dict] | None, refs: dict[str, set[int]] | None = None) -> list[Widget]:
+    """Lo guardado, sin lo que ya no existe ni tamaños que el widget ya no ofrece; sin nada, el de siempre.
+    Con refs (lo tuyo que existe, de _refs), un widget que eliges cuya categoría, etiqueta o cuenta
+    borraste se quita solo."""
     if saved is None:
         return list(DEFAULT_LAYOUT)
-    return [Widget(w["id"], w["size"]) for w in saved if w.get("size") in WIDGETS.get(w.get("id"), ())]
+    out = []
+    for w in saved:
+        if w.get("size") not in WIDGETS.get(w.get("id"), ()):
+            continue
+        if w["id"] in CHOSEN and refs is not None and w.get("ref") not in refs[w["id"]]:
+            continue
+        out.append(Widget(w["id"], w["size"], w.get("ref"), w.get("period")))
+    return out
+
+
+def _refs(conn) -> dict[str, set[int]]:
+    """Lo que un widget que eliges puede mostrar: tus categorías de gasto (y sus grupos), tus etiquetas
+    y tus cuentas activas (las de Mis cuentas). La RLS deja ver solo lo tuyo."""
+    one = lambda sql: {r[0] for r in conn.execute(sql).fetchall()}  # noqa: E731
+    return {
+        "category": one("SELECT id FROM account_account WHERE active AND account_type = 'expense'"),
+        "tag": one("SELECT id FROM account_tag"),
+        "account": one("SELECT id FROM account_account WHERE active AND account_type IN ('asset', 'liability')"
+                       " AND system_role IS DISTINCT FROM 'custody'"),
+    }
 
 
 def shortcut_map(saved: dict[str, str] | None) -> dict[str, str]:
@@ -125,11 +157,12 @@ def get_me(user_id: int) -> Me:
               LEFT JOIN res_currency cur ON cur.id = u.currency_id
               LEFT JOIN res_lang l      ON l.id = u.lang_id
         """).fetchone()
+        refs = _refs(conn) if row[21] is not None and any(w.get("id") in CHOSEN for w in row[21]) else None
     return Me(*row[:10], currencies=list(row[10]), is_admin=row[2].lower() in get_settings().admin_emails,
               notice_days=row[11], ui_private=row[12], home_account_id=row[13], lock_date=row[14],
               icons=list(row[15]), formats=[CurrencyFormat(c, s, int(d)) for c, s, d in row[16]],
               google_email=row[17], has_password=row[18], shortcuts=shortcut_map(row[19]), shortcut_hints=row[20],
-              home_layout=home_layout(row[21]), home_layout_custom=row[21] is not None)
+              home_layout=home_layout(row[21], refs), home_layout_custom=row[21] is not None)
 
 
 def update(user_id: int, name: str | None, ui_theme: str | None, ui_accent: str | None,
@@ -146,20 +179,37 @@ def update(user_id: int, name: str | None, ui_theme: str | None, ui_accent: str 
 
 def set_home_layout(user_id: int, layout: list[Widget] | None) -> None:
     """Guardar los widgets del Inicio, en su orden; None vuelve al Inicio de siempre. Cada widget va una
-    vez y en un tamaño que ofrece; la lista puede quedar vacía (todos quitados)."""
-    if layout is not None:
-        seen: set[str] = set()
-        for w in layout:
-            if w.id not in WIDGETS:
-                raise LayoutError(f"No hay un widget «{w.id}»")
-            if w.size not in WIDGETS[w.id]:
-                raise LayoutError(f"El widget «{w.id}» no viene en ese tamaño")
-            if w.id in seen:
-                raise LayoutError(f"El widget «{w.id}» está dos veces")
-            seen.add(w.id)
-    value = None if layout is None else Jsonb([{"id": w.id, "size": w.size} for w in layout])
+    vez y en un tamaño que ofrece; la lista puede quedar vacía (todos quitados). Los que eliges van
+    con cuál (tuyo) y pueden repetirse con otro cuál; el de una etiqueta, además, con cuándo."""
     with user_transaction(user_id) as conn:
+        if layout is not None:
+            refs = _refs(conn) if any(w.id in CHOSEN for w in layout) else {}
+            seen: set[tuple] = set()
+            for w in layout:
+                if w.id not in WIDGETS:
+                    raise LayoutError(f"No hay un widget «{w.id}»")
+                if w.size not in WIDGETS[w.id]:
+                    raise LayoutError(f"El widget «{w.id}» no viene en ese tamaño")
+                if w.id in CHOSEN and w.ref not in refs[w.id]:
+                    raise LayoutError(f"El widget «{w.id}» necesita cuál mostrar, y que sea tuyo")
+                if w.id not in CHOSEN and w.ref is not None:
+                    raise LayoutError(f"El widget «{w.id}» no se elige")
+                if (w.id == "tag") != (w.period is not None) or (w.period is not None and w.period not in PERIODS):
+                    raise LayoutError("Cuándo va solo en el de una etiqueta: el mes o el año")
+                if w.key in seen:
+                    raise LayoutError(f"El widget «{w.id}» está dos veces")
+                seen.add(w.key)
+        value = None if layout is None else Jsonb([_saved(w) for w in layout])
         conn.execute("UPDATE res_users SET home_layout = %s", (value,))
+
+
+def _saved(w: Widget) -> dict:
+    out: dict = {"id": w.id, "size": w.size}
+    if w.ref is not None:
+        out["ref"] = w.ref
+    if w.period is not None:
+        out["period"] = w.period
+    return out
 
 
 def set_shortcuts(user_id: int, changes: dict[str, str] | None, hints: bool | None) -> None:

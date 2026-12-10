@@ -23,13 +23,18 @@ class CurrencyFormatOut(BaseModel):
 
 WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent",   # saved = Para mayo
                    "cards", "unclassified", "people", "loans", "compare", "flow", "perday", "daily",
-                   "networth", "dollar", "age", "where"]                              # el catálogo (Caso33)
+                   "networth", "dollar", "age", "where",                              # el catálogo (Caso33)
+                   "category", "tag", "account"]                                      # los que eliges
 WidgetSize = Literal["s", "m", "l"]      # chico, mediano, grande
 
 
 class WidgetOut(BaseModel):
     id: WidgetId
     size: WidgetSize
+    # Solo en los que eliges (sin ellos no van): la categoría, la etiqueta o la cuenta, y de una
+    # etiqueta, lo del mes o lo del año
+    ref: int | None = Field(None, exclude_if=lambda v: v is None)
+    period: Literal["month", "year"] | None = Field(None, exclude_if=lambda v: v is None)
 
 
 class MeOut(BaseModel):
@@ -66,6 +71,8 @@ class MeOut(BaseModel):
 class WidgetIn(BaseModel):
     id: WidgetId
     size: WidgetSize
+    ref: int | None = None
+    period: Literal["month", "year"] | None = None
 
 
 class SetupIn(BaseModel):
@@ -135,7 +142,7 @@ def update(body: MePatch, session: CurrentSession = Depends(current_session)) ->
     if body.home_layout is not None or body.home_layout_reset:
         try:
             users.set_home_layout(session.user_id, None if body.home_layout_reset
-                                  else [users.Widget(w.id, w.size) for w in body.home_layout or []])
+                                  else [users.Widget(w.id, w.size, w.ref, w.period) for w in body.home_layout or []])
         except users.LayoutError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
     return MeOut.of(users.update(session.user_id, body.name, body.ui_theme, body.ui_accent, body.notice_days,

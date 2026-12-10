@@ -12,6 +12,7 @@ export const AISLES = {
   people: "Personas",
   month: "El mes",
   money: "Tu plata",
+  chosen: "Los que eliges",
 } as const;
 export type Aisle = keyof typeof AISLES;
 
@@ -36,7 +37,23 @@ export const WIDGETS: Record<WidgetId, { name: string; icon: string; sizes: Size
   dollar: { name: "El dólar hoy", icon: "currency_exchange", sizes: ["s", "m"], aisle: "money", blurb: "El tipo de SUNAT y cuánto valen tus dólares" },
   age: { name: "Edad del dinero", icon: "hourglass_top", sizes: ["s"], aisle: "money", blurb: "Hace cuánto llegó la plata que gastas" },
   where: { name: "Dónde tienes tu plata", icon: "pie_chart", sizes: ["m"], aisle: "money", blurb: "Qué parte de tu plata está en cada cuenta" },
+  category: { name: "Una categoría", icon: "category", sizes: ["s", "m"], aisle: "chosen", blurb: "Lo gastado en ella este mes y su tope" },
+  tag: { name: "Una etiqueta", icon: "sell", sizes: ["s", "m"], aisle: "chosen", blurb: "Lo gastado con ella en el mes o el año" },
+  account: { name: "Una cuenta", icon: "account_balance", sizes: ["s", "m"], aisle: "chosen", blurb: "Su saldo y sus últimos movimientos" },
 };
+
+/** Los que eliges (Caso33, tanda 2): guardan cuál (ref) y se pueden poner varias veces. */
+export const CHOSEN = ["category", "tag", "account"] as const satisfies readonly WidgetId[];
+export type ChosenId = (typeof CHOSEN)[number];
+export const isChosen = (id: WidgetId): id is ChosenId => (CHOSEN as readonly string[]).includes(id);
+
+/** Lo que no se repite en el Inicio: el widget y, en los que eliges, cuál y cuándo (como Widget.key en
+ *  la API). Sirve de llave en la lista y para devolver el foco. */
+export function widgetKey(w: Pick<Widget, "id" | "ref" | "period">): string {
+  return isChosen(w.id) ? `${w.id}-${w.ref ?? ""}-${w.period ?? ""}` : w.id;
+}
+
+export const PERIOD_NAME = { month: "Este mes", year: "Este año" } as const;
 
 export const SIZE_NAME: Record<Size, string> = { s: "Chico", m: "Mediano", l: "Grande" };
 
@@ -48,10 +65,11 @@ export function moveTo<T>(list: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
-/** Los que no están en el Inicio, en el orden del catálogo (por pasillo): van a «Agregar al Inicio». */
+/** Los que no están en el Inicio, en el orden del catálogo (por pasillo): van a «Agregar al Inicio».
+ *  Los que eliges siempre se pueden agregar otra vez, con otro cuál. */
 export function missing(list: readonly Widget[]): WidgetId[] {
   const shown = new Set(list.map((w) => w.id));
-  return (Object.keys(WIDGETS) as WidgetId[]).filter((id) => !shown.has(id));
+  return (Object.keys(WIDGETS) as WidgetId[]).filter((id) => isChosen(id) || !shown.has(id));
 }
 
 /** Un chico va en media fila solo si tiene al lado otro chico; si queda solo (porque el de al lado no
