@@ -13,7 +13,7 @@ from app.routes.deps import CurrentSession, current_admin, current_session
 
 router = APIRouter(tags=["tipo de cambio"])
 
-RateValue = Annotated[Decimal, Field(gt=0, max_digits=10, decimal_places=4)]
+RateValue = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=6)]   # como res_currency_rate (0050)
 
 
 def _http(e: rates.RateError) -> HTTPException:
