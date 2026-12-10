@@ -1,57 +1,138 @@
-// I1 · Inicio: lo que realmente tengo hoy (los dólares al tipo de hoy), lo más urgente de Pendientes,
-// «para mayo» del mes (en trigo, el sello de PPM), en qué se va la plata, mis cuentas (las elegidas en
-// Más › Inicio, en su orden) y los últimos movimientos. El ojo esconde todos los montos (modo privado).
-import { useState } from "react";
+// I1 · Inicio: lo que realmente tengo hoy (los dólares al tipo de hoy) arriba y fijo; debajo, tus widgets
+// en una cuadrícula (boceto Caso32, 9-dic): Pendientes, Para mayo (en trigo, el sello de PPM),
+// Presupuesto, en qué se va la plata, mis cuentas y los últimos movimientos, en el orden y el tamaño
+// que elegiste en «Editar el Inicio». Se guarda en tu cuenta. El ojo esconde todos los montos.
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
-import { useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
+import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
 import { usePanelFor } from "@/components/AppNav";
 import { Avatar } from "@/components/Avatar";
+import { Button, IconButton } from "@/components/Button";
 import { CategoryChip } from "@/components/CategorySheet";
+import { FilterChip } from "@/components/Chip";
 import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
 import { activityCaption, NoticeAmounts, noticeView, sectionOf } from "@/components/Pending";
+import { Pill } from "@/components/Pill";
 import { ProgressBar } from "@/components/ProgressBar";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { OptionList, Sheet } from "@/components/Sheet";
+import { HomeSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
+import { useDragSort } from "@/lib/dragSort";
+import { alone, missing, moveTo, SIZE_NAME, type Size, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
 import { CURRENCY_NAME, formatAmount, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
 import { monthName, monthOptions } from "@/lib/months";
-import { Pill } from "@/components/Pill";
-import { HomeSkeleton } from "@/components/Skeleton";
+import { cn } from "@/lib/utils";
 import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
 
-/** En escritorio cada columna de abajo es una tarjeta. */
-const DESK_CARD = "lg:mt-0 lg:self-start lg:rounded-xl lg:border lg:border-border lg:bg-card lg:p-5";
+/** El marco de cada widget: una tarjeta. */
+const CARD = "flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 lg:p-5";
+
+/** Cuánto ocupa cada tamaño en la cuadrícula: 2 columnas en el celular y la tablet, 4 desde 1024 px.
+ *  Un chico es media fila; a menos de 288 px de cuadrícula no caben dos y va en la fila entera. Un chico
+ *  sin otro chico al lado se ve como mediano: para no dejar un hueco. */
+function place(size: Size, single: boolean, editing: boolean) {
+  if (size === "s" && editing) return "col-span-2 lg:col-span-1";
+  if (size === "s") return single ? "col-span-2" : "col-span-2 @2xs:col-span-1";
+  return size === "l" ? "col-span-2 lg:row-span-2" : "col-span-2";
+}
 
 /** El encabezado de cada sección, con su enlace a la derecha (un <h2>; el enlace se toca en 44 px). */
 function Heading({ label, to, link }: { label: string; to: string; link: string }) {
   return <SectionHeading action={<SectionAction to={to} className="underline">{link}</SectionAction>}>{label}</SectionHeading>;
 }
 
+type Ctx = {
+  h: Home; month: string; lang: string; hidden: boolean;
+  amount: (v: string, cur: string) => string; money: (v: string) => string;
+  pending: PendingItem[]; lateCount: number;
+};
+
 export function Inicio() {
   const me = useMe().data;
   const [params, setParams] = useSearchParams();
   const month = params.get("mes") ?? todayISO().slice(0, 7);
   const home = useHome(month);
+  const layout = me?.home_layout ?? [];
+  const wantsBudget = layout.some((w) => w.id === "budget");
   // Pendientes y el presupuesto se esperan junto con el resto: si llegan después, empujan lo de abajo
   const pending = usePending();
-  const budget = useBudget(month, !!me?.home_budget);
+  const budget = useBudget(month, !!me && wantsBudget);
   const update = useUpdateMe();
   const [picking, setPicking] = useState(false);
+  // El modo Editar vive en la dirección (?editar=1): se puede abrir directo y sobrevive a recargar
+  const editing = params.has("editar");
+  const setEditing = (on: boolean) => setParams((p) => {
+    const next = new URLSearchParams(p);
+    if (on) next.set("editar", "1"); else next.delete("editar");
+    return next;
+  }, { replace: true });
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  const lang = me?.lang ?? "es-PE";
+  const hidden = !!me?.ui_private;
+  const items = usePendingItems(lang, hidden);
 
-  if (!me?.currency || home.isPending || pending.isPending || (me.home_budget && budget.isPending)) return <HomeSkeleton />;
+  if (!me?.currency || home.isPending || pending.isPending || (wantsBudget && budget.isPending)) return <HomeSkeleton />;
   if (home.isError) return <main className="mx-auto max-w-md px-6 pt-8 md:max-w-160"><ErrorAlert>{home.error.message}</ErrorAlert></main>;
   const h = home.data;
-  const lang = me.lang ?? "es-PE";
-  const hidden = me.ui_private;
   const amount = (v: string, cur: string) => (hidden ? `${symbolOf(cur)} ••••` : formatAmount(v, symbolOf(cur), lang));
   const money = (v: string) => amount(v, h.currency);
-  const percent = h.saved_percent ?? 0;
-  const negative = isNegative(h.saved);
+  const ctx: Ctx = { h, month, lang, hidden, amount, money, pending: items, lateCount: pending.data?.late ?? 0 };
+  const b = budget.data;
+  // Un widget sin nada que mostrar no ocupa lugar (como antes): Pendientes al día, sin plan, sin gastos
+  const has: Record<WidgetId, boolean> = {
+    pending: items.length > 0, saved: true, recent: true,
+    budget: !!b?.started && b.plan_from !== null, spending: h.top.length > 0, accounts: h.accounts.length > 0,
+  };
+  const save = (next: Widget[]) => update.mutate({ home_layout: next });
+  const shown = layout.filter((w) => has[w.id]);
+  const single = alone(shown);
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:max-w-7xl lg:px-10 lg:pt-10">
+      {editing ? (
+        <EditHome layout={layout} custom={me.home_layout_custom} ctx={ctx} has={has} onSave={save}
+          onReset={() => update.mutate({ home_layout_reset: true })} onDone={() => setEditing(false)} error={update.error?.message} />
+      ) : (
+        <>
+          <Top ctx={ctx} name={me.name} onPick={() => setPicking(true)} onHide={() => update.mutate({ ui_private: !hidden })}
+            onEdit={() => setEditing(true)} notice={notice} />
+          <div className="@container mt-5 lg:mt-6">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+              {shown.map((w, i) => (
+                <div key={w.id} className={cn("flex min-w-0 flex-col", place(w.size, single[i]!, false))}>
+                  <WidgetBody id={w.id} size={w.size === "s" && single[i] ? "m" : w.size} ctx={ctx} />
+                </div>
+              ))}
+            </div>
+            {shown.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Editar el Inicio» los vuelves a poner.</p>}
+          </div>
+          <Button variant="secondary" start="dashboard_customize" className="mt-5 w-full lg:hidden" onClick={() => setEditing(true)}>
+            Editar el Inicio
+          </Button>
+        </>
+      )}
+
+      <Sheet title="Elige el mes" open={picking} onClose={() => setPicking(false)}>
+        <OptionList search={false} value={month} options={monthOptions().map((v) => ({ value: v, label: monthName(v) }))}
+          onPick={(v) => {
+            setParams(v === todayISO().slice(0, 7) ? {} : { mes: v }, { replace: true });   // Editar no tiene el mes
+            setPicking(false);
+          }} />
+      </Sheet>
+    </main>
+  );
+}
+
+/** Lo fijo de arriba (3A): el mes, el ojo y lo que realmente tengo hoy. */
+function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
+  ctx: Ctx; name: string; onPick: () => void; onHide: () => void; onEdit: () => void; notice?: string;
+}) {
+  const { h, month, hidden, amount, money } = ctx;
   // Lo que tienes, guardas y debes, como etiqueta y valor (caso 7)
   const today = hidden
     ? <span className="inline-flex items-center gap-1"><Icon name="visibility_off" size="sm" />Montos escondidos. Toca el ojo para verlos</span>
@@ -60,188 +141,239 @@ export function Inicio() {
       !isZero(h.custody_total) && ["Guardas", money(h.custody_total)],
       ["Debes", isZero(h.owe_total) ? "Nada" : money(h.owe_total)],
     ]} />;
-  const cards = h.accounts;
-
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:grid lg:max-w-7xl lg:grid-cols-3 lg:content-start lg:gap-5 lg:px-10 lg:pt-10">
-      {/* En escritorio el saldo va a la izquierda y el mes con el ojo a la derecha; abajo, dos filas de tarjetas */}
-      <div className="flex flex-col lg:col-span-3 lg:flex-row-reverse lg:items-end lg:gap-6">
+    // En escritorio el saldo va a la izquierda y el mes, el ojo y Editar a la derecha
+    <div className="flex flex-col lg:flex-row-reverse lg:items-end lg:gap-6">
       <div className="flex items-center gap-2 lg:flex-none">
-        <button type="button" aria-haspopup="dialog" onClick={() => setPicking(true)} className="flex min-h-control flex-1 items-center gap-0.5 text-title-2 lg:flex-none lg:rounded-lg lg:border lg:border-border lg:px-4 lg:text-body lg:font-semibold">
+        <button type="button" aria-haspopup="dialog" onClick={onPick} className="flex min-h-control flex-1 items-center gap-0.5 text-title-2 lg:flex-none lg:rounded-lg lg:border lg:border-border lg:px-4 lg:text-body lg:font-semibold">
           {monthName(month)}<Icon name="expand_more" size="md" className="text-muted-foreground" />
         </button>
         <button type="button" aria-pressed={hidden} aria-label={hidden ? "Mostrar los montos" : "Esconder los montos"}
-          onClick={() => update.mutate({ ui_private: !hidden })}
+          onClick={onHide}
           className={`grid size-control flex-none place-items-center rounded-full ${hidden ? "bg-secondary text-secondary-foreground" : "hover:bg-muted"}`}>
           <Icon name={hidden ? "visibility_off" : "visibility"} size="md" />
         </button>
-        <Link to="/mas/cuenta" aria-label={`Mi cuenta: ${me.name}`}
+        <Button variant="secondary" start="dashboard_customize" className="hidden lg:inline-flex" onClick={onEdit}>Editar</Button>
+        <Link to="/mas/cuenta" aria-label={`Mi cuenta: ${name}`}
           className="grid size-control flex-none place-items-center rounded-full bg-secondary font-semibold text-secondary-foreground lg:hidden">
-          {me.name[0]?.toUpperCase()}
+          {name[0]?.toUpperCase()}
         </Link>
       </div>
       <div className="flex flex-col lg:min-w-0 lg:flex-1">
-      {notice && <div className="mt-4 lg:mt-0 lg:mb-4"><ErrorAlert>{notice}</ErrorAlert></div>}
-
-      <span className="mt-5 text-caption text-muted-foreground lg:mt-0">Lo que realmente tengo hoy</span>
-      <h1 className="text-amount-display">{money(h.real_total)}</h1>
-      <span className="mt-1 text-caption text-muted-foreground tabular-nums">{today}</span>
-      {h.foreign.map((f) => (
-        <Facts key={f.currency} className="mt-1" items={[
-          [`Tus ${CURRENCY_NAME[f.currency] ?? f.currency}`, amount(f.amount, f.currency)],
-          ["Son", money(multiply(f.amount, f.rate))],
-          [`1 ${ONE[f.currency] ?? f.currency} ${f.rate_date === todayISO() ? "hoy" : `el ${shortDate(f.rate_date)}`}`, rateText(f.rate)],
-        ]} />
-      ))}
-      {h.foreign.filter((f) => f.stale).map((f) => (
-        <div key={f.currency} role="status" className="mt-4 flex items-start gap-3 rounded-md bg-attention-soft p-3 text-caption text-attention">
-          <Icon name="currency_exchange" />
-          <span>
-            <b>El tipo de cambio del {ONE[f.currency] ?? f.currency} es del {shortDate(f.rate_date)}.</b>{" "}
-            SUNAT no publica uno nuevo desde hace {daysSince(f.rate_date)} días; tus {CURRENCY_NAME[f.currency] ?? f.currency} se cuentan con ese mientras tanto.
-          </span>
-        </div>
-      ))}
-      </div>
-      </div>
-
-      <PendingCard lang={lang} hidden={hidden} />
-      {me.home_budget && <BudgetCard month={month} money={money} />}
-
-      <section aria-label="Para mayo" className="mt-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:col-span-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:p-5">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-label text-muted-foreground">Para mayo</h2>
-          <span className="text-caption text-muted-foreground tabular-nums">{h.saved_percent === null ? "" : `${hidden ? "••" : percent} % de lo que entró`}</span>
-        </div>
-        <ProgressBar value={hidden ? 0 : Math.max(percent, 0)} max={100} tone="trigo" size="lg"
-          label={hidden ? "Barra de lo que te quedó en el mes" : negative || percent === 0 ? "Este mes no creció tu patrimonio" : `Te quedó el ${percent} % de lo que entró`} />
-        <span className="font-semibold tabular-nums">
-          {negative
-            ? `Este mes salió ${money(h.saved.replace("-", ""))} más de lo que entró.`
-            : isZero(h.income_total) && isZero(h.expense_total)
-              ? "Todavía no hay movimientos este mes."
-              : `Tu patrimonio creció ${money(h.saved)} este mes.`}
-        </span>
-        <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 tabular-nums">
-          <span className="flex flex-col">
-            <span className="text-caption text-muted-foreground">Entró</span>
-            <span className="flex items-center gap-0.5 font-semibold text-income"><Icon name="south_west" />+ {money(h.income_total)}</span>
-          </span>
-          <span className="flex flex-col">
-            <span className="text-caption text-muted-foreground">Salió</span>
-            <span className="flex items-center gap-0.5 font-semibold text-expense"><Icon name="north_east" />− {money(h.expense_total)}</span>
-          </span>
-        </div>
-      </section>
-
-      {h.top.length > 0 && (
-        <section aria-label="En qué se va la plata" className={`mt-6 flex flex-col lg:col-start-2 lg:row-start-3 ${DESK_CARD}`}>
-          <Heading label="En qué se va la plata" to={`/movimientos?mes=${month}&tipo=expense`} link="Ver todo" />
-          {h.top.map((t) => (
-            <Link key={t.id} to={`/movimientos?mes=${month}&categoria=${t.id}&categoria_nombre=${encodeURIComponent(t.name)}`}
-              className="flex min-h-row items-center gap-3 border-b border-border">
-              <CategoryChip category={t} />
-              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="flex justify-between gap-2">
-                  <span className="font-semibold">{t.name}</span>
-                  <span className="text-amount">{money(t.amount)}</span>
-                </span>
-                <ProgressBar value={t.share} max={100} tone="category" color={t.color} />
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
-
-      {cards.length > 0 && (
-        <section aria-label="Mis cuentas" className={`mt-6 flex flex-col gap-2 lg:col-start-1 lg:row-start-3 lg:gap-0 ${DESK_CARD}`}>
-          <Heading label="Mis cuentas" to="/mas/inicio" link="Elegir cuáles" />
-          <div className="-mr-6 flex gap-2 overflow-x-auto pr-6 pb-1 lg:mr-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:pr-0 lg:pb-0">
-            {cards.map((a) => (
-              <Link key={a.id} to={`/cuentas/${a.id}`} className="flex w-38 flex-none flex-col gap-2 rounded-xl border border-border bg-card p-3 lg:min-h-row lg:w-full lg:flex-row lg:items-center lg:gap-3 lg:rounded-none lg:border-0 lg:border-b lg:bg-transparent lg:px-0 lg:py-2">
-                <Avatar kind="account" icon={a.icon ?? "payments"} />
-                <span className="truncate text-caption text-muted-foreground lg:flex-1 lg:text-body lg:font-semibold lg:text-foreground">{a.name}</span>
-                <span className="flex flex-col lg:items-end">
-                  <span className="font-semibold tabular-nums">{amount(a.amount, a.currency)}</span>
-                  {a.currency !== h.currency && (
-                    <span className="text-caption text-muted-foreground tabular-nums">{money(a.base)} hoy</span>
-                  )}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section aria-label="Últimos movimientos" className={`mt-6 flex flex-col lg:col-start-3 lg:row-start-3 ${DESK_CARD}`}>
-        <Heading label="Últimos movimientos" to="/movimientos" link="Ver todos" />
-        {h.recent.length === 0 && <span className="py-3 text-caption text-muted-foreground">Todavía no registras nada. Toca + para empezar.</span>}
-        {h.recent.map((x) => (
-          <Link key={x.id} to={`/movimientos/${x.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2">
-            <MoveIcon move={x} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <MoveName move={x} />
-              <MoveLine bits={moveBits(x, h.currency, lang, x.date === todayISO() ? "Hoy" : shortDate(x.date))} tags={x.tags} />
-            </span>
-            {hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={x} base={h.currency} lang={lang} />}
-          </Link>
+        {notice && <div className="mt-4 lg:mt-0 lg:mb-4"><ErrorAlert>{notice}</ErrorAlert></div>}
+        <span className="mt-5 text-caption text-muted-foreground lg:mt-0">Lo que realmente tengo hoy</span>
+        <h1 className="text-amount-display">{money(h.real_total)}</h1>
+        <span className="mt-1 text-caption text-muted-foreground tabular-nums">{today}</span>
+        {h.foreign.map((f) => (
+          <Facts key={f.currency} className="mt-1" items={[
+            [`Tus ${CURRENCY_NAME[f.currency] ?? f.currency}`, amount(f.amount, f.currency)],
+            ["Son", money(multiply(f.amount, f.rate))],
+            [`1 ${ONE[f.currency] ?? f.currency} ${f.rate_date === todayISO() ? "hoy" : `el ${shortDate(f.rate_date)}`}`, rateText(f.rate)],
+          ]} />
         ))}
-      </section>
+        {h.foreign.filter((f) => f.stale).map((f) => (
+          <div key={f.currency} role="status" className="mt-4 flex items-start gap-3 rounded-md bg-attention-soft p-3 text-caption text-attention">
+            <Icon name="currency_exchange" />
+            <span>
+              <b>El tipo de cambio del {ONE[f.currency] ?? f.currency} es del {shortDate(f.rate_date)}.</b>{" "}
+              SUNAT no publica uno nuevo desde hace {daysSince(f.rate_date)} días; tus {CURRENCY_NAME[f.currency] ?? f.currency} se cuentan con ese mientras tanto.
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-      <Sheet title="Elige el mes" open={picking} onClose={() => setPicking(false)}>
-        <OptionList search={false} value={month} options={monthOptions().map((v) => ({ value: v, label: monthName(v) }))}
-          onPick={(v) => {
-            setParams(v === todayISO().slice(0, 7) ? {} : { mes: v }, { replace: true });
-            setPicking(false);
-          }} />
-      </Sheet>
-    </main>
+/** Lo de adentro de un widget, en su tamaño. */
+function WidgetBody({ id, size, ctx }: { id: WidgetId; size: Size; ctx: Ctx }) {
+  switch (id) {
+    case "pending": return <PendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
+    case "saved": return size === "s" ? <SavedSmall ctx={ctx} /> : <SavedCard ctx={ctx} />;
+    case "budget": return <BudgetCard month={ctx.month} money={ctx.money} small={size === "s"} />;
+    case "spending": return <SpendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
+    case "accounts": return <AccountsCard ctx={ctx} list={size === "l"} />;
+    case "recent": return <RecentCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
+  }
+}
+
+/** Para mayo, mediano: el de siempre. */
+function SavedCard({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
+  const percent = h.saved_percent ?? 0;
+  const negative = isNegative(h.saved);
+  return (
+    <section aria-label="Para mayo" className={cn(CARD, "flex-1 gap-3")}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-label text-muted-foreground">Para mayo</h2>
+        <span className="text-caption text-muted-foreground tabular-nums">{h.saved_percent === null ? "" : `${hidden ? "••" : percent} % de lo que entró`}</span>
+      </div>
+      <ProgressBar value={hidden ? 0 : Math.max(percent, 0)} max={100} tone="trigo" size="lg"
+        label={hidden ? "Barra de lo que te quedó en el mes" : negative || percent === 0 ? "Este mes no creció tu patrimonio" : `Te quedó el ${percent} % de lo que entró`} />
+      <span className="font-semibold tabular-nums">{savedSentence(h, money)}</span>
+      <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 tabular-nums">
+        <span className="flex flex-col">
+          <span className="text-caption text-muted-foreground">Entró</span>
+          <span className="flex items-center gap-0.5 font-semibold text-income"><Icon name="south_west" />+ {money(h.income_total)}</span>
+        </span>
+        <span className="flex flex-col">
+          <span className="text-caption text-muted-foreground">Salió</span>
+          <span className="flex items-center gap-0.5 font-semibold text-expense"><Icon name="north_east" />− {money(h.expense_total)}</span>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function savedSentence(h: Home, money: (v: string) => string) {
+  if (isNegative(h.saved)) return `Este mes salió ${money(h.saved.replace("-", ""))} más de lo que entró.`;
+  if (isZero(h.income_total) && isZero(h.expense_total)) return "Todavía no hay movimientos este mes.";
+  return `Tu patrimonio creció ${money(h.saved)} este mes.`;
+}
+
+/** Para mayo, chico: el porcentaje, la barra y cuánto creció. */
+function SavedSmall({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
+  const percent = h.saved_percent ?? 0;
+  const negative = isNegative(h.saved);
+  const quiet = isZero(h.income_total) && isZero(h.expense_total);
+  return (
+    <section aria-label="Para mayo" className={cn(CARD, "flex-1 gap-2")}>
+      <h2 className="text-label text-muted-foreground">Para mayo</h2>
+      <span className="text-amount-xl">{hidden ? "•• %" : h.saved_percent === null ? "—" : `${percent} %`}</span>
+      <ProgressBar value={hidden ? 0 : Math.max(percent, 0)} max={100} tone="trigo"
+        label={hidden ? "Barra de lo que te quedó en el mes" : negative || percent === 0 ? "Este mes no creció tu patrimonio" : `Te quedó el ${percent} % de lo que entró`} />
+      <span className={cn("text-caption tabular-nums", negative ? "font-semibold text-expense" : "text-muted-foreground")}>
+        {quiet ? "Sin movimientos este mes." : negative
+          ? <>Salió <span className="whitespace-nowrap">{money(h.saved.replace("-", ""))}</span> más.</>
+          : <>Creció <span className="whitespace-nowrap">{money(h.saved)}</span>.</>}
+      </span>
+    </section>
   );
 }
 
 /** El presupuesto en una mirada (boceto Caso30, sección 4): lo gastado de tu tope, lo que te queda y
- *  las líneas que se pasaron. Solo si el mes tiene plan; se esconde en Más › Inicio. */
-function BudgetCard({ month, money }: { month: string; money: (v: string) => string }) {
+ *  las líneas que se pasaron. En chico, solo lo gastado y lo que queda. Solo si el mes tiene plan. */
+function BudgetCard({ month, money, small }: { month: string; money: (v: string) => string; small: boolean }) {
   const b = useBudget(month).data;
   if (!b?.started || b.plan_from === null) return null;
   const over = isNegative(b.left);
   const reds = budgetLines(b).filter((l) => isNegative(l.left));
   const to = month === todayISO().slice(0, 7) ? "/presupuesto" : `/presupuesto?mes=${month}`;
+  const bar = (
+    <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : over ? 1 : 0}
+      tone={over ? "expense" : "foreground"} />
+  );
+  const left = over
+    ? <>Te pasaste <span className="whitespace-nowrap">{money(b.left.replace("-", ""))}</span> del tope.</>
+    : <>Te quedan <span className="whitespace-nowrap">{money(b.left)}</span>.</>;
+  if (small) {
+    return (
+      <Link to={to} className={cn(CARD, "flex-1 gap-2")}>
+        <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
+        <span className={cn("text-amount-xl", over && "text-expense")}>{money(b.spent)}</span>
+        {bar}
+        <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>{left}</span>
+        {reds.length > 0 && (
+          <span className="text-caption font-semibold text-expense">{reds.length === 1 ? `${reds[0]!.name} se pasó.` : `${reds.length} líneas se pasaron.`}</span>
+        )}
+      </Link>
+    );
+  }
   return (
-    <Link to={to}
-      className="mt-5 flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:col-start-1 lg:row-start-4 lg:mt-0 lg:p-5">
+    <Link to={to} className={cn(CARD, "flex-1 gap-2")}>
       <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
       <span className="flex flex-wrap items-baseline gap-x-2">
         <span className={`text-amount-xl ${over ? "text-expense" : ""}`}>{money(b.spent)}</span>
         <span className="text-caption text-muted-foreground tabular-nums">de {money(b.amount)}</span>
       </span>
-      <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : over ? 1 : 0}
-        tone={over ? "expense" : "foreground"} />
-      <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>
-        {over ? `Te pasaste ${money(b.left.replace("-", ""))} del tope.` : `Te quedan ${money(b.left)}.`}
-      </span>
+      {bar}
+      <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>{left}</span>
       {reds.slice(0, 2).map((l) => (
         <span key={l.id} className="flex items-center justify-between gap-2 border-t border-border pt-2 text-body-sm">
           <span className="truncate">{l.name}</span><LeftPill value={l.left} money={money} />
         </span>
       ))}
       {reds.length > 2 && <span className="text-caption text-expense">y {reds.length - 2} más se pasaron</span>}
-      <span className="self-end text-caption font-semibold text-primary-strong underline">Ver presupuesto</span>
+      <span className="mt-auto self-end text-caption font-semibold text-primary-strong underline">Ver presupuesto</span>
     </Link>
+  );
+}
+
+function SpendingCard({ ctx: { h, month, money }, rows }: { ctx: Ctx; rows: number }) {
+  return (
+    <section aria-label="En qué se va la plata" className={cn(CARD, "flex-1")}>
+      <Heading label="En qué se va la plata" to={`/movimientos?mes=${month}&tipo=expense`} link="Ver todo" />
+      {h.top.slice(0, rows).map((t) => (
+        <Link key={t.id} to={`/movimientos?mes=${month}&categoria=${t.id}&categoria_nombre=${encodeURIComponent(t.name)}`}
+          className="flex min-h-row items-center gap-3 border-b border-border last:border-b-0">
+          <CategoryChip category={t} />
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="flex justify-between gap-2">
+              <span className="truncate font-semibold">{t.name}</span>
+              <span className="flex-none text-amount whitespace-nowrap">{money(t.amount)}</span>
+            </span>
+            <ProgressBar value={t.share} max={100} tone="category" color={t.color} />
+          </span>
+        </Link>
+      ))}
+    </section>
+  );
+}
+
+/** Mis cuentas: en mediano, tarjetas que se deslizan; en grande, todas en lista. */
+function AccountsCard({ ctx: { h, amount, money }, list }: { ctx: Ctx; list: boolean }) {
+  return (
+    <section aria-label="Mis cuentas" className={cn(CARD, "flex-1 gap-2", list && "gap-0")}>
+      <Heading label="Mis cuentas" to="/mas/inicio" link="Elegir cuáles" />
+      <div className={list ? "flex flex-col" : "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:-mx-5 lg:px-5"}>
+        {h.accounts.map((a) => (
+          <Link key={a.id} to={`/cuentas/${a.id}`}
+            className={list
+              ? "flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0"
+              : "flex w-38 flex-none flex-col gap-2 rounded-xl border border-border bg-background p-3"}>
+            <Avatar kind="account" icon={a.icon ?? "payments"} />
+            <span className={list ? "min-w-0 flex-1 truncate font-semibold" : "truncate text-caption text-muted-foreground"}>{a.name}</span>
+            <span className={cn("flex flex-col", list && "items-end")}>
+              <span className="font-semibold tabular-nums">{amount(a.amount, a.currency)}</span>
+              {a.currency !== h.currency && <span className="text-caption text-muted-foreground tabular-nums">{money(a.base)} hoy</span>}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RecentCard({ ctx: { h, lang, hidden }, rows }: { ctx: Ctx; rows: number }) {
+  return (
+    <section aria-label="Últimos movimientos" className={cn(CARD, "flex-1")}>
+      <Heading label="Últimos movimientos" to="/movimientos" link="Ver todos" />
+      {h.recent.length === 0 && <span className="py-3 text-caption text-muted-foreground">Todavía no registras nada. Toca + para empezar.</span>}
+      {h.recent.slice(0, rows).map((x) => (
+        <Link key={x.id} to={`/movimientos/${x.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+          <MoveIcon move={x} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <MoveName move={x} />
+            <MoveLine bits={moveBits(x, h.currency, lang, x.date === todayISO() ? "Hoy" : shortDate(x.date))} tags={x.tags} />
+          </span>
+          {hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={x} base={h.currency} lang={lang} />}
+        </Link>
+      ))}
+    </section>
   );
 }
 
 const ORDER = { late: 0, today: 1, soon: 2 } as const;
 
-/** Pendientes en el Inicio: cuántos hay, cuántos vencidos y los 3 más urgentes. Sin nada, no aparece. */
 /** En modo privado, «S/ 50.00» → «S/ ••••» en los textos de los avisos. */
 const AMOUNT = /(S\/|US\$|€)\s?[\d.,]+/g;
 
-function PendingCard({ lang, hidden }: { lang: string; hidden: boolean }) {
+type PendingItem = { key: string; to: string; title: string; amounts: string[]; caption: ReactNode; late: boolean; date: string };
+
+/** Los avisos y actividades, del más urgente al menos. */
+function usePendingItems(lang: string, hidden: boolean): PendingItem[] {
   const box = usePending().data;
-  const panelFor = usePanelFor();
-  if (!box) return null;
-  const items = [
+  if (!box) return [];
+  return [
     ...box.notices.map((n) => {
       const v = noticeView(n, box.today, lang);
       return { key: n.key, to: v.to, title: v.name, amounts: hidden ? v.amounts.map((a) => a.replace(AMOUNT, "$1 ••••")) : v.amounts, caption: v.caption, late: n.late, date: n.date, section: sectionOf(n, box.today) };
@@ -251,13 +383,18 @@ function PendingCard({ lang, hidden }: { lang: string; hidden: boolean }) {
       section: sectionOf(a, box.today),
     })),
   ].sort((x, y) => ORDER[x.section] - ORDER[y.section] || x.date.localeCompare(y.date));
+}
+
+/** Pendientes: cuántos hay, cuántos vencidos y los más urgentes (3 en mediano, 6 en grande). */
+function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; rows: number }) {
+  const panelFor = usePanelFor();
   if (items.length === 0) return null;
   return (
-    <section aria-label="Pendientes" className="mt-5 flex flex-col rounded-xl border border-border bg-card px-4 pt-3 pb-1 lg:col-start-3 lg:row-start-2 lg:mt-0 lg:px-5">
+    <section aria-label="Pendientes" className={cn(CARD, "flex-1 pt-3 pb-1 lg:pt-4")}>
       <h2 className="flex items-center gap-1.5 text-label text-muted-foreground">
-        Pendientes<Pill>{items.length}</Pill>{box.late > 0 && <Pill attention>{box.late === 1 ? "1 vencido" : `${box.late} vencidos`}</Pill>}
+        Pendientes<Pill>{items.length}</Pill>{lateCount > 0 && <Pill attention>{lateCount === 1 ? "1 vencido" : `${lateCount} vencidos`}</Pill>}
       </h2>
-      {items.slice(0, 3).map((i) => (
+      {items.slice(0, rows).map((i) => (
         <Link key={i.key} to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border">
           <span aria-hidden="true" className={`size-2 flex-none rounded-full ${i.late ? "bg-attention" : "bg-muted-foreground"}`} />
           <span className="flex min-w-0 flex-1 flex-col">
@@ -267,10 +404,119 @@ function PendingCard({ lang, hidden }: { lang: string; hidden: boolean }) {
           <NoticeAmounts amounts={i.amounts} />
         </Link>
       ))}
-      <Link to="/pendientes" className="flex min-h-12 items-center justify-between font-semibold">
+      <Link to="/pendientes" className="mt-auto flex min-h-12 items-center justify-between font-semibold">
         Ver todo<Icon name="chevron_right" size="md" className="text-muted-foreground" />
       </Link>
     </section>
+  );
+}
+
+/** El modo Editar (boceto Caso32, sección 3): cada widget con su manija para arrastrar (2B), sus
+ *  flechas, sus tamaños y la × para quitarlo; lo quitado baja a «Agregar al Inicio». Cada cambio se
+ *  guarda al momento; «Listo» solo sale. */
+function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: {
+  layout: Widget[]; custom: boolean; ctx: Ctx; has: Record<WidgetId, boolean>;
+  onSave: (next: Widget[]) => void; onReset: () => void; onDone: () => void; error?: string;
+}) {
+  const [focus, setFocus] = useState<string | null>(null);
+  const { drag, handle } = useDragSort((from, to) => onSave(moveTo(layout, from, to)));
+  const list = drag ? moveTo(layout, drag.from, drag.over) : layout;
+  const away = missing(layout);
+
+  // Al mover, quitar o agregar, el foco sigue al widget (o a su botón de agregar)
+  useEffect(() => {
+    if (!focus) return;
+    // La lista cambia un instante después de guardar: se espera a que el destino exista
+    const el = document.querySelector<HTMLElement>(focus);
+    const target = el && (el as HTMLButtonElement).disabled
+      ? document.querySelector<HTMLElement>(`${focus.split(" ")[0]} button:not(:disabled)`) : el;
+    if (!target) return;
+    target.focus();
+    setFocus(null);
+  }, [focus, layout]);
+
+  const move = (i: number, by: number, tool: string) => {
+    onSave(moveTo(layout, i, i + by));
+    setFocus(`[data-widget="${layout[i]!.id}"] [data-tool="${tool}"]`);
+  };
+  const remove = (i: number) => {
+    onSave(layout.filter((_, k) => k !== i));
+    setFocus(`[data-add="${layout[i]!.id}"]`);
+  };
+  const add = (id: WidgetId) => {
+    onSave([...layout, { id, size: WIDGETS[id].sizes.includes("m") ? "m" : WIDGETS[id].sizes[0]! }]);
+    setFocus(`[data-widget="${id}"] [data-tool="up"]`);
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-title-2">Editar el Inicio</h1>
+        <Button size="sm" icon={false} className="w-auto flex-none justify-center" onClick={onDone}>Listo</Button>
+      </div>
+      <p className="mt-1 text-caption text-muted-foreground">
+        Lo de arriba (el mes, el ojo y lo que tienes hoy) no se mueve. Arrastra un widget de su manija o usa las flechas; cada cambio se guarda solo.
+      </p>
+      {error && <div className="mt-3"><ErrorAlert>{error}</ErrorAlert></div>}
+
+      <div className="@container mt-4">
+        <ul aria-label="Tus widgets" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+          {list.map((w, i) => {
+            const meta = WIDGETS[w.id];
+            const dragged = drag !== null && i === drag.over;
+            return (
+              <li key={w.id} data-widget={w.id} data-sort-index={i}
+                className={cn("flex min-w-0 flex-col gap-2 rounded-xl border-2 border-dashed border-border bg-card p-3",
+                  place(w.size, false, true), dragged && "border-solid border-ring shadow-lg")}>
+                <div className="flex items-center gap-1">
+                  <span aria-hidden="true" {...handle(i)} title="Arrastrar"
+                    className="grid size-control flex-none cursor-grab touch-none place-items-center rounded-full text-muted-foreground hover:bg-muted active:cursor-grabbing">
+                    <Icon name="drag_indicator" size="md" />
+                  </span>
+                  <h2 className="min-w-0 flex-1 truncate font-semibold">{meta.name}</h2>
+                  <IconButton icon="close" label={`Quitar ${meta.name}`} onClick={() => remove(i)} />
+                </div>
+                {/* Los tamaños y las flechas: en una fila si caben; si no (un chico en la computadora), en dos */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <div role="radiogroup" aria-label={`Tamaño de ${meta.name}`} className="flex flex-wrap gap-2">
+                    {meta.sizes.map((s) => (
+                      <FilterChip key={s} radio pressed={w.size === s}
+                        onClick={() => w.size !== s && onSave(layout.map((x) => (x.id === w.id ? { ...x, size: s } : x)))}>
+                        {SIZE_NAME[s]}
+                      </FilterChip>
+                    ))}
+                  </div>
+                  <div className="ml-auto flex">
+                    <IconButton icon="arrow_upward" label={`Subir ${meta.name}`} data-tool="up" disabled={i === 0} onClick={() => move(i, -1, "up")} />
+                    <IconButton icon="arrow_downward" label={`Bajar ${meta.name}`} data-tool="down" disabled={i === list.length - 1} onClick={() => move(i, 1, "down")} />
+                  </div>
+                </div>
+                <div inert aria-hidden="true" className="max-h-48 overflow-hidden opacity-50">
+                  {has[w.id]
+                    ? <WidgetBody id={w.id} size={w.size} ctx={ctx} />
+                    : <span className="text-caption">Ahora no tiene nada que mostrar: aparece cuando haya.</span>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <section aria-label="Agregar al Inicio" className="mt-6 flex flex-col">
+        <SectionHeading>Agregar al Inicio</SectionHeading>
+        {away.length === 0 && <span className="py-3 text-caption text-muted-foreground">Ya están todos.</span>}
+        {away.map((id) => (
+          <div key={id} className="flex min-h-row items-center gap-3 border-b border-border">
+            <Avatar kind="account" icon={WIDGETS[id].icon} />
+            <span className="min-w-0 flex-1 truncate font-semibold">{WIDGETS[id].name}</span>
+            <IconButton icon="add" label={`Agregar ${WIDGETS[id].name}`} data-add={id} onClick={() => add(id)} />
+          </div>
+        ))}
+      </section>
+      {custom && (
+        <Button variant="ghost" className="mt-4 self-start" onClick={onReset}>Volver al Inicio de siempre</Button>
+      )}
+    </>
   );
 }
 

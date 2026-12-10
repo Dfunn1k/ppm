@@ -448,3 +448,18 @@ test("desde Gastos, una categoría abre Movimientos con la flecha que vuelve al 
   await expect(page).toHaveURL(/\/mas\/reportes\/gastos/);
   await expect(page.getByRole("button", { name: /Comida y bebida/ })).toHaveAttribute("aria-expanded", "true");
 });
+
+test("el Inicio en la computadora: 4 columnas y Editar al lado del mes", async ({ page }) => {
+  await readyUser(page);
+  await page.goto("/inicio");
+  const mayo = await page.getByRole("region", { name: "Para mayo" }).boundingBox();
+  const recientes = await page.getByRole("region", { name: "Últimos movimientos" }).boundingBox();
+  expect(Math.abs(mayo!.width - recientes!.width)).toBeLessThan(2);       // sin presupuesto, Para mayo va como mediano
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(page).toHaveURL(/editar=1/);
+  await expect(page.getByRole("heading", { name: "Editar el Inicio" })).toBeVisible();
+  await page.getByRole("radiogroup", { name: "Tamaño de Para mayo" }).getByRole("radio", { name: "Chico" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  await expect(page).toHaveURL("/inicio");
+  await expect(page.getByRole("region", { name: "Para mayo" })).toContainText("Todavía no hay movimientos este mes.");   // chico, pero solo: como mediano
+});

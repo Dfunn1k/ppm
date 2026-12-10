@@ -92,24 +92,24 @@ test("armar el presupuesto, gastar, Sin plan, la tarjeta no cuenta y una línea"
   await expect(page.getByText("Te pasaste", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Taxi y apps/ })).toContainText("S/ 80.00");
 
-  // La tarjeta del Inicio
+  // El widget del Inicio: chico, al lado de Para mayo, dice qué línea se pasó
   await page.goto("/inicio");
   const home = page.getByRole("link", { name: /Presupuesto de/ });
   await expect(home).toContainText("S/ 255.00");
-  await expect(home).toContainText("Transporte");
-  await expect(home).toContainText("Te pasaste S/ 30.00");
+  await expect(home).toContainText("Transporte se pasó.");
   await home.click();
   await expect(page).toHaveURL("/presupuesto");
 });
 
-test("la tarjeta del presupuesto se esconde desde Más › Inicio", async ({ page }) => {
+test("el widget del presupuesto se quita desde Editar el Inicio", async ({ page }) => {
   await readyUser(page);
   await page.request.put("/api/budget", { data: { date_from: ym(), amount: "1000", lines: [] } });
   await page.goto("/inicio");
   await expect(page.getByRole("link", { name: /Presupuesto de/ })).toBeVisible();
-  await page.goto("/mas/inicio");
-  await page.getByRole("switch", { name: "Ver el presupuesto en el Inicio" }).click();
-  await page.goto("/inicio");
+  await page.getByRole("button", { name: "Editar el Inicio" }).click();
+  await page.getByRole("button", { name: "Quitar Presupuesto" }).click();
+  await expect(page.getByRole("button", { name: "Agregar Presupuesto" })).toBeFocused();
+  await page.getByRole("button", { name: "Listo" }).click();
   await expect(page.getByText("Lo que realmente tengo hoy")).toBeVisible();
   await expect(page.getByRole("link", { name: /Presupuesto de/ })).toHaveCount(0);
 });
