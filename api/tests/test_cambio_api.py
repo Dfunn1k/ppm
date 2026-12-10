@@ -127,7 +127,7 @@ def test_el_tipo_de_mis_monedas_para_un_dia(admin: Ana):
     assert admin.c.post("/admin/rates", json={"currency": "USD", "date": "2000-12-29",
                                               "buy": "3.512", "sell": "3.519"}).status_code == 200
     r = admin.c.get("/rates", params={"date": "2000-12-31"}).json()
-    assert r == [{"currency": "USD", "date": "2000-12-29", "buy": "3.5120", "sell": "3.5190", "stale": True}]
+    assert r == [{"currency": "USD", "date": "2000-12-29", "buy": "3.512000", "sell": "3.519000", "stale": True}]
 
 
 def test_antes_de_configurar_tambien_hay_sugerencia(admin: Ana):
@@ -169,6 +169,13 @@ def test_el_administrador_carga_a_mano_y_manda_el_ultimo(admin: Ana):
     usd = next(x for x in z1["currencies"] if x["currency"] == "USD")
     assert usd["users"] >= 1
     assert dia("2000-12-29") == (Decimal("3.5000"), "manual")
+
+
+def test_z1_acepta_6_decimales_para_una_moneda_que_vale_poco(admin: Ana):
+    body = {"currency": "VND", "date": "2000-12-29", "buy": "0.000136", "sell": "0.000138"}
+    r = admin.c.post("/admin/rates", json=body)
+    assert r.status_code == 200 and (r.json()["buy"], r.json()["sell"]) == ("0.000136", "0.000138")
+    assert admin.c.post("/admin/rates", json=body | {"buy": "0.0001361"}).status_code == 422   # 7 no
 
 
 def test_z1_rechaza_lo_que_no_cuadra(admin: Ana):

@@ -105,3 +105,14 @@ def test_el_estado_dice_que_monedas_estan_desactualizadas(admin, ana):
     assert estado()[:2] == (3, False)
     monedas = {r[0] for r in admin.execute("SELECT currency FROM res_currency_rate_status")}
     assert "PEN" not in monedas
+
+
+def test_una_moneda_que_vale_poco_guarda_sus_decimales(admin):
+    # 6 decimales, como el tipo de cada movimiento (0050): el dong ya no se redondea a 0.0001 ni a cero
+    d = date(2026, 12, 9)
+    admin.execute("SELECT set_currency_rate('VND', %s, 0.000136, 0.000138, 'manual')", (d,))
+    vnd = admin.execute("SELECT rate_buy, rate_sell FROM res_currency_rate"
+                        " WHERE currency_id = (SELECT id FROM res_currency WHERE name = 'VND') AND name = %s",
+                        (d,)).fetchone()
+    assert vnd == (Decimal("0.000136"), Decimal("0.000138"))
+    admin.execute("SELECT set_currency_rate('IRR', %s, 0.00004, 0.00004, 'manual')", (d,))   # con 4, era cero
