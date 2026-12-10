@@ -340,3 +340,132 @@ El Caddy compartido tiene su propio ciclo de cambios; actualizar PPM no lo
 recrea. Sus certificados deben respaldarse de forma privada. Hay un solo
 punto de entrada en una sola VPS: esta configuración no constituye alta
 disponibilidad ni evita una caída del servidor completo.
+
+### Paso a paso en la VPS
+
+Todo como root o con `sudo`, con `export COMPOSE_FILE=docker-compose.prod.yml` en `/opt/ppm`. Los
+pasos 1 a 4 no tocan nada de lo que está funcionando; la caída empieza en el paso 5 y dura lo que
+tarda el proxy en arrancar (segundos si copiaste los certificados en el paso 4).
+
+**1. Comprobar la red de entrada.** La crea el compose de PPM desde la 0.55.0, con la API adentro:
+
+```bash
+docker network inspect ppm-ingress --format '{{range .Containers}}{{.Name}} {{end}}'
+# debe listar ppm-prod-api-1 y ppm-prod-web-1
+```
+
+**2. Respaldo y copia de `.env`.**
+
+```bash
+/opt/ppm/deploy/respaldo.sh
+cp /opt/ppm/.env /root/ppm.env.antes-del-proxy && chmod 600 /root/ppm.env.antes-del-proxy
+```
+
+**3. Armar el proyecto del proxy.** Tres archivos en `/opt/proxy-entrada`:
+
+```bash
+mkdir -p /opt/proxy-entrada/sitios
+cp /opt/ppm/deploy/proxy/ppm.caddy /opt/proxy-entrada/sitios/ppm.caddy
+```
+
+`/opt/proxy-entrada/Caddyfile`:
+
+```caddyfile
+import sitios/*.caddy
+```
+
+`/opt/proxy-entrada/sitios/fabrica.caddy` (con el dominio de Fábrica y la dirección y el puerto del
+puente privado donde escucha su servicio de systemd):
+
+```caddyfile
+fabrica.TU-DOMINIO {
+    reverse_proxy DIRECCION-DEL-PUENTE:PUERTO
+}
+```
+
+`/opt/proxy-entrada/compose.yml`:
+
+```yaml
+name: proxy-entrada
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sitios:/etc/caddy/sitios:ro
+      - caddy_data:/data          # los certificados: van en el respaldo privado
+      - caddy_config:/config
+    networks:
+      - ppm-ingress               # llega a ppm-web y ppm-api por su nombre
+      - salida                    # Let's Encrypt y Fábrica
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+networks:
+  ppm-ingress:
+    external: true                # la crea el compose de PPM; el proxy solo se une
+  salida: {}
+volumes:
+  caddy_data:
+  caddy_config:
+```
+
+Validar antes de seguir (no levanta nada):
+
+```bash
+cd /opt/proxy-entrada
+docker compose config -q
+docker run --rm -v /opt/proxy-entrada:/etc/caddy:ro caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 \
+  caddy validate --config /etc/caddy/Caddyfile
+docker compose create             # crea los volúmenes del proxy, sin arrancarlo
+```
+
+**4. Llevar los certificados (opcional, recomendado).** Así el proxy no los pide de nuevo y la caída
+es de segundos. Copia el almacén de Caddy de PPM al del proxy; el de PPM queda intacto para volver:
+
+```bash
+docker run --rm -v ppm-prod_caddy_data:/de:ro -v proxy-entrada_caddy_data:/a alpine \
+  sh -c 'mkdir -p /a/caddy && cp -a /de/caddy/. /a/caddy/'
+```
+
+**5. El cambio (empieza la caída).** Agrega a `/opt/ppm/.env` las cinco líneas de arriba
+(`PPM_WEB_TARGET=static` y las demás) y recrea solo la web: deja libres el 80 y el 443.
+
+```bash
+cd /opt/ppm
+docker compose up -d --build web
+docker compose ps web             # nginx, en 127.0.0.1:18080
+cd /opt/proxy-entrada
+docker compose up -d
+docker compose logs --tail 50 caddy   # sin errores de certificado
+```
+
+**6. Comprobar.**
+
+```bash
+curl -s https://ppm.danychavezdev.com/api/health        # {"status":"ok", ...}
+curl -sI https://ppm.danychavezdev.com/inicio | head -1  # 200: las rutas de la app
+python3 /opt/ppm/deploy/release.py check                  # la misma revisión del despliegue automático
+```
+
+Abre PPM en el navegador y en el celular, entra y registra algo de prueba; abre Fábrica por su
+dominio. Si todo va bien, termina la caída. Agrega `/opt/proxy-entrada` (sobre todo el volumen
+`proxy-entrada_caddy_data`) al respaldo privado.
+
+**Si algo falla (volver atrás).**
+
+```bash
+cd /opt/proxy-entrada && docker compose stop
+cp /root/ppm.env.antes-del-proxy /opt/ppm/.env
+cd /opt/ppm && docker compose up -d --build web   # vuelve el Caddy de PPM, con sus certificados
+```
+
+Mientras PPM esté en modo compartido, nunca levantes el Caddy de PPM y el proxy a la vez: los dos
+pedirían el 80 y el 443.
