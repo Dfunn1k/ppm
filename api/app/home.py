@@ -131,6 +131,80 @@ def home(user_id: int, ym: str) -> Home:
                 foreign, shown)
 
 
+@dataclass(frozen=True)
+class GroupPace:
+    """Un grupo de gasto (categoría principal) este mes y el anterior, hasta el mismo día."""
+    id: int
+    name: str
+    icon: str | None
+    color: int | None
+    amount: Decimal
+    previous: Decimal
+
+
+@dataclass(frozen=True)
+class SpendDay:
+    date: dt.date
+    amount: Decimal              # lo gastado ese día, en moneda base (una devolución lo baja)
+
+
+@dataclass(frozen=True)
+class Spending:
+    """Los widgets «Este mes y el pasado» y «Gasto día a día» (boceto Caso33): el gasto del mes contra el
+    del mes anterior. En el mes de hoy se compara hasta el mismo día (el 10 contra el 10), porque contra
+    el mes entero siempre parecería que gastas menos."""
+    month: str
+    through: dt.date | None      # el mes de hoy: hasta qué día se compara; None = los meses enteros
+    expense: Decimal
+    previous: Decimal
+    groups: list[GroupPace]      # hasta 6, los que más cambiaron primero
+    days: list[SpendDay]         # cada día del mes hasta hoy (o el mes entero si ya pasó)
+
+
+def _month_start(ym: str) -> dt.date:
+    y, m = (int(x) for x in ym.split("-"))
+    return dt.date(y, m, 1)
+
+
+def _next_month(d: dt.date) -> dt.date:
+    return dt.date(d.year + d.month // 12, d.month % 12 + 1, 1)
+
+
+def spending(user_id: int, ym: str) -> Spending:
+    start = _month_start(ym)
+    end = _next_month(start)
+    prev = dt.date(start.year - (start.month == 1), (start.month - 2) % 12 + 1, 1)
+    with user_transaction(user_id) as conn:
+        today = conn.execute("SELECT user_today()").fetchone()[0]
+        through = today if start <= today < end else None
+        if through:
+            cut = min(today.day, (start - prev).days)       # el 31 contra el último día de un mes de 30
+            stop, prev_stop = today + dt.timedelta(days=1), prev + dt.timedelta(days=cut)
+        else:
+            stop, prev_stop = end, start
+        base = """
+              FROM account_move_line l
+              JOIN account_move mv ON mv.id = l.move_id AND mv.state = 'posted'
+              JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'"""
+        rows = conn.execute(f"""
+            SELECT r.id, r.name, r.icon, r.color,
+                   coalesce(sum(l.balance) FILTER (WHERE mv.date >= %(s)s), 0),
+                   coalesce(sum(l.balance) FILTER (WHERE mv.date < %(ps)s), 0)
+              {base}
+              JOIN account_account r ON r.id = coalesce(a.parent_id, a.id)
+             WHERE (mv.date >= %(s)s AND mv.date < %(e)s) OR (mv.date >= %(p)s AND mv.date < %(ps)s)
+             GROUP BY r.id, r.name, r.icon, r.color""",
+            {"s": start, "e": stop, "p": prev, "ps": prev_stop}).fetchall()
+        per_day = dict(conn.execute(f"""
+            SELECT mv.date, sum(l.balance) {base}
+             WHERE mv.date >= %s AND mv.date < %s GROUP BY mv.date""", (start, stop)).fetchall())
+    groups = sorted((GroupPace(*r) for r in rows if r[4] or r[5]),
+                    key=lambda g: (-abs(g.amount - g.previous), g.name))[:6]
+    days = [SpendDay(start + dt.timedelta(days=i), per_day.get(start + dt.timedelta(days=i), ZERO))
+            for i in range((min(stop, end) - start).days)] if start <= today else []
+    return Spending(ym, through, sum((r[4] for r in rows), ZERO), sum((r[5] for r in rows), ZERO), groups, days)
+
+
 def _ordered(conn: psycopg.Connection, have: list[accounts.AccountRow]) -> list[tuple[accounts.AccountRow, bool]]:
     """Efectivo y bancos en el orden del Inicio (las sin lugar, al final por antigüedad), y si se esconden."""
     cash = [a for a in have if a.kind in ("cash", "bank")]

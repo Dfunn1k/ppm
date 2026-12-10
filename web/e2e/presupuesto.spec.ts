@@ -108,7 +108,7 @@ test("el widget del presupuesto se quita desde Editar el Inicio", async ({ page 
   await expect(page.getByRole("link", { name: /Presupuesto de/ })).toBeVisible();
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
   await page.getByRole("button", { name: "Quitar Presupuesto" }).click();
-  await expect(page.getByRole("button", { name: "Agregar Presupuesto" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Subir En qué se va la plata" })).toBeFocused();   // el que quedó en su lugar
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(page.getByText("Lo que realmente tengo hoy")).toBeVisible();
   await expect(page.getByRole("link", { name: /Presupuesto de/ })).toHaveCount(0);
