@@ -3,7 +3,10 @@
 // datos se piden solo si un widget que los usa está puesto (useCatalogData).
 import { Link } from "react-router";
 
-import { useAccounts, useBudget, useHomeSpending, useLoans, useNetWorthReport, usePeopleReport } from "@/api/hooks";
+import {
+  type MonthFilters, useAccountDetails, useAccounts, useBudget, useCategories, useCategoryReport, useHomeSpending, useLoans, useMonths,
+  useNetWorthReport, usePeopleReport, useTagReport, useTags,
+} from "@/api/hooks";
 import { CategoryChip } from "@/components/CategorySheet";
 import { Chip } from "@/components/Chip";
 import { Avatar } from "@/components/MoveBits";
@@ -11,13 +14,13 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { Facts, Icon, LoanProgress } from "@/components/ui";
 import { daysUntil } from "@/lib/cards";
 import { shortDate, todayISO } from "@/lib/dates";
-import type { Size, WidgetId } from "@/lib/homeLayout";
+import { type Size, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
 import { CURRENCY_NAME, fromCents, isNegative, isZero, multiply, rateText, subtract } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
 import { NET_PARTS, Versus } from "@/pages/reportes/common";
 
-import { CARD, type CatalogData, type Ctx, Heading } from "./common";
+import { CARD, type CatalogData, type Ctx, Heading, LABEL, SMALL } from "./common";
 
 /** Los widgets de este archivo. */
 export const CATALOG = ["cards", "unclassified", "people", "loans", "compare", "flow", "perday", "daily",
@@ -27,15 +30,19 @@ export const inCatalog = (id: WidgetId): id is CatalogId => (CATALOG as readonly
 
 /** Qué consulta usa cada widget (el Presupuesto, del paso 1, también usa la suya). */
 const NEEDS = {
-  accounts: ["cards", "loans", "dollar", "where"],
+  accounts: ["cards", "loans", "dollar", "where", "account"],
   people: ["people"],
   spending: ["compare", "daily"],
   networth: ["networth", "dollar"],
-  budget: ["budget", "perday", "age", "daily"],
+  budget: ["budget", "perday", "age", "daily", "category"],
+  categories: ["category"],
+  tags: ["tag"],
 } as const satisfies Record<string, readonly WidgetId[]>;
 
-/** Los datos de los widgets puestos (o de todos, en la galería). `isPending` mientras falte alguno. */
-export function useCatalogData(ids: readonly WidgetId[], month: string): { isPending: boolean; data: CatalogData } {
+/** Los datos de los widgets puestos (o de todos, en Editar: `all`, para la galería). `isPending` mientras
+ *  falte alguno. De los que eliges se piden también sus movimientos, para que el Inicio no salte. */
+export function useCatalogData(list: readonly Widget[], month: string, all: boolean): { isPending: boolean; data: CatalogData } {
+  const ids = all ? (Object.keys(WIDGETS) as WidgetId[]) : list.map((w) => w.id);
   const want = (k: keyof typeof NEEDS) => NEEDS[k].some((id) => ids.includes(id));
   const accounts = useAccounts(want("accounts"));
   const loanIds = ids.includes("loans") ? (accounts.data?.owe ?? []).filter((a) => a.kind === "loan").map((a) => a.id) : [];
@@ -44,14 +51,31 @@ export function useCatalogData(ids: readonly WidgetId[], month: string): { isPen
   const spending = useHomeSpending(month, want("spending"));
   const networth = useNetWorthReport(want("networth"));
   const budget = useBudget(month, want("budget"));
+  const categories = useCategories("expense", want("categories"));
+  const expenses = useCategoryReport("expense", month, want("categories"));
+  const tags = useTags(want("tags"));
+  const period = (p: "month" | "year") => all ? want("tags") : list.some((w) => w.id === "tag" && w.period === p);
+  const tagMonth = useTagReport(month, period("month"));
+  const tagYear = useTagReport(month.slice(0, 4), period("year"));
+  const details = useAccountDetails([...new Set(list.filter((w) => w.id === "account" && w.ref).map((w) => w.ref!))]);
+  const moves = useMonths(list.filter((w) => w.id === "category" && w.size === "m" && w.ref).map((w) => categoryMoves(month, w.ref!)));
   // Una consulta apagada sigue «pending» en TanStack: solo cuenta la que se pidió
   const isPending = (want("accounts") && accounts.isPending) || loans.isPending || (want("people") && people.isPending)
-    || (want("spending") && spending.isPending) || (want("networth") && networth.isPending) || (want("budget") && budget.isPending);
+    || (want("spending") && spending.isPending) || (want("networth") && networth.isPending) || (want("budget") && budget.isPending)
+    || (want("categories") && (categories.isPending || expenses.isPending)) || (want("tags") && tags.isPending)
+    || (period("month") && tagMonth.isPending) || (period("year") && tagYear.isPending) || details.isPending || moves.isPending;
   return {
     isPending,
-    data: { accounts: accounts.data, people: people.data, loans: loans.data, spending: spending.data, networth: networth.data, budget: budget.data },
+    data: {
+      accounts: accounts.data, people: people.data, loans: loans.data, spending: spending.data, networth: networth.data, budget: budget.data,
+      categories: categories.data, expenses: expenses.data, tags: tags.data,
+      tagMonth: period("month") ? tagMonth.data : undefined, tagYear: period("year") ? tagYear.data : undefined,
+    },
   };
 }
+
+/** Los movimientos de una categoría (o de un grupo, con sus categorías) en el mes. */
+export const categoryMoves = (month: string, id: number): MonthFilters => ({ month, category_id: id });
 
 // --- Lo que muestra cada uno ---------------------------------------------------------------------
 
@@ -117,8 +141,6 @@ export function CatalogBody({ id, size, ctx }: { id: CatalogId; size: Size; ctx:
   }
 }
 
-const SMALL = cn(CARD, "flex-1 gap-2");
-const LABEL = "text-label text-muted-foreground";
 
 /** Cuándo se paga, en pastilla ámbar si ya está cerca (con el aviso de Pendientes). */
 function Due({ iso, noticeDays }: { iso: string | null | undefined; noticeDays: number }) {

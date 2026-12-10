@@ -296,14 +296,21 @@ export function useAccounts(enabled = true) {
   });
 }
 
-export function useAccount(id: number) {
-  return useQuery({
-    queryKey: [...ACCOUNTS, id],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/accounts/{account_id}", { params: { path: { account_id: id } } });
-      if (!data) fail(response, error);
-      return data;
-    },
+async function getAccount(id: number) {
+  const { data, error, response } = await api.GET("/accounts/{account_id}", { params: { path: { account_id: id } } });
+  if (!data) fail(response, error);
+  return data;
+}
+
+export function useAccount(id: number, enabled = true) {
+  return useQuery({ enabled, queryKey: [...ACCOUNTS, id], queryFn: () => getAccount(id) });
+}
+
+/** Varias cuentas con sus movimientos a la vez (los widgets Una cuenta del Inicio). */
+export function useAccountDetails(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: [...ACCOUNTS, id], queryFn: () => getAccount(id) })),
+    combine: (rs) => ({ isPending: rs.some((r) => r.isPending) }),
   });
 }
 
@@ -524,8 +531,9 @@ export type MonthFilters = {
 
 const MOVES = ["moves"] as const;
 
-export function useCategories(kind: "expense" | "income") {
+export function useCategories(kind: "expense" | "income", enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["categories", kind],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/categories", { params: { query: { kind } } });
@@ -562,15 +570,26 @@ export function useManualAccounts() {
   });
 }
 
-export function useMonth(filters: MonthFilters) {
+async function getMonth(filters: MonthFilters) {
+  const { data, error, response } = await api.GET("/moves", { params: { query: filters } });
+  if (!data) fail(response, error);
+  return data;
+}
+
+export function useMonth(filters: MonthFilters, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...MOVES, "month", filters],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/moves", { params: { query: filters } });
-      if (!data) fail(response, error);
-      return data;
-    },
+    queryFn: () => getMonth(filters),
     placeholderData: (previous) => previous,   // al filtrar, se queda lo anterior mientras llega lo nuevo
+  });
+}
+
+/** Los movimientos del mes de varias categorías a la vez (los widgets Una categoría del Inicio). */
+export function useMonths(list: MonthFilters[]) {
+  return useQueries({
+    queries: list.map((filters) => ({ queryKey: [...MOVES, "month", filters], queryFn: () => getMonth(filters) })),
+    combine: (rs) => ({ isPending: rs.some((r) => r.isPending) }),
   });
 }
 
@@ -1578,8 +1597,9 @@ export function useReportSummary(month: string) {
   });
 }
 
-export function useCategoryReport(kind: "expense" | "income", period: string) {
+export function useCategoryReport(kind: "expense" | "income", period: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...REPORTS, kind, period],
     queryFn: async () => {
       const { data, error, response } = kind === "expense"
@@ -1685,8 +1705,9 @@ type TagPatch = components["schemas"]["TagPatch"];
 
 const TAGS = ["tags"] as const;
 
-export function useTags() {
+export function useTags(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: TAGS,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/tags");
@@ -1742,8 +1763,9 @@ export function useSetMoveTags(moveId: number) {
   });
 }
 
-export function useTagReport(period: string) {
+export function useTagReport(period: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...REPORTS, "tags", period],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/reports/tags", { params: { query: { period } } });

@@ -130,6 +130,62 @@ test("la galería: buscar, elegir el pasillo y el tamaño, y agregar un widget d
   expect(me.home_layout.slice(-2)).toEqual([{ id: "flow", size: "s" }, { id: "age", size: "s" }]);
 });
 
+test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y varias del mismo", async ({ page }) => {
+  await readyUser(page);
+  const viaje = await (await page.request.post("/api/tags", { data: { name: "Viaje Cusco" } })).json();
+  await page.request.post("/api/tags", { data: { name: "Boda" } });
+  await record(page, { kind: "expense", ref: "Hostal", tag_ids: [viaje.id] }, "Restaurantes y delivery", "410");
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "recent", size: "m" }] } });
+  await page.goto("/inicio?editar=1");
+  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
+  // En la galería: el pasillo «Los que eliges», elegir cuál y cuándo; sin elegir no se agrega
+  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  const hoja = page.getByRole("dialog", { name: "Agregar al Inicio" });
+  await hoja.getByRole("radio", { name: "Los que eliges" }).click();
+  await hoja.getByRole("button", { name: "Agregar Una etiqueta" }).click();
+  const paso = page.getByRole("dialog", { name: "Una etiqueta" });
+  await expect(paso.getByRole("button", { name: "Agregar al Inicio" })).toBeDisabled();
+  await paso.getByRole("radio", { name: "Este año" }).click();
+  await paso.getByRole("radio", { name: "Viaje Cusco" }).click();
+  await paso.getByRole("button", { name: "Agregar al Inicio" }).click();
+  await expect(widgets.last()).toContainText("Viaje Cusco");
+  await expect(page.getByRole("button", { name: "Subir Viaje Cusco" })).toBeFocused();
+  // La misma etiqueta otra vez, del mes: la galería no ofrece la que ya está con el mismo cuándo
+  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Una etiqueta" }).click();
+  await paso.getByRole("radio", { name: "Este año" }).click();
+  await expect(paso.getByRole("radio", { name: "Viaje Cusco" })).toHaveCount(0);
+  await paso.getByRole("radio", { name: "Este mes" }).click();
+  await paso.getByRole("radio", { name: "Viaje Cusco" }).click();
+  await paso.getByRole("radio", { name: "Chico" }).click();
+  await paso.getByRole("button", { name: "Agregar al Inicio" }).click();
+  await expect(widgets).toHaveCount(3);
+  // «Cuál» en Editar: cambiar la del mes a Boda, y el foco vuelve a «Cuál»
+  await page.getByRole("listitem").filter({ has: page.getByRole("radio", { name: "Este mes", checked: true }) })
+    .getByRole("button", { name: /^Cuál/ }).click();
+  await page.getByRole("dialog", { name: "Elige la etiqueta" }).getByRole("radio", { name: "Boda" }).click();
+  await expect(widgets.last()).toContainText("Boda");
+  await expect(page.getByRole("listitem").last().getByRole("button", { name: /^Cuál/ })).toBeFocused();
+  // Una categoría: un grupo entero o una de sus categorías
+  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Una categoría" }).click();
+  const cat = page.getByRole("dialog", { name: "Una categoría" });
+  await cat.getByRole("searchbox").fill("restaurantes");
+  await cat.getByRole("radio", { name: /Restaurantes y delivery/ }).click();
+  await cat.getByRole("button", { name: "Agregar al Inicio" }).click();
+  await page.getByRole("button", { name: "Listo" }).click();
+  const me = await (await page.request.get("/api/me")).json();
+  expect(me.home_layout.slice(1).map((w: { id: string; period?: string }) => [w.id, w.period ?? null])).toEqual([
+    ["tag", "year"], ["tag", "month"], ["category", null]]);
+  // En el Inicio: lo gastado con la etiqueta en el año, y al tocarlo, el reporte con ella abierta
+  const año = page.getByRole("link", { name: /^Viaje Cusco/ });
+  await expect(año).toContainText("S/ 410.00");
+  await expect(año).toContainText("Este año, 1 movimiento");
+  await expect(page.getByRole("link", { name: /^Restaurantes y delivery/ })).toContainText("S/ 410.00");
+  await año.click();
+  await expect(page.getByRole("button", { name: /Viaje Cusco/ })).toHaveAttribute("aria-expanded", "true");
+});
+
 test("con el widget Por clasificar, Pendientes no lo repite", async ({ page }) => {
   await readyUser(page);
   await page.goto("/registrar");

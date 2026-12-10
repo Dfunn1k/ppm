@@ -1,8 +1,9 @@
 // X2 · Etiquetas: lo gastado con cada etiqueta en el mes o el año, con su barra, y cada una se
 // despliega por categoría. Un gasto con dos etiquetas cuenta en las dos, pero una sola vez en el
-// total. «Ver sus movimientos» abre Movimientos filtrado por la etiqueta.
+// total. «Ver sus movimientos» abre Movimientos filtrado por la etiqueta. Con ?etiqueta= (el widget
+// Una etiqueta del Inicio) se abre ya desplegada.
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { useTagReport } from "@/api/hooks";
 import { EmptyState } from "@/components/EmptyState";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { PeriodBar, ReportHeader, useMoney, usePeriod } from "./common";
 
-/** Al cambiar de periodo se empieza en general: sin ninguna desplegada. */
+/** Al cambiar de periodo se empieza en general: sin ninguna desplegada (salvo la que pidió el Inicio). */
 export function ReporteEtiquetas() {
   const p = usePeriod();
   return <TagReportView key={p.period} p={p} />;
@@ -25,7 +26,8 @@ export function ReporteEtiquetas() {
 function TagReportView({ p }: { p: ReturnType<typeof usePeriod> }) {
   const report = useTagReport(p.period);
   const money = useMoney();
-  const [open, setOpen] = useState<number[]>([]);
+  const first = Number(useSearchParams()[0].get("etiqueta"));
+  const [open, setOpen] = useState<number[]>(first ? [first] : []);
 
   if (report.isPending) return <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-4 pb-10"><ReportHeader title="Etiquetas" /><PeriodBar p={p} /><ReportBones chart="bars" /></main>;
   if (report.isError) return <main className="mx-auto max-w-md px-6 pt-8"><ErrorAlert>{report.error.message}</ErrorAlert></main>;

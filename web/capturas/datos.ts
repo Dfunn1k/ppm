@@ -120,7 +120,9 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
     amount: "8000", pay_account_id: bcp, day: 15, left: 18, capital: "420.00", interest: "95.00" } });
   if (l.ok()) loan = (await l.json()).id;
 
-  await api.post("/api/tags", { data: { name: "Viaje a Cusco" } });
+  const viaje = await api.post("/api/tags", { data: { name: "Viaje a Cusco" } });
+  const viajeId = viaje.ok() ? (await viaje.json()).id as number : null;
+  if (viajeId && first) await api.put(`/api/moves/${first}/tags`, { data: { tag_ids: [viajeId] } });
 
   // El presupuesto: un tope, un grupo entero y otro repartido por categoría (boceto Caso30)
   let post: number | null = null;
@@ -133,13 +135,18 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   if (b.ok()) post = group("Vivienda");
 
   // Tu Inicio con todos los widgets (boceto Caso33), en tamaños variados: así la auditoría los revisa todos
-  await api.patch("/api/me", { data: { home_layout: [
+  const layout = await api.patch("/api/me", { data: { home_layout: [
     { id: "pending", size: "m" }, { id: "perday", size: "s" }, { id: "cards", size: "s" }, { id: "saved", size: "s" },
     { id: "budget", size: "s" }, { id: "spending", size: "m" }, { id: "compare", size: "m" }, { id: "flow", size: "s" },
     { id: "age", size: "s" }, { id: "daily", size: "l" }, { id: "people", size: "m" },
     { id: "loans", size: "m" }, { id: "networth", size: "l" }, { id: "dollar", size: "m" }, { id: "where", size: "m" },
     { id: "accounts", size: "m" }, { id: "recent", size: "m" }, { id: "unclassified", size: "s" },
+    // Los que eliges (tanda 2)
+    { id: "category", size: "m", ref: cat("Supermercado y mercado") }, { id: "category", size: "s", ref: group("Vivienda") },
+    { id: "account", size: "s", ref: bcp }, { id: "account", size: "m", ref: cash },
+    ...(viajeId ? [{ id: "tag", size: "m", ref: viajeId, period: "year" }] : []),
   ] } });
+  if (!layout.ok()) throw new Error(`El Inicio de muestra no se guardó: ${await layout.text()}`);
 
   const files = browser ? await seedFiles(api, browser, bcp, cat) : null;
   return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, ended, post, files };
