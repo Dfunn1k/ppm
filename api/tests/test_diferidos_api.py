@@ -176,6 +176,20 @@ def test_el_adelanto_es_lo_que_debes_hasta_ganarlo(ana: Ana):
 
 # --- Lo que no va -------------------------------------------------------------------------------
 
+def test_no_cubre_desde_un_dia_cerrado(ana: Ana):
+    lock = HOY.replace(day=1) - dt.timedelta(days=1)                 # cerrado hasta el fin del mes pasado
+    assert ana.c.put("/closing", json={"lock_date": lock.isoformat()}).status_code == 200
+    body = {"kind": "expense", "account_id": ana.bcp, "amount": "1200", "date": HOY.isoformat(),
+            "splits": [{"category_id": ana.cat["Seguro vehicular"], "amount": "1200"}]}
+    r = ana.c.post("/moves", json={**body, "deferral": {"method": "months", "months": 12, "start": lock.isoformat()}})
+    assert r.status_code == 400 and "cerrado hasta el" in r.json()["detail"], r.text
+    assert ana.balance(ana.bcp) == "1000.00"                          # no se guardó nada
+    start = lock + dt.timedelta(days=1)                               # el primer día abierto, sí
+    r = ana.c.post("/moves", json={**body, "deferral": {"method": "months", "months": 12, "start": start.isoformat()}})
+    assert r.status_code in (200, 201), r.text
+    assert all(p["posted"] for p in r.json()["deferral"]["parts"] if p["date"] <= HOY.isoformat())
+
+
 def test_lo_que_no_se_reparte(ana: Ana):
     cat = ana.cat["Seguro vehicular"]
     every = {"method": "months", "months": 3}

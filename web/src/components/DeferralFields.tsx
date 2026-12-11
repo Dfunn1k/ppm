@@ -52,7 +52,7 @@ export function DeferralFields({ value: v, onChange, kind, date, total, symbol, 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <DateField label={v.method === "days" ? "Cubre desde" : "Desde"} value={start} onChange={(x) => set({ start: x })}
-              sheetTitle="¿Desde cuándo cuenta?" />
+              sheetTitle="¿Desde cuándo cuenta?" booked />
             {v.method === "days" ? (
               <DateField label="Hasta" value={end} onChange={(x) => set({ end: x })} min={start} sheetTitle="¿Hasta cuándo cubre?" />
             ) : (
