@@ -101,3 +101,17 @@ test("con el mes cerrado, las fechas de los asientos no dejan elegir sus días, 
   const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   await expect(hoja.getByRole("grid").getByRole("button", { name: new RegExp(`(^|\\D)${d} de ${MESES[m! - 1]}`) })).toBeDisabled();
 });
+
+test("con el mes cerrado, «Cubre desde» de Repartir en el tiempo no deja elegir sus días", async ({ page }) => {
+  await readyUser(page);
+  expect((await page.request.put("/api/closing", { data: { lock_date: FIN_MES_PASADO } })).status()).toBe(200);
+  await page.goto("/registrar");
+  await page.getByRole("switch", { name: /Repartir en el tiempo/ }).click();
+  await page.getByRole("button", { name: /^Cubre desde/ }).click();
+  const hoja = page.getByRole("dialog").last();
+  await expect(hoja.getByText(/^Cerrado hasta el .*reábrelo en Más › Cierre de periodo\.$/)).toBeVisible();
+  await hoja.getByRole("button", { name: "Mes anterior" }).click();
+  const [, m, d] = FIN_MES_PASADO.split("-").map(Number);
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  await expect(hoja.getByRole("grid").getByRole("button", { name: new RegExp(`(^|\\D)${d} de ${MESES[m! - 1]}`) })).toBeDisabled();
+});

@@ -415,6 +415,10 @@ def _deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date)
                          " AND account_id = system_account(%s)", (move_id, DEFERRAL_ROLE[m.kind])).fetchone()[0]
     category = m.splits[0].category_id
     start = d.start or on
+    lock = conn.execute("SELECT lock_date FROM res_users WHERE id = current_user_id()").fetchone()[0]
+    if lock is not None and start <= lock:     # lo cerrado no se toca: la parte quedaría colgada
+        raise AccountError(400, f"El periodo está cerrado hasta el {lock:%d/%m/%Y}: que cubra desde el "
+                                f"{lock + dt.timedelta(days=1):%d/%m/%Y} o después")
     parts = deferral_schedule(total, d, start)
     deferral_id = conn.execute("""
         INSERT INTO account_deferral (move_id, kind, method, date_start, date_end, n_months, amount, category_account_id)
