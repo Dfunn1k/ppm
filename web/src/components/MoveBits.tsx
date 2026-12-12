@@ -81,11 +81,13 @@ function rate(x: MoveSummary, base: string, lang: string): string | null {
   return `${formatAmount(x.to_amount, symbolOf(x.to_currency), lang)} a ${x.currency === base ? divide(a, b, 3) : divide(b, a, 3)}`;
 }
 
-/** La línea chica de un movimiento en Movimientos e Inicio: por confirmar, la fecha (si no hay rótulo
- * de día), la cuenta con su ícono, con quién, el cambio y el clip. La categoría no: ya es el ícono. */
+/** La línea chica de un movimiento en Movimientos e Inicio: por confirmar, la app que lo anotó (Claude),
+ * la fecha (si no hay rótulo de día), la cuenta con su ícono, con quién, el cambio y el clip. La
+ * categoría no: ya es el ícono. */
 export function moveBits(x: MoveSummary, base: string, lang: string, date?: string): Bit[] {
   const bits: Bit[] = [];
   if (!x.posted) bits.push(pending);
+  if (x.app) bits.push(appBit(x.app));
   if (date) bits.push({ text: date });
   const account: Bit = { icon: x.account_icon ?? "payments", text: x.account, shrink: true };
   const person: Bit = { icon: "person", text: x.partner ?? "", shrink: true };
@@ -99,6 +101,9 @@ export function moveBits(x: MoveSummary, base: string, lang: string, date?: stri
   if (x.attachments > 0) bits.push(clip);
   return bits;
 }
+
+/** Lo anotó una app conectada (boceto Caso35, 1A): su nombre con el ícono de Apps conectadas. */
+export const appBit = (name: string): Bit => ({ icon: "hub", text: name });
 
 export const pendingBit = pending;
 export const clipBit = clip;

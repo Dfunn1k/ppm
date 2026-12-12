@@ -138,6 +138,7 @@ class MoveSummaryOut(BaseModel):
     attachments: int
     part: int | None = None          # una cuota o una parte repartida: cuál es
     parts: int | None = None         # y de cuántas («3 de 12»)
+    app: str | None = None           # la app que lo anotó (Claude), si no lo anotaste tú
 
 
 class DayOut(BaseModel):
@@ -153,6 +154,7 @@ class MonthOut(BaseModel):
     expense_total: Decimal
     pending_count: int
     days: list[DayOut]
+    apps: list[str] = []             # las apps que anotaron algo en el mes: el filtro «De Claude»
 
 
 class SplitOut(BaseModel):
@@ -296,6 +298,7 @@ class MoveDetailOut(BaseModel):
     tags_inherited: bool = False           # las lleva de la compra que lo originó: se cambian ahí
     with_partner_id: int | None = None     # gasto o ingreso: con quién fue (se elige al clasificar)
     with_partner: str | None = None
+    app_at: dt.datetime | None = None      # lo anotó una app (summary.app): cuándo
 
 
 class ManualAccountOut(BaseModel):
@@ -356,10 +359,10 @@ def month(month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$")],
           account_id: int | None = None, category_id: int | None = None,
           kind: Kind | None = None,
           q: Annotated[str | None, Query(max_length=80)] = None, pending: bool = False,
-          tag_id: int | None = None,
+          tag_id: int | None = None, app: bool = False,
           session: CurrentSession = Depends(current_session)) -> MonthOut:
     try:
-        m = moves.month(session.user_id, month, account_id, category_id, kind, q, pending, tag_id)
+        m = moves.month(session.user_id, month, account_id, category_id, kind, q, pending, tag_id, app)
     except AccountError as e:
         raise _http(e) from None
     return MonthOut.model_validate(asdict(m))

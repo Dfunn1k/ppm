@@ -1,6 +1,6 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.59.1"
+version = "0.60.0"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -17,6 +17,7 @@ dependencies = [
     "pillow>=11",
     "pillow-heif>=0.20",
     "pypdfium2>=4.30",
+    "mcp>=2.3",
 ]
 
 [dependency-groups]

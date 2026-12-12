@@ -1817,6 +1817,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/oauth/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** La pregunta «¿Dejas que … entre a tu PPM?» */
+        post: operations["ask_oauth_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Permitir o no permitir que una app entre */
+        post: operations["decide_oauth_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Apps conectadas */
+        get: operations["apps_me_apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/apps/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Desconectar una app */
+        delete: operations["disconnect_me_apps__grant_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1974,6 +2042,13 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** AppsOut */
+        AppsOut: {
+            /** Connector Url */
+            connector_url: string;
+            /** Apps */
+            apps: components["schemas"]["ConnectedAppOut"][];
+        };
         /** AttachmentOut */
         AttachmentOut: {
             /** Id */
@@ -1991,6 +2066,37 @@ export interface components {
             create_date: string;
             /** Page Count */
             page_count?: number | null;
+        };
+        /**
+         * AuthorizeIn
+         * @description Los datos del pedido, tal como llegaron a /conectar.
+         */
+        AuthorizeIn: {
+            /** Client Id */
+            client_id: string;
+            /** Redirect Uri */
+            redirect_uri?: string | null;
+            /** Response Type */
+            response_type?: string | null;
+            /** Code Challenge */
+            code_challenge?: string | null;
+            /** Code Challenge Method */
+            code_challenge_method?: string | null;
+            /** State */
+            state?: string | null;
+            /** Resource */
+            resource?: string | null;
+        };
+        /** AuthorizeOut */
+        AuthorizeOut: {
+            /** App */
+            app: string;
+            /** Host */
+            host: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
         };
         /** AveragesOut */
         AveragesOut: {
@@ -2653,6 +2759,27 @@ export interface components {
             /** Can Close */
             can_close: boolean;
         };
+        /** ConnectedAppOut */
+        ConnectedAppOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Connected At
+             * Format: date-time
+             */
+            connected_at: string;
+            /**
+             * Last Used At
+             * Format: date-time
+             */
+            last_used_at: string;
+            /** Moves */
+            moves: number;
+            /** Pending */
+            pending: number;
+        };
         /** CountsOut */
         CountsOut: {
             /** New */
@@ -2838,6 +2965,30 @@ export interface components {
             overdue: boolean;
             /** Next Due */
             next_due: string | null;
+        };
+        /** DecisionIn */
+        DecisionIn: {
+            /** Client Id */
+            client_id: string;
+            /** Redirect Uri */
+            redirect_uri?: string | null;
+            /** Response Type */
+            response_type?: string | null;
+            /** Code Challenge */
+            code_challenge?: string | null;
+            /** Code Challenge Method */
+            code_challenge_method?: string | null;
+            /** State */
+            state?: string | null;
+            /** Resource */
+            resource?: string | null;
+            /** Allow */
+            allow: boolean;
+        };
+        /** DecisionOut */
+        DecisionOut: {
+            /** Redirect */
+            redirect: string;
         };
         /** DeferralCancelOut */
         DeferralCancelOut: {
@@ -3607,6 +3758,11 @@ export interface components {
             pending_count: number;
             /** Days */
             days: components["schemas"]["DayOut"][];
+            /**
+             * Apps
+             * @default []
+             */
+            apps: string[];
         };
         /** MoveDetailOut */
         MoveDetailOut: {
@@ -3665,6 +3821,8 @@ export interface components {
             with_partner_id?: number | null;
             /** With Partner */
             with_partner?: string | null;
+            /** App At */
+            app_at?: string | null;
         };
         /** MoveIn */
         MoveIn: {
@@ -3779,6 +3937,8 @@ export interface components {
             part?: number | null;
             /** Parts */
             parts?: number | null;
+            /** App */
+            app?: string | null;
         };
         /** MoveTagsIn */
         MoveTagsIn: {
@@ -7080,6 +7240,7 @@ export interface operations {
                 q?: string | null;
                 pending?: boolean;
                 tag_id?: number | null;
+                app?: boolean;
             };
             header?: never;
             path?: never;
@@ -9849,6 +10010,138 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BudgetLineOut"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_oauth_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_oauth_decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apps_me_apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_me_apps__grant_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: number;
+            };
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

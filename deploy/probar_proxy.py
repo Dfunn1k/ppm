@@ -84,13 +84,17 @@ except urllib.error.HTTPError as f: print(json.dumps({'status':f.code,'headers':
             assert 'immutable' in get(asset)['headers'].get('Cache-Control', '')
             api_response = json.loads(get('/api/health?prueba=1')['body'])
             assert api_response == {'path': '/health?prueba=1', 'host': 'ppm.test:8080', 'proto': 'http'}, api_response
+            # El portero OAuth (Claude en PPM) va a la API sin quitarle nada a la ruta
+            well_known = json.loads(get('/.well-known/oauth-protected-resource/api/mcp')['body'])
+            assert well_known['path'] == '/.well-known/oauth-protected-resource/api/mcp', well_known
+            assert get('/.well-known/otra-cosa')['body'] == home['body'], 'lo demás de .well-known sigue siendo la web'
             assert home['headers'].get('X-Content-Type-Options') == 'nosniff'
             assert home['headers'].get('X-Frame-Options') == 'DENY'
             for name in names:
                 info = json.loads(docker('inspect', name))[0]
                 assert not info['HostConfig'].get('PortBindings'), name
             assert json.loads(docker('inspect', web))[0]['Config']['User'] == 'nginx'
-            print('OK: SPA, assets/404, caché, API directa/prefijo/query, cabeceras, usuario sin privilegios y cero puertos publicados.')
+            print('OK: SPA, assets/404, caché, API directa/prefijo/query, portero OAuth, cabeceras, usuario sin privilegios y cero puertos publicados.')
         except Exception:
             for name in names:
                 print(name, docker('logs', name, check=False))

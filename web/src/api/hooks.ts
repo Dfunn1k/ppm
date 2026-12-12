@@ -527,6 +527,7 @@ export type MonthFilters = {
   q?: string;
   pending?: boolean;
   tag_id?: number;
+  app?: boolean;   // solo lo que anotó una app (Claude)
 };
 
 const MOVES = ["moves"] as const;
@@ -1232,7 +1233,10 @@ export function useChangePassword() {
       const { error, response } = await api.POST("/auth/password", { body });
       if (!response.ok) fail(response, error);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ME }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ME });
+      qc.invalidateQueries({ queryKey: ["apps"] });   // cambiar la contraseña desconecta las apps
+    },
   });
 }
 
@@ -1898,5 +1902,62 @@ export function useResetBudget() {
       return data;
     },
     onSuccess: () => changed(),
+  });
+}
+
+// --- Apps conectadas: Claude en PPM (boceto Caso35) ----------------------------------------------
+
+export type ConnectedApp = components["schemas"]["ConnectedAppOut"];
+export type AuthorizeIn = components["schemas"]["AuthorizeIn"];
+
+const APPS = ["apps"] as const;
+
+/** Mi cuenta › Apps conectadas: la dirección para pegar en Claude y las apps con su tarjeta. */
+export function useApps() {
+  return useQuery({
+    queryKey: APPS,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/me/apps");
+      if (!data) fail(response, error);
+      return data;
+    },
+  });
+}
+
+/** Desconectar: la app ya no ve ni anota. Lo que anotó se queda. */
+export function useDisconnectApp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { error, response } = await api.DELETE("/me/apps/{grant_id}", { params: { path: { grant_id: id } } });
+      if (!response.ok) fail(response, error);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: APPS }),
+  });
+}
+
+/** La pregunta «¿Dejas que … entre a tu PPM?»: quién pide, desde dónde y como quién entras. */
+export function useAuthorizeRequest(body: AuthorizeIn | null) {
+  return useQuery({
+    enabled: body !== null,
+    queryKey: ["authorize", body],
+    queryFn: async () => {
+      const { data, error, response } = await api.POST("/oauth/request", { body: body! });
+      if (!data) fail(response, error);
+      return data;
+    },
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+/** Permitir o no: devuelve adónde va el navegador (de vuelta a la app). */
+export function useAuthorizeDecision() {
+  return useMutation({
+    mutationFn: async (body: AuthorizeIn & { allow: boolean }) => {
+      const { data, error, response } = await api.POST("/oauth/decision", { body });
+      if (!data) fail(response, error);
+      return data.redirect;
+    },
   });
 }
