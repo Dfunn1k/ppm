@@ -675,21 +675,22 @@ def _settle_first(conn: psycopg.Connection, move_id: int, debt_line_id: int) -> 
 
 # --- Guardar ----------------------------------------------------------------------------------
 
-def create(user_id: int, m: MoveInput) -> int:
+def create(user_id: int, m: MoveInput, app_id: int | None = None) -> int:
+    """Registra el movimiento. `app_id`: lo anota una app conectada (Claude), que queda como marca."""
     with user_transaction(user_id) as conn:
         try:
             with conn.transaction():
-                return _create(conn, m)
+                return _create(conn, m, app_id)
         except psycopg.Error as e:
             raise _translate(e) from None
 
 
-def _create(conn: psycopg.Connection, m: MoveInput) -> int:
+def _create(conn: psycopg.Connection, m: MoveInput, app_id: int | None = None) -> int:
     on, state = _state(conn, m)
     default_ref, lines = _build(conn, m, on)
     move_id = conn.execute(
-        "INSERT INTO account_move (date, ref, state) VALUES (%s, %s, %s) RETURNING id",
-        (on, (m.ref or "").strip() or default_ref, state)).fetchone()[0]
+        "INSERT INTO account_move (date, ref, state, oauth_client_id) VALUES (%s, %s, %s, %s) RETURNING id",
+        (on, (m.ref or "").strip() or default_ref, state, app_id)).fetchone()[0]
     _write(conn, move_id, lines)
     if m.tag_ids:
         tags_.write_tags(conn, move_id, m.tag_ids)
@@ -914,6 +915,7 @@ class MoveSummary:
     attachments: int = 0
     part: int | None = None      # una cuota o una parte repartida: cuál es («3» de «3 de 12»; caso 10)
     parts: int | None = None     # y de cuántas
+    app: str | None = None       # la app que lo anotó (Claude), si no lo anotaste tú
 
 
 @dataclass(frozen=True)
@@ -931,6 +933,7 @@ class Month:
     expense_total: Decimal       # gastos − reembolsos + deudas dadas por perdidas
     pending_count: int
     days: list[Day]
+    apps: list[str] = field(default_factory=list)   # las apps que anotaron algo en el mes (el filtro «De Claude»)
 
 
 @dataclass(frozen=True)
@@ -1091,6 +1094,7 @@ class MoveDetail:
     tags_inherited: bool = False                         # las lleva de la compra que lo originó
     with_partner_id: int | None = None                   # gasto o ingreso: con quién fue (opcional)
     with_partner: str | None = None
+    app_at: dt.datetime | None = None                    # lo anotó una app (summary.app): cuándo
 
 
 _LINES_SQL = f"""
@@ -1225,10 +1229,11 @@ def summaries(conn: psycopg.Connection, heads: list[tuple]) -> list[MoveSummary]
         by_move[row[0]].append(row)
     found = [_classify(h, by_move[h[0]])[0] for h in heads if by_move[h[0]]]
     ids = [x.id for x in found]
-    tags, files = move_marks.tags(conn, ids), move_marks.attachments(conn, ids)
+    tags, files, apps = move_marks.tags(conn, ids), move_marks.attachments(conn, ids), move_marks.apps(conn, ids)
     parts = {r[0]: (r[1], r[2]) for r in conn.execute(_PARTS_SQL, (ids,))}
     return [replace(x, tags=tags.get(x.id, []), attachments=files.get(x.id, 0),
-                    part=parts.get(x.id, (None, None))[0], parts=parts.get(x.id, (None, None))[1]) for x in found]
+                    part=parts.get(x.id, (None, None))[0], parts=parts.get(x.id, (None, None))[1],
+                    app=apps[x.id][0] if x.id in apps else None) for x in found]
 
 
 # Cuál cuota o parte es cada asiento: su nombre es solo el de la compra y la app pinta «3 de 12»
@@ -1261,7 +1266,7 @@ def signed(s: MoveSummary) -> Decimal:
 
 def month(user_id: int, ym: str, account_id: int | None = None, category_id: int | None = None,
           kind: str | None = None, q: str | None = None, pending_only: bool = False,
-          tag_id: int | None = None) -> Month:
+          tag_id: int | None = None, app_only: bool = False) -> Month:
     try:
         first = dt.date.fromisoformat(f"{ym}-01")
     except ValueError:
@@ -1284,8 +1289,11 @@ def month(user_id: int, ym: str, account_id: int | None = None, category_id: int
                              (first, nxt, account_id, account_id, category_id, category_id, category_id,
                               tag_id, tag_id)).fetchall()
         found = [s for s in summaries(conn, heads) if s.kind != "opening"]
+    apps = sorted({s.app for s in found if s.app})
     if kind:
         found = [s for s in found if s.kind == kind]
+    if app_only:
+        found = [s for s in found if s.app]
     if pending_only:
         found = [s for s in found if not s.posted]
     if q and q.strip():
@@ -1308,6 +1316,7 @@ def month(user_id: int, ym: str, account_id: int | None = None, category_id: int
         - sum((s.base for s in posted if s.kind == "refund"), ZERO) + losses,
         sum(1 for s in found if not s.posted),
         [Day(d, sum((signed(s) for s in ms if s.posted), ZERO), ms) for d, ms in days.items()],
+        apps,
     )
 
 
@@ -1328,6 +1337,7 @@ def detail(user_id: int, move_id: int) -> MoveDetail:
     with user_transaction(user_id) as conn:
         d = replace(d, deferral=_deferral_detail(conn, move_id), deferral_of=_deferral_of(conn, move_id))
         tag_list, inherited = tags_.move_tags(conn, move_id)
+        app = move_marks.apps(conn, [move_id]).get(move_id)
         who = conn.execute("""
             SELECT p.id, p.name FROM account_move_line l
               JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')
@@ -1335,6 +1345,8 @@ def detail(user_id: int, move_id: int) -> MoveDetail:
              WHERE l.move_id = %s ORDER BY l.id LIMIT 1""", (move_id,)).fetchone()
     d = replace(d, tags=tag_list, tags_inherited=inherited,
                 with_partner_id=who[0] if who else None, with_partner=who[1] if who else None)
+    if app:
+        d = replace(d, summary=replace(d.summary, app=app[0]), app_at=app[1])
     return replace(d, bank=bank) if bank else d
 
 

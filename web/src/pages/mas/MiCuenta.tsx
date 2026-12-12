@@ -6,12 +6,13 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { ApiError, useChangePassword, useGoogleUnlink, useLogout, useLogoutAll, useMe, useProviders } from "@/api/hooks";
+import { ApiError, useApps, useChangePassword, useGoogleUnlink, useLogout, useLogoutAll, useMe, useProviders } from "@/api/hooks";
 import { GoogleMark, googleStart } from "@/components/GoogleButton";
 import { Sheet } from "@/components/Sheet";
 import { BackLink } from "@/components/PageHeader";
 import { ErrorAlert, Facts, Icon, PasswordField, PrimaryButton } from "@/components/ui";
-import { capitalize } from "@/lib/utils";
+import { momentParts } from "@/lib/dates";
+import { capitalize, listText } from "@/lib/utils";
 import { CURRENCY_NAME } from "@/lib/money";
 import { Button } from "@/components/Button";
 
@@ -52,10 +53,17 @@ export function MiCuenta() {
   const logoutAll = useLogoutAll();
   const unlink = useGoogleUnlink();
   const google = useProviders().data?.google;
+  const apps = useApps().data?.apps;
   const news = googleNews(useSearchParams()[0].get("google"));
   const [sheet, setSheet] = useState<null | "password" | "everywhere">(null);
   const [done, setDone] = useState<null | string>(null);
   if (!me) return null;
+  const only = apps?.length === 1 ? apps[0] : undefined;
+  const since = only && momentParts(only.connected_at, me.tz);
+  const appsHint = !apps ? "Claude y otras apps que ven tu PPM"
+    : apps.length === 0 ? "Ninguna todavía"
+    : only && since ? `${only.name}, ${since.today ? "desde hoy" : `desde el ${since.day}`}`
+    : listText(apps.map((a) => a.name));
   const currencies = me.currencies.map((c) => CURRENCY_NAME[c] ?? c).join(" y ");
 
   return (
@@ -107,9 +115,17 @@ export function MiCuenta() {
           </a>
         )}
         {me.has_password
-          ? <Row icon="key" title="Cambiar contraseña" hint="Cierra tus otras sesiones; esta sigue abierta" onClick={() => setSheet("password")} />
+          ? <Row icon="key" title="Cambiar contraseña" hint="Cierra tus otras sesiones y desconecta las apps" onClick={() => setSheet("password")} />
           : <Row icon="key" title="Crear contraseña" hint="Para entrar también con tu correo, sin Google" onClick={() => setSheet("password")} />}
-        <Row icon="devices" title="Cerrar sesión en todos lados" hint="Si dejaste tu cuenta abierta en otro equipo" onClick={() => setSheet("everywhere")} />
+        <Row icon="devices" title="Cerrar sesión en todos lados" hint="También desconecta las apps" onClick={() => setSheet("everywhere")} />
+        <Link to="/mas/cuenta/apps" className="flex min-h-row items-center gap-3.5 border-b border-border">
+          <Icon name="hub" size="md" className="w-9 text-center text-muted-foreground" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-semibold">Apps conectadas</span>
+            <span className="truncate text-caption text-muted-foreground">{appsHint}</span>
+          </span>
+          <Icon name="chevron_right" size="md" className="text-muted-foreground" />
+        </Link>
         </div>
       </section>
       <section aria-label="Tus datos" className="flex flex-col lg:gap-2">
@@ -148,10 +164,14 @@ export function MiCuenta() {
       </Button>
 
       <PasswordSheet open={sheet === "password"} create={!me.has_password} onClose={() => setSheet(null)}
-        onDone={() => { setDone(me.has_password ? "Contraseña cambiada. Tus otras sesiones se cerraron." : "Contraseña creada. Ya puedes entrar también con tu correo."); setSheet(null); }} />
+        onDone={() => {
+          const off = apps && apps.length > 0 ? " Las apps conectadas se desconectaron." : "";
+          setDone(me.has_password ? `Contraseña cambiada. Tus otras sesiones se cerraron.${off}` : `Contraseña creada. Ya puedes entrar también con tu correo.${off}`);
+          setSheet(null);
+        }} />
       <Sheet title="¿Cerrar sesión en todos lados?" open={sheet === "everywhere"} onClose={() => setSheet(null)}>
         <div className="flex flex-col gap-4 px-3">
-          <p className="text-muted-foreground">Se cierra en este equipo y en cualquier otro donde hayas entrado. Luego vuelves a entrar.</p>
+          <p className="text-muted-foreground">Se cierra en este equipo y en cualquier otro donde hayas entrado, y se desconectan las apps. Luego vuelves a entrar.</p>
           {logoutAll.error && <ErrorAlert>{logoutAll.error.message}</ErrorAlert>}
           <PrimaryButton type="button" pending={logoutAll.isPending}
             onClick={() => logoutAll.mutate(undefined, { onSuccess: () => navigate("/entrar", { replace: true }) })}>

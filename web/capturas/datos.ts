@@ -1,6 +1,8 @@
 // La persona de muestra de las capturas: una cuenta con datos de varios meses, para que cada
 // pantalla muestre algo (listas, gráficos, tarjetas, personas, presupuesto). Se arma por la API,
 // igual que las pruebas e2e.
+import { createHash, randomBytes } from "node:crypto";
+
 import type { APIRequestContext, Browser } from "@playwright/test";
 
 import { type FileIds, seedFiles } from "./archivos";
@@ -20,6 +22,7 @@ export type Ids = {
   ended: number | null;            // una recurrente terminada (Volver a empezar y Borrar)
   post: number | null;
   files: FileIds | null;           // solo la persona de las pantallas: el estado de cuenta y el extracto
+  connect: string;                 // el pedido de una app para /conectar (Claude en PPM)
 };
 
 const PASSWORD = "pan-para-mayo-2026";
@@ -150,6 +153,33 @@ export async function seed(api: APIRequestContext, tag: string, browser?: Browse
   ] } });
   if (!layout.ok()) throw new Error(`El Inicio de muestra no se guardó: ${await layout.text()}`);
 
+  const connect = await seedApp(api, cash, cat("Taxi y apps"));
   const files = browser ? await seedFiles(api, browser, bcp, cat) : null;
-  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, ended, post, files };
+  return { email, cash, bank: bcp, usd, card, loan, partner, move: first, shared, lent, recurring: recurringId, ended, post, files, connect };
+}
+
+/** Claude en PPM (boceto Caso35): Claude conectada, con un gasto anotado por confirmar, para Apps
+ *  conectadas, la marca en Movimientos y su detalle. Devuelve un pedido nuevo para la pantalla /conectar. */
+async function seedApp(api: APIRequestContext, cash: number, taxi: number): Promise<string> {
+  const back = "https://claude.ai/api/mcp/auth_callback";
+  const client = await json(await api.post("/api/oauth/register", {
+    data: { redirect_uris: [back], client_name: "Claude", token_endpoint_auth_method: "none" } }), "registrar la app");
+  const ask = () => {
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    return { verifier, query: { client_id: client.client_id, redirect_uri: back, response_type: "code",
+      code_challenge: challenge, code_challenge_method: "S256", state: "capturas" } };
+  };
+  const first = ask();
+  const { redirect } = await json(await api.post("/api/oauth/decision", { data: { ...first.query, allow: true } }), "permitir");
+  const tokens = await json(await api.post("/api/oauth/token", { form: { grant_type: "authorization_code",
+    code: new URL(redirect).searchParams.get("code")!, redirect_uri: back, code_verifier: first.verifier, client_id: client.client_id } }), "token");
+  const mcp = (id: number, method: string, params: object) => api.post("/api/mcp", {
+    headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" },
+    data: { jsonrpc: "2.0", id, method, params } });
+  await json(await mcp(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "capturas", version: "1" } }), "mcp");
+  const call = await json(await mcp(2, "tools/call", { name: "anotar_movimiento", arguments: {
+    tipo: "expense", cuenta_id: cash, monto: "18.50", nota: "Taxi a la oficina", categoria_id: taxi } }), "anotar por Claude");
+  if (call.result?.isError) throw new Error(`Claude no anotó: ${JSON.stringify(call.result)}`);
+  return `?${new URLSearchParams(ask().query)}`;
 }

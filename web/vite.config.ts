@@ -38,6 +38,8 @@ export default defineConfig({
         target: apiTarget,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
+      // Claude en PPM: el portero OAuth se descubre en la raíz, como en producción (web/Caddyfile)
+      "/.well-known/oauth-": { target: apiTarget },
     },
   },
   test: {

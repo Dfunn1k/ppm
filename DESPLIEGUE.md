@@ -258,6 +258,20 @@ el cambio para actualizar el comando instalado; la llave no cambia.
 
 El importador de SUNAT escribe en los logs de `api` solo cuando falla («Importador de SUNAT, intento N de 6…»). Si SUNAT no responde, reintenta 5 veces cada 30 minutos. Si falla todo, se sigue usando el último tipo. El administrador puede cargarlo a mano o usar «Traer de SUNAT ahora» en Z1.
 
+### Claude en PPM (conector MCP)
+
+PPM trae un conector para Claude en `https://<tu dominio>/api/mcp`. Para usarlo, en Claude
+(claude.ai, el celular o Desktop): Ajustes › Conectores › Agregar conector personalizado, pega esa
+dirección y pulsa Conectar; PPM te pregunta «¿Dejas que Claude entre a tu PPM?». En Claude Code:
+`claude mcp add --transport http ppm https://<tu dominio>/api/mcp`. La misma dirección está en
+Mi cuenta › Apps conectadas, con el botón Copiar.
+
+Claude descubre al portero OAuth en la raíz del dominio (`/.well-known/oauth-authorization-server`
+y `/.well-known/oauth-protected-resource/api/mcp`), así que el proxy manda `/.well-known/oauth-*` a
+la API tal cual, sin quitarle nada (`web/Caddyfile` y `deploy/proxy/ppm.caddy`). No pide variables
+nuevas: usa `APP_URL`. Para cortar el acceso de todas las apps a la vez: «Cerrar sesión en todos
+lados» en Mi cuenta.
+
 ## Lo que nunca se hace
 
 - **`docker compose down -v`**: el `-v` borra los volúmenes `pgdata` y `filestore`, es decir, **todos los datos y los adjuntos**. Para detener, `docker compose down` (sin `-v`) o `stop`.

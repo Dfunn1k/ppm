@@ -1,8 +1,10 @@
 """Lo que acompaña a cada fila de movimiento en las listas: sus etiquetas (también las heredadas de la
-compra que lo originó) y cuántos adjuntos tiene. Una consulta para todos los movimientos de la lista."""
+compra que lo originó), cuántos adjuntos tiene y qué app lo anotó (Claude). Una consulta para todos los
+movimientos de la lista."""
 
 from __future__ import annotations
 
+import datetime as dt
 from collections import defaultdict
 
 import psycopg
@@ -26,3 +28,12 @@ def attachments(conn: psycopg.Connection, move_ids: list[int]) -> dict[int, int]
     return dict(conn.execute("""
         SELECT res_id, count(*) FROM ir_attachment
          WHERE res_model = 'account.move' AND res_id = ANY(%s) GROUP BY res_id""", (move_ids,)).fetchall())
+
+
+def apps(conn: psycopg.Connection, move_ids: list[int]) -> dict[int, tuple[str, dt.datetime]]:
+    """Qué app anotó cada movimiento (boceto Caso35, 1A) y cuándo."""
+    if not move_ids:
+        return {}
+    return {r[0]: (r[1], r[2]) for r in conn.execute("""
+        SELECT m.id, c.name, m.create_date FROM account_move m JOIN oauth_client c ON c.id = m.oauth_client_id
+         WHERE m.id = ANY(%s)""", (move_ids,))}

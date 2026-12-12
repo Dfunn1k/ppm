@@ -3,6 +3,10 @@ ppm.danychavezdev.com {
     handle_path /api/* {
         reverse_proxy ppm-api:8000
     }
+    # Claude en PPM: las apps descubren al portero OAuth en la raíz del dominio (RFC 8414 y 9728)
+    handle /.well-known/oauth-* {
+        reverse_proxy ppm-api:8000
+    }
     handle {
         reverse_proxy ppm-web:80
     }

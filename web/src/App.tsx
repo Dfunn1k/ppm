@@ -1,5 +1,5 @@
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
-import { type Location, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { type Location, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { type Me, useMe } from "./api/hooks";
 import { applyIconsOf } from "./lib/iconFont";
@@ -10,6 +10,7 @@ import { RegisterPanel } from "./components/RegisterPanel";
 import { Shortcuts } from "./components/Shortcuts";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { Split, SplitIndex } from "./components/Split";
+import { takeConnect } from "./lib/conectar";
 import { useRail } from "./lib/desktop";
 import { Spinner } from "./components/ui";
 import { WizardProvider } from "./pages/bienvenida/wizard";
@@ -23,6 +24,7 @@ const Paso1 = lazy(() => import("./pages/bienvenida/Paso1").then((m) => ({ defau
 const Paso2 = lazy(() => import("./pages/bienvenida/Paso2").then((m) => ({ default: m.Paso2 })));
 const Paso3 = lazy(() => import("./pages/bienvenida/Paso3").then((m) => ({ default: m.Paso3 })));
 const Paso3Banco = lazy(() => import("./pages/bienvenida/Paso3").then((m) => ({ default: m.Paso3Banco })));
+const Conectar = lazy(() => import("./pages/Conectar").then((m) => ({ default: m.Conectar })));
 const CrearCuenta = lazy(() => import("./pages/CrearCuenta").then((m) => ({ default: m.CrearCuenta })));
 const Cuentas = lazy(() => import("./pages/cuentas/Cuentas").then((m) => ({ default: m.Cuentas })));
 const Detalle = lazy(() => import("./pages/cuentas/Detalle").then((m) => ({ default: m.Detalle })));
@@ -57,6 +59,7 @@ const Etiquetas = lazy(() => import("./pages/mas/Etiquetas").then((m) => ({ defa
 const Mas = lazy(() => import("./pages/mas/Mas").then((m) => ({ default: m.Mas })));
 const Monedas = lazy(() => import("./pages/mas/Monedas").then((m) => ({ default: m.Monedas })));
 const MiCuenta = lazy(() => import("./pages/mas/MiCuenta").then((m) => ({ default: m.MiCuenta })));
+const AppsConectadas = lazy(() => import("./pages/mas/AppsConectadas").then((m) => ({ default: m.AppsConectadas })));
 const ExportarDatos = lazy(() => import("./pages/mas/ExportarDatos").then((m) => ({ default: m.ExportarDatos })));
 const EliminarCuenta = lazy(() => import("./pages/mas/EliminarCuenta").then((m) => ({ default: m.EliminarCuenta })));
 const Privacidad = lazy(() => import("./pages/Privacidad").then((m) => ({ default: m.Privacidad })));
@@ -141,6 +144,16 @@ export function App() {
   const background = rail ? (location.state as { background?: Location } | null)?.background : undefined;
   useTheme(me.data);
   useEffect(() => applyIconsOf(me.data?.icons), [me.data]);
+  // Conectar una app sin sesión: al terminar de entrar (o la bienvenida), de vuelta a la pregunta. Se
+  // espera a llegar al Inicio, donde terminan el correo, Google y la bienvenida: antes, Entrar todavía
+  // está navegando y pisaría la vuelta.
+  const navigate = useNavigate();
+  const configured = !!me.data?.configured;
+  useEffect(() => {
+    if (!configured || location.pathname !== "/inicio") return;
+    const pending = takeConnect();
+    if (pending) navigate(`/conectar${pending}`, { replace: true });
+  }, [configured, location.pathname, navigate]);
 
   return (
     <Suspense fallback={<Spinner />}>
@@ -153,6 +166,7 @@ export function App() {
       </Route>
       <Route path="/restablecer" element={<Restablecer />} />
       <Route path="/privacidad" element={<Privacidad />} />
+      <Route path="/conectar" element={<Conectar />} />
       <Route
         path="/bienvenida"
         element={
@@ -236,6 +250,7 @@ export function App() {
           <Route path="/mas/cuenta" element={<MiCuenta />} />
           <Route path="/mas/cuenta/exportar" element={<ExportarDatos />} />
           <Route path="/mas/cuenta/eliminar" element={<EliminarCuenta />} />
+          <Route path="/mas/cuenta/apps" element={<AppsConectadas />} />
           <Route path="/mas/apariencia" element={<Apariencia />} />
           <Route path="/mas/monedas" element={<Monedas />} />
           <Route path="/mas/cierre" element={<Cierre />} />

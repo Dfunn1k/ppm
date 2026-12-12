@@ -63,10 +63,11 @@ export function Movimientos() {
     q: params.get("q") || undefined,
     pending: params.get("pendientes") === "1" || undefined,
     tag_id: params.get("etiqueta") ? Number(params.get("etiqueta")) : undefined,
+    app: params.get("app") === "1" || undefined,
   };
   const month = useMonth(filters);
   // Abierto filtrado desde otra pantalla (una categoría en Reportes › Gastos): la flecha vuelve ahí
-  const arrival = useArrival(["categoria", "etiqueta", "cuenta", "tipo", "pendientes", "q"].some((k) => params.has(k)));
+  const arrival = useArrival(["categoria", "etiqueta", "cuenta", "tipo", "pendientes", "app", "q"].some((k) => params.has(k)));
 
   // Siempre desde la URL actual: la búsqueda se aplica 300 ms después y no debe pisar un filtro
   // elegido mientras tanto
@@ -149,6 +150,14 @@ export function Movimientos() {
             {m?.pending_count ?? 0} por confirmar
           </button>
         ) : null}
+        {/* Lo que anotó una app (boceto Caso35, 1A): «De Claude» */}
+        {(m?.apps.length ?? 0) > 0 || filters.app ? (
+          <button type="button" aria-pressed={!!filters.app} className={chip(!!filters.app)} onClick={() => set("app", filters.app ? null : "1")}>
+            <Icon name="hub" />
+            De {m?.apps.length === 1 ? m.apps[0] : "apps"}
+            {filters.app && <Icon name="close" />}
+          </button>
+        ) : null}
       </div>
 
       {month.isError && <div className="mt-4"><ErrorAlert>{month.error.message}</ErrorAlert></div>}
@@ -157,7 +166,7 @@ export function Movimientos() {
       )}
       {m && m.days.length === 0 && (
         <p className="mt-8 text-center text-muted-foreground">
-          {filters.q || filters.account_id || filters.category_id || filters.kind || filters.pending || filters.tag_id
+          {filters.q || filters.account_id || filters.category_id || filters.kind || filters.pending || filters.tag_id || filters.app
             ? "Nada coincide con lo que buscas en este mes."
             : "Todavía no hay movimientos este mes. Toca + para registrar el primero."}
         </p>

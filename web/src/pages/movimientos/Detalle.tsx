@@ -25,7 +25,7 @@ import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { Sheet } from "@/components/Sheet";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
-import { shortDate } from "@/lib/dates";
+import { momentParts, shortDate } from "@/lib/dates";
 import { KIND_NAME, flow, isPersonKind, tone as toneOf } from "@/lib/kinds";
 import { add, divide, formatAmount, isNegative, rateText, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
@@ -162,6 +162,14 @@ export function DetalleMovimiento() {
       )}
       <h1 className="mt-4 text-title-hero">{s.ref}</h1>
       {s.part != null && s.parts != null && <span className="mt-2 flex"><Pill>{s.part} de {s.parts}</Pill></span>}
+      {s.app && d.app_at && (() => {
+        const at = momentParts(d.app_at, me.tz);
+        return (
+          <span className="mt-2 flex items-center gap-1 text-caption text-muted-foreground">
+            <Icon name="hub" size="sm" />Lo anotó {s.app} {at.today ? "hoy" : `el ${at.day}`}, {at.time}
+          </span>
+        );
+      })()}
       {cancels && (
         <Link to={`/movimientos/${cancels.move_id}`} className="mt-3 flex items-center gap-3 rounded-lg bg-muted py-2 pr-2 pl-4 hover:bg-accent">
           <Icon name="event_busy" />
