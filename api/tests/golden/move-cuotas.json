@@ -1,0 +1,140 @@
+{
+  "account_id": "account_account#74",
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": null,
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "Visa Qore",
+      "account_id": "account_account#74",
+      "amount": "-1499.00",
+      "credit": "1499.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#42",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Cuotas por venir",
+      "account_id": "account_account#25",
+      "amount": "1499.00",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "1499.00",
+      "line_id": "account_move_line#43",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": false,
+  "paid_by_partner_id": null,
+  "partner_id": null,
+  "plan": {
+    "canceled": null,
+    "card_id": "account_account#74",
+    "category": "Hogar",
+    "currency": "PEN",
+    "installment_amount": null,
+    "lines": [
+      {
+        "billed": true,
+        "canceled": false,
+        "closing_date": "2026-05-20",
+        "interest": null,
+        "principal": "249.83",
+        "sequence": 1
+      },
+      {
+        "billed": false,
+        "canceled": false,
+        "closing_date": "2026-06-20",
+        "interest": null,
+        "principal": "249.83",
+        "sequence": 2
+      },
+      {
+        "billed": false,
+        "canceled": false,
+        "closing_date": "2026-07-20",
+        "interest": null,
+        "principal": "249.83",
+        "sequence": 3
+      },
+      {
+        "billed": false,
+        "canceled": false,
+        "closing_date": "2026-08-20",
+        "interest": null,
+        "principal": "249.83",
+        "sequence": 4
+      },
+      {
+        "billed": false,
+        "canceled": false,
+        "closing_date": "2026-09-20",
+        "interest": null,
+        "principal": "249.83",
+        "sequence": 5
+      },
+      {
+        "billed": false,
+        "canceled": false,
+        "closing_date": "2026-10-20",
+        "interest": null,
+        "principal": "249.85",
+        "sequence": 6
+      }
+    ],
+    "n_installments": 6,
+    "plan_id": "account_installment_plan#1",
+    "price": "1499.00",
+    "principal": "1499.00",
+    "prior": 0,
+    "remaining": "1249.17"
+  },
+  "rate": null,
+  "settled": [],
+  "splits": [],
+  "summary": {
+    "account": "Visa Qore → Cuotas por venir",
+    "account_icon": "credit_card",
+    "amount": "1499.00",
+    "app": null,
+    "attachments": 0,
+    "base": "1499.00",
+    "categories": [],
+    "currency": "PEN",
+    "date": "2026-04-26",
+    "fx": null,
+    "id": "account_move#21",
+    "incoming": null,
+    "kind": "transfer",
+    "part": null,
+    "partner": null,
+    "partner_id": null,
+    "parts": null,
+    "posted": true,
+    "ref": "Televisor",
+    "tags": [],
+    "to_amount": "1499.00",
+    "to_currency": "PEN"
+  },
+  "tags": [],
+  "tags_inherited": false,
+  "to_account_id": "account_account#25",
+  "with_partner": null,
+  "with_partner_id": null
+}

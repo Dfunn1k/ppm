@@ -1,0 +1,90 @@
+{
+  "account": {
+    "balances": [
+      {
+        "amount": "854.01",
+        "base": "3198.27",
+        "book": "3163.92",
+        "currency": "USD"
+      }
+    ],
+    "bank": null,
+    "base_total": "3198.27",
+    "card": null,
+    "currency": "USD",
+    "icon": "account_balance",
+    "id": "account_account#73",
+    "kind": "bank",
+    "name": "BBVA dólares",
+    "partners": null,
+    "subtitle": "Ahorros en dólares"
+  },
+  "bank": {
+    "acc_kind": "savings",
+    "acc_number": null,
+    "bank_id": 4,
+    "bank_name": "BBVA",
+    "cci": null
+  },
+  "last_statement": null,
+  "lines": [
+    {
+      "amount": "-45.99",
+      "attachments": 0,
+      "counterpart": "Hogar",
+      "counterpart_color": 9,
+      "counterpart_icon": "chair",
+      "counterpart_money": false,
+      "counterpart_role": null,
+      "currency": "USD",
+      "date": "2026-06-09",
+      "id": "account_move_line#40",
+      "move_id": "account_move#20",
+      "posted": true,
+      "ref": "Suscripción anual",
+      "running": "854.01",
+      "tags": []
+    },
+    {
+      "amount": "100.00",
+      "attachments": 0,
+      "counterpart": "BCP sueldo",
+      "counterpart_color": null,
+      "counterpart_icon": "account_balance",
+      "counterpart_money": true,
+      "counterpart_role": null,
+      "currency": "USD",
+      "date": "2026-06-03",
+      "id": "account_move_line#49",
+      "move_id": "account_move#24",
+      "posted": true,
+      "ref": "Transferencia a BBVA dólares",
+      "running": "900.00",
+      "tags": []
+    },
+    {
+      "amount": "800.00",
+      "attachments": 0,
+      "counterpart": "Saldos iniciales",
+      "counterpart_color": 0,
+      "counterpart_icon": "flag",
+      "counterpart_money": false,
+      "counterpart_role": "opening",
+      "currency": "USD",
+      "date": "2026-01-02",
+      "id": "account_move_line#5",
+      "move_id": "account_move#3",
+      "posted": true,
+      "ref": "Saldo inicial",
+      "running": "800.00",
+      "tags": []
+    }
+  ],
+  "opening": {
+    "amount": "800.00",
+    "date": "2026-01-02",
+    "rate": "3.700000"
+  },
+  "system_role": null,
+  "unclassified": 0
+}

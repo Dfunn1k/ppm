@@ -1,0 +1,587 @@
+{
+  "age": {
+    "days": 140,
+    "outflows": 10
+  },
+  "amount": "3500.00",
+  "averages": {
+    "first": "2026-03-01",
+    "last": "2026-05-01",
+    "months": 3,
+    "total": "1408.41"
+  },
+  "first": "2026-06-01",
+  "groups": [
+    {
+      "active": true,
+      "average": "399.47",
+      "children": [
+        {
+          "active": true,
+          "average": "274.87",
+          "color": 2,
+          "icon": "shopping_cart",
+          "id": "account_account#29",
+          "name": "Supermercado y mercado",
+          "planned": "800.00",
+          "spent": "592.30"
+        },
+        {
+          "active": true,
+          "average": "124.60",
+          "color": 2,
+          "icon": "restaurant",
+          "id": "account_account#30",
+          "name": "Restaurantes y delivery",
+          "planned": "300.00",
+          "spent": "276.90"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 2,
+          "icon": "local_cafe",
+          "id": "account_account#31",
+          "name": "Cafés y bares",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida",
+      "planned": null,
+      "spent": "869.20"
+    },
+    {
+      "active": true,
+      "average": "83.28",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "apparel",
+          "id": "account_account#32",
+          "name": "Ropa y calzado",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "devices",
+          "id": "account_account#33",
+          "name": "Electrónica",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "83.28",
+          "color": 9,
+          "icon": "chair",
+          "id": "account_account#34",
+          "name": "Hogar",
+          "planned": null,
+          "spent": "171.08"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "medication",
+          "id": "account_account#35",
+          "name": "Farmacia",
+          "planned": null,
+          "spent": "70.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "spa",
+          "id": "account_account#36",
+          "name": "Salud y belleza",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "construction",
+          "id": "account_account#37",
+          "name": "Papelería y herramientas",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "diamond",
+          "id": "account_account#38",
+          "name": "Joyería y accesorios",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "redeem",
+          "id": "account_account#39",
+          "name": "Regalos",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "child_care",
+          "id": "account_account#40",
+          "name": "Niños",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 9,
+          "icon": "pets",
+          "id": "account_account#41",
+          "name": "Mascotas y animales",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras",
+      "planned": null,
+      "spent": "241.08"
+    },
+    {
+      "active": true,
+      "average": "800.00",
+      "children": [
+        {
+          "active": true,
+          "average": "800.00",
+          "color": 6,
+          "icon": "key",
+          "id": "account_account#42",
+          "name": "Alquiler",
+          "planned": null,
+          "spent": "1200.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 6,
+          "icon": "real_estate_agent",
+          "id": "account_account#43",
+          "name": "Hipoteca",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 6,
+          "icon": "bolt",
+          "id": "account_account#44",
+          "name": "Servicios",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 6,
+          "icon": "handyman",
+          "id": "account_account#45",
+          "name": "Mantenimiento",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 6,
+          "icon": "shield",
+          "id": "account_account#46",
+          "name": "Seguros de propiedad",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 6,
+          "icon": "receipt_long",
+          "id": "account_account#47",
+          "name": "Impuestos de propiedad",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda",
+      "planned": "1300.00",
+      "spent": "1200.00"
+    },
+    {
+      "active": true,
+      "average": "25.67",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 4,
+          "icon": "directions_bus",
+          "id": "account_account#48",
+          "name": "Transporte público",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "25.67",
+          "color": 4,
+          "icon": "local_taxi",
+          "id": "account_account#49",
+          "name": "Taxi y apps",
+          "planned": null,
+          "spent": "38.50"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 4,
+          "icon": "flight",
+          "id": "account_account#50",
+          "name": "Viajes largos",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte",
+      "planned": "60.00",
+      "spent": "38.50"
+    },
+    {
+      "active": true,
+      "average": "100.00",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 8,
+          "icon": "local_gas_station",
+          "id": "account_account#51",
+          "name": "Combustible",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 8,
+          "icon": "local_parking",
+          "id": "account_account#52",
+          "name": "Estacionamiento y peajes",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 8,
+          "icon": "car_repair",
+          "id": "account_account#53",
+          "name": "Mantenimiento",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "100.00",
+          "color": 8,
+          "icon": "verified_user",
+          "id": "account_account#54",
+          "name": "Seguro vehicular",
+          "planned": null,
+          "spent": "100.00"
+        }
+      ],
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo",
+      "planned": null,
+      "spent": "100.00"
+    },
+    {
+      "active": true,
+      "average": "0.00",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "health_and_safety",
+          "id": "account_account#55",
+          "name": "Salud",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "fitness_center",
+          "id": "account_account#56",
+          "name": "Deporte",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "school",
+          "id": "account_account#57",
+          "name": "Educación",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "live_tv",
+          "id": "account_account#58",
+          "name": "Streaming y suscripciones",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "confirmation_number",
+          "id": "account_account#59",
+          "name": "Eventos",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "luggage",
+          "id": "account_account#60",
+          "name": "Viajes",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "palette",
+          "id": "account_account#61",
+          "name": "Hobbies",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 5,
+          "icon": "volunteer_activism",
+          "id": "account_account#62",
+          "name": "Donaciones",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 5,
+      "icon": "celebration",
+      "id": "account_account#13",
+      "name": "Vida y entretenimiento",
+      "planned": null,
+      "spent": "0.00"
+    },
+    {
+      "active": true,
+      "average": "0.00",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 11,
+          "icon": "smartphone",
+          "id": "account_account#63",
+          "name": "Celular",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 11,
+          "icon": "wifi",
+          "id": "account_account#64",
+          "name": "Internet",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 11,
+          "icon": "apps",
+          "id": "account_account#65",
+          "name": "Software y apps",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 11,
+      "icon": "wifi",
+      "id": "account_account#14",
+      "name": "Comunicaciones",
+      "planned": null,
+      "spent": "0.00"
+    },
+    {
+      "active": true,
+      "average": "0.00",
+      "children": [
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "percent",
+          "id": "account_account#66",
+          "name": "Comisiones bancarias",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "trending_up",
+          "id": "account_account#67",
+          "name": "Intereses",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "shield",
+          "id": "account_account#68",
+          "name": "Seguros",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "gavel",
+          "id": "account_account#69",
+          "name": "Impuestos y multas",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "money_off",
+          "id": "account_account#70",
+          "name": "Deudas incobrables",
+          "planned": null,
+          "spent": "0.00"
+        },
+        {
+          "active": true,
+          "average": "0.00",
+          "color": 1,
+          "icon": "currency_exchange",
+          "id": "account_account#71",
+          "name": "Costo del cambio",
+          "planned": null,
+          "spent": "0.00"
+        }
+      ],
+      "color": 1,
+      "icon": "account_balance",
+      "id": "account_account#15",
+      "name": "Gastos financieros",
+      "planned": null,
+      "spent": "0.00"
+    },
+    {
+      "active": true,
+      "average": "0.00",
+      "children": [],
+      "color": 0,
+      "icon": "balance",
+      "id": "account_account#26",
+      "name": "Ajuste",
+      "planned": null,
+      "spent": "0.00"
+    }
+  ],
+  "left": "1051.22",
+  "month": "2026-06-01",
+  "plan_from": "2026-06-01",
+  "planned": "2460.00",
+  "spent": "2448.78",
+  "started": true,
+  "to_save": "1040.00",
+  "unclassified": "48.90",
+  "unplanned": [
+    {
+      "color": 9,
+      "group": "Compras",
+      "icon": "chair",
+      "id": "account_account#34",
+      "name": "Hogar",
+      "spent": "171.08"
+    },
+    {
+      "color": 8,
+      "group": "Vehículo",
+      "icon": "verified_user",
+      "id": "account_account#54",
+      "name": "Seguro vehicular",
+      "spent": "100.00"
+    },
+    {
+      "color": 9,
+      "group": "Compras",
+      "icon": "medication",
+      "id": "account_account#35",
+      "name": "Farmacia",
+      "spent": "70.00"
+    }
+  ]
+}

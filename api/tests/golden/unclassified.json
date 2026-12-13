@@ -1,0 +1,14 @@
+[
+  {
+    "account": "Efectivo",
+    "account_id": "account_account#2",
+    "amount": "-48.90",
+    "currency": "PEN",
+    "date": "2026-06-13",
+    "move_id": "account_move#31",
+    "operation_number": null,
+    "payment_ref": null,
+    "posted": true,
+    "ref": "Por clasificar"
+  }
+]

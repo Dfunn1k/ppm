@@ -1,0 +1,92 @@
+{
+  "i_owe": [],
+  "keep_since": null,
+  "owes_me": [
+    {
+      "amount": "30.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-01-10",
+      "date_maturity": null,
+      "days": 156,
+      "interest": null,
+      "line_id": "account_move_line#81",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#39",
+      "open": "30.00",
+      "part": null,
+      "parts": null,
+      "ref": "Lo del celular"
+    },
+    {
+      "amount": "250.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-05-06",
+      "date_maturity": null,
+      "days": 40,
+      "interest": null,
+      "line_id": "account_move_line#65",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#32",
+      "open": "150.00",
+      "part": null,
+      "parts": null,
+      "ref": "Préstamo para el viaje"
+    },
+    {
+      "amount": "40.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-06-08",
+      "date_maturity": null,
+      "days": 7,
+      "interest": null,
+      "line_id": "account_move_line#72",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#35",
+      "open": "40.00",
+      "part": null,
+      "parts": null,
+      "ref": "Cena de cumpleaños"
+    },
+    {
+      "amount": "60.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-06-10",
+      "date_maturity": null,
+      "days": 5,
+      "interest": null,
+      "line_id": "account_move_line#69",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#34",
+      "open": "60.00",
+      "part": null,
+      "parts": null,
+      "ref": "Entradas del concierto"
+    }
+  ],
+  "partner": {
+    "email": null,
+    "i_owe": [],
+    "id": "res_partner#1",
+    "keep": [],
+    "last_date": "2026-06-10",
+    "name": "Luis Pérez",
+    "net": "280.00",
+    "owes_me": [
+      {
+        "amount": "280.00",
+        "base": "280.00",
+        "book": "280.00",
+        "currency": "PEN"
+      }
+    ],
+    "phone": null
+  }
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "accounts": "BCP sueldo",
+    "amount": "-412.30",
+    "count": 1,
+    "date": "2026-06-14",
+    "move_id": "account_move#5",
+    "ref": "Plaza Vea"
+  },
+  {
+    "accounts": "BCP sueldo",
+    "amount": "-1200.00",
+    "count": 1,
+    "date": "2026-06-12",
+    "move_id": "account_move#6",
+    "ref": "Alquiler"
+  },
+  {
+    "accounts": "Efectivo",
+    "amount": "-38.50",
+    "count": 1,
+    "date": "2026-06-11",
+    "move_id": "account_move#7",
+    "ref": "Taxi al aeropuerto"
+  },
+  {
+    "accounts": "BBVA dólares",
+    "amount": "-171.08",
+    "count": 1,
+    "date": "2026-06-09",
+    "move_id": "account_move#20",
+    "ref": "Suscripción anual"
+  },
+  {
+    "accounts": "BCP sueldo",
+    "amount": "-40.00",
+    "count": 1,
+    "date": "2026-06-08",
+    "move_id": "account_move#35",
+    "ref": "Cena de cumpleaños"
+  },
+  {
+    "accounts": "BCP sueldo",
+    "amount": "-250.00",
+    "count": 1,
+    "date": "2026-06-06",
+    "move_id": "account_move#19",
+    "ref": "Farmacia y mercado"
+  }
+]

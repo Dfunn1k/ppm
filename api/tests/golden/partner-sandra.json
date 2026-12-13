@@ -1,0 +1,16 @@
+{
+  "i_owe": [],
+  "keep_since": null,
+  "owes_me": [],
+  "partner": {
+    "email": null,
+    "i_owe": [],
+    "id": "res_partner#2",
+    "keep": [],
+    "last_date": "2026-06-12",
+    "name": "Sandra Machado",
+    "net": "0.00",
+    "owes_me": [],
+    "phone": null
+  }
+}

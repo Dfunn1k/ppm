@@ -1,0 +1,53 @@
+{
+  "categories": [
+    {
+      "color": 5,
+      "icon": "fitness_center",
+      "id": "account_account#56",
+      "name": "Deporte"
+    }
+  ],
+  "done": [],
+  "next": [],
+  "pending_reminder": null,
+  "row": {
+    "account": "BCP sueldo",
+    "account_id": "account_account#72",
+    "amount": "-120.00",
+    "category": {
+      "color": 5,
+      "icon": "fitness_center",
+      "id": "account_account#56",
+      "name": "Deporte"
+    },
+    "currency": "PEN",
+    "id": "account_recurring#2",
+    "kind": "expense",
+    "loan_account_id": null,
+    "mode": "auto",
+    "name": "Gimnasio",
+    "next": null,
+    "paid_by": null,
+    "paid_by_partner_id": null,
+    "shares": [],
+    "state": "done",
+    "to_account": null
+  },
+  "rule": {
+    "date_end": null,
+    "end_type": "never",
+    "every": 1,
+    "interval": "month",
+    "max_count": null,
+    "month_days": [
+      18
+    ],
+    "nth": null,
+    "start": "2026-06-18",
+    "weekday": null
+  },
+  "splits": [
+    "120.00"
+  ],
+  "tags": []
+}

@@ -1,0 +1,118 @@
+{
+  "account": {
+    "balances": [
+      {
+        "amount": "185.60",
+        "base": "185.60",
+        "book": "185.60",
+        "currency": "PEN"
+      }
+    ],
+    "bank": null,
+    "base_total": "185.60",
+    "card": null,
+    "currency": "PEN",
+    "icon": "payments",
+    "id": "account_account#2",
+    "kind": "cash",
+    "name": "Efectivo",
+    "partners": null,
+    "subtitle": null
+  },
+  "bank": null,
+  "last_statement": null,
+  "lines": [
+    {
+      "amount": "-48.90",
+      "attachments": 0,
+      "counterpart": "Por clasificar",
+      "counterpart_color": null,
+      "counterpart_icon": "inbox",
+      "counterpart_money": false,
+      "counterpart_role": "suspense",
+      "currency": "PEN",
+      "date": "2026-06-13",
+      "id": "account_move_line#62",
+      "move_id": "account_move#31",
+      "posted": true,
+      "ref": "Por clasificar",
+      "running": "185.60",
+      "tags": []
+    },
+    {
+      "amount": "-38.50",
+      "attachments": 0,
+      "counterpart": "Taxi y apps",
+      "counterpart_color": 4,
+      "counterpart_icon": "local_taxi",
+      "counterpart_money": false,
+      "counterpart_role": null,
+      "currency": "PEN",
+      "date": "2026-06-11",
+      "id": "account_move_line#13",
+      "move_id": "account_move#7",
+      "posted": true,
+      "ref": "Taxi al aeropuerto",
+      "running": "234.50",
+      "tags": []
+    },
+    {
+      "amount": "-38.50",
+      "attachments": 0,
+      "counterpart": "Taxi y apps",
+      "counterpart_color": 4,
+      "counterpart_icon": "local_taxi",
+      "counterpart_money": false,
+      "counterpart_role": null,
+      "currency": "PEN",
+      "date": "2026-05-12",
+      "id": "account_move_line#23",
+      "move_id": "account_move#12",
+      "posted": true,
+      "ref": "Taxi al aeropuerto",
+      "running": "273.00",
+      "tags": []
+    },
+    {
+      "amount": "-38.50",
+      "attachments": 0,
+      "counterpart": "Taxi y apps",
+      "counterpart_color": 4,
+      "counterpart_icon": "local_taxi",
+      "counterpart_money": false,
+      "counterpart_role": null,
+      "currency": "PEN",
+      "date": "2026-04-12",
+      "id": "account_move_line#33",
+      "move_id": "account_move#17",
+      "posted": true,
+      "ref": "Taxi al aeropuerto",
+      "running": "311.50",
+      "tags": []
+    },
+    {
+      "amount": "350.00",
+      "attachments": 0,
+      "counterpart": "Saldos iniciales",
+      "counterpart_color": 0,
+      "counterpart_icon": "flag",
+      "counterpart_money": false,
+      "counterpart_role": "opening",
+      "currency": "PEN",
+      "date": "2026-01-02",
+      "id": "account_move_line#1",
+      "move_id": "account_move#1",
+      "posted": true,
+      "ref": "Saldo inicial",
+      "running": "350.00",
+      "tags": []
+    }
+  ],
+  "opening": {
+    "amount": "350.00",
+    "date": "2026-01-02",
+    "rate": null
+  },
+  "system_role": null,
+  "unclassified": 1
+}

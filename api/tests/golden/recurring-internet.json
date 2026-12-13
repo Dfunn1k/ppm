@@ -1,0 +1,109 @@
+{
+  "categories": [
+    {
+      "color": 11,
+      "icon": "wifi",
+      "id": "account_account#64",
+      "name": "Internet"
+    }
+  ],
+  "done": [],
+  "next": [
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-06-25",
+      "moved": false,
+      "occurrence": "2026-06-25",
+      "skipped": false
+    },
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-07-25",
+      "moved": false,
+      "occurrence": "2026-07-25",
+      "skipped": false
+    },
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-08-25",
+      "moved": false,
+      "occurrence": "2026-08-25",
+      "skipped": false
+    },
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-09-25",
+      "moved": false,
+      "occurrence": "2026-09-25",
+      "skipped": false
+    },
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-10-25",
+      "moved": false,
+      "occurrence": "2026-10-25",
+      "skipped": false
+    },
+    {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-11-25",
+      "moved": false,
+      "occurrence": "2026-11-25",
+      "skipped": false
+    }
+  ],
+  "pending_reminder": null,
+  "row": {
+    "account": "BCP sueldo",
+    "account_id": "account_account#72",
+    "amount": "-89.90",
+    "category": {
+      "color": 11,
+      "icon": "wifi",
+      "id": "account_account#64",
+      "name": "Internet"
+    },
+    "currency": "PEN",
+    "id": "account_recurring#1",
+    "kind": "expense",
+    "loan_account_id": null,
+    "mode": "reminder",
+    "name": "Internet",
+    "next": {
+      "amount": "-89.90",
+      "changed": false,
+      "date": "2026-06-25",
+      "moved": false,
+      "occurrence": "2026-06-25",
+      "skipped": false
+    },
+    "paid_by": null,
+    "paid_by_partner_id": null,
+    "shares": [],
+    "state": "active",
+    "to_account": null
+  },
+  "rule": {
+    "date_end": null,
+    "end_type": "never",
+    "every": 1,
+    "interval": "month",
+    "max_count": null,
+    "month_days": [
+      25
+    ],
+    "nth": null,
+    "start": "2026-06-25",
+    "weekday": null
+  },
+  "splits": [
+    "89.90"
+  ],
+  "tags": []
+}

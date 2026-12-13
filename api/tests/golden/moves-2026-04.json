@@ -1,0 +1,262 @@
+{
+  "apps": [],
+  "currency": "PEN",
+  "days": [
+    {
+      "date": "2026-04-26",
+      "moves": [
+        {
+          "account": "Visa Qore → Cuotas por venir",
+          "account_icon": "credit_card",
+          "amount": "1499.00",
+          "app": null,
+          "attachments": 0,
+          "base": "1499.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-04-26",
+          "fx": null,
+          "id": "account_move#21",
+          "incoming": null,
+          "kind": "transfer",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Televisor",
+          "tags": [],
+          "to_amount": "1499.00",
+          "to_currency": "PEN"
+        }
+      ],
+      "total": "0.00"
+    },
+    {
+      "date": "2026-04-15",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "412.30",
+          "app": null,
+          "attachments": 0,
+          "base": "412.30",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "shopping_cart",
+              "id": "account_account#29",
+              "name": "Supermercado y mercado"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-15",
+          "fx": null,
+          "id": "account_move#15",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Plaza Vea",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-412.30"
+    },
+    {
+      "date": "2026-04-14",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "5200.00",
+          "app": null,
+          "attachments": 0,
+          "base": "5200.00",
+          "categories": [
+            {
+              "color": 10,
+              "icon": "payments",
+              "id": "account_account#16",
+              "name": "Salario y facturas"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-14",
+          "fx": null,
+          "id": "account_move#14",
+          "incoming": null,
+          "kind": "income",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Sueldo",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "5200.00"
+    },
+    {
+      "date": "2026-04-13",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "1200.00",
+          "app": null,
+          "attachments": 0,
+          "base": "1200.00",
+          "categories": [
+            {
+              "color": 6,
+              "icon": "key",
+              "id": "account_account#42",
+              "name": "Alquiler"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-13",
+          "fx": null,
+          "id": "account_move#16",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Alquiler",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-1200.00"
+    },
+    {
+      "date": "2026-04-12",
+      "moves": [
+        {
+          "account": "Efectivo",
+          "account_icon": "payments",
+          "amount": "38.50",
+          "app": null,
+          "attachments": 0,
+          "base": "38.50",
+          "categories": [
+            {
+              "color": 4,
+              "icon": "local_taxi",
+              "id": "account_account#49",
+              "name": "Taxi y apps"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-12",
+          "fx": null,
+          "id": "account_move#17",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Taxi al aeropuerto",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-38.50"
+    },
+    {
+      "date": "2026-04-11",
+      "moves": [
+        {
+          "account": "Visa Qore",
+          "account_icon": "credit_card",
+          "amount": "186.90",
+          "app": null,
+          "attachments": 0,
+          "base": "186.90",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "restaurant",
+              "id": "account_account#30",
+              "name": "Restaurantes y delivery"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-11",
+          "fx": null,
+          "id": "account_move#18",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Restaurante Central",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-186.90"
+    },
+    {
+      "date": "2026-04-01",
+      "moves": [
+        {
+          "account": "Pagos por adelantado",
+          "account_icon": "hourglass_top",
+          "amount": "100.00",
+          "app": null,
+          "attachments": 0,
+          "base": "100.00",
+          "categories": [
+            {
+              "color": 8,
+              "icon": "verified_user",
+              "id": "account_account#54",
+              "name": "Seguro vehicular"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-04-01",
+          "fx": null,
+          "id": "account_move#27",
+          "incoming": null,
+          "kind": "expense",
+          "part": 2,
+          "partner": null,
+          "partner_id": null,
+          "parts": 12,
+          "posted": true,
+          "ref": "SOAT y seguro",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-100.00"
+    }
+  ],
+  "expense_total": "1937.70",
+  "income_total": "5200.00",
+  "month": "2026-04",
+  "pending_count": 0
+}

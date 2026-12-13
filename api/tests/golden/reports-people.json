@@ -1,0 +1,38 @@
+{
+  "ages": [
+    "110.00",
+    "150.00",
+    "0.00",
+    "30.00"
+  ],
+  "creditors": [
+    {
+      "amount": "50.00",
+      "name": "Mia Rojas",
+      "oldest_days": 4,
+      "partner_id": "res_partner#4"
+    }
+  ],
+  "currency": "PEN",
+  "debtors": [
+    {
+      "amount": "280.00",
+      "name": "Luis Pérez",
+      "next_due": null,
+      "oldest_days": 156,
+      "overdue": false,
+      "partner_id": "res_partner#1"
+    },
+    {
+      "amount": "10.00",
+      "name": "Carla Ríos",
+      "next_due": null,
+      "oldest_days": 7,
+      "overdue": false,
+      "partner_id": "res_partner#3"
+    }
+  ],
+  "i_owe": "50.00",
+  "keep": "200.00",
+  "owes_me": "290.00"
+}

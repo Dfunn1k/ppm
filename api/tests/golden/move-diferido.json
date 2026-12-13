@@ -1,0 +1,203 @@
+{
+  "account_id": "account_account#72",
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": {
+    "amount": "1200.00",
+    "canceled": null,
+    "category": {
+      "color": 8,
+      "icon": "verified_user",
+      "id": "account_account#54",
+      "name": "Seguro vehicular"
+    },
+    "end": null,
+    "kind": "expense",
+    "method": "months",
+    "months": 12,
+    "parts": [
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-03-01",
+        "days": null,
+        "move_id": "account_move#26",
+        "posted": true,
+        "sequence": 1
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-04-01",
+        "days": null,
+        "move_id": "account_move#27",
+        "posted": true,
+        "sequence": 2
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-05-01",
+        "days": null,
+        "move_id": "account_move#28",
+        "posted": true,
+        "sequence": 3
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-06-01",
+        "days": null,
+        "move_id": "account_move#29",
+        "posted": true,
+        "sequence": 4
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-07-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 5
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-08-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 6
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-09-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 7
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-10-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 8
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-11-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 9
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2026-12-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 10
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2027-01-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 11
+      },
+      {
+        "amount": "100.00",
+        "canceled": false,
+        "date": "2027-02-01",
+        "days": null,
+        "move_id": null,
+        "posted": false,
+        "sequence": 12
+      }
+    ],
+    "remaining": "800.00",
+    "start": "2026-03-01"
+  },
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "BCP sueldo",
+      "account_id": "account_account#72",
+      "amount": "-1200.00",
+      "credit": "1200.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#50",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Pagos por adelantado",
+      "account_id": "account_account#27",
+      "amount": "1200.00",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "1200.00",
+      "line_id": "account_move_line#51",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": true,
+  "paid_by_partner_id": null,
+  "partner_id": null,
+  "plan": null,
+  "rate": null,
+  "settled": [],
+  "splits": [],
+  "summary": {
+    "account": "BCP sueldo → Pagos por adelantado",
+    "account_icon": "account_balance",
+    "amount": "1200.00",
+    "app": null,
+    "attachments": 0,
+    "base": "1200.00",
+    "categories": [],
+    "currency": "PEN",
+    "date": "2026-03-01",
+    "fx": null,
+    "id": "account_move#25",
+    "incoming": null,
+    "kind": "transfer",
+    "part": null,
+    "partner": null,
+    "partner_id": null,
+    "parts": null,
+    "posted": true,
+    "ref": "SOAT y seguro",
+    "tags": [],
+    "to_amount": "1200.00",
+    "to_currency": "PEN"
+  },
+  "tags": [],
+  "tags_inherited": false,
+  "to_account_id": "account_account#27",
+  "with_partner": null,
+  "with_partner_id": null
+}

@@ -1,0 +1,129 @@
+{
+  "account_id": "account_account#72",
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": null,
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "BCP sueldo",
+      "account_id": "account_account#72",
+      "amount": "-250.00",
+      "credit": "250.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#37",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Supermercado y mercado",
+      "account_id": "account_account#29",
+      "amount": "180.00",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "180.00",
+      "line_id": "account_move_line#38",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Farmacia",
+      "account_id": "account_account#35",
+      "amount": "70.00",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "70.00",
+      "line_id": "account_move_line#39",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": false,
+  "paid_by_partner_id": null,
+  "partner_id": null,
+  "plan": null,
+  "rate": null,
+  "settled": [],
+  "splits": [
+    {
+      "amount": "180.00",
+      "category": {
+        "color": 2,
+        "icon": "shopping_cart",
+        "id": "account_account#29",
+        "name": "Supermercado y mercado"
+      },
+      "partner": null,
+      "partner_id": null
+    },
+    {
+      "amount": "70.00",
+      "category": {
+        "color": 9,
+        "icon": "medication",
+        "id": "account_account#35",
+        "name": "Farmacia"
+      },
+      "partner": null,
+      "partner_id": null
+    }
+  ],
+  "summary": {
+    "account": "BCP sueldo",
+    "account_icon": "account_balance",
+    "amount": "250.00",
+    "app": null,
+    "attachments": 0,
+    "base": "250.00",
+    "categories": [
+      {
+        "color": 2,
+        "icon": "shopping_cart",
+        "id": "account_account#29",
+        "name": "Supermercado y mercado"
+      },
+      {
+        "color": 9,
+        "icon": "medication",
+        "id": "account_account#35",
+        "name": "Farmacia"
+      }
+    ],
+    "currency": "PEN",
+    "date": "2026-06-06",
+    "fx": null,
+    "id": "account_move#19",
+    "incoming": null,
+    "kind": "expense",
+    "part": null,
+    "partner": null,
+    "partner_id": null,
+    "parts": null,
+    "posted": true,
+    "ref": "Farmacia y mercado",
+    "tags": [],
+    "to_amount": null,
+    "to_currency": null
+  },
+  "tags": [],
+  "tags_inherited": false,
+  "to_account_id": null,
+  "with_partner": null,
+  "with_partner_id": null
+}

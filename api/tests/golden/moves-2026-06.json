@@ -1,0 +1,573 @@
+{
+  "apps": [],
+  "currency": "PEN",
+  "days": [
+    {
+      "date": "2026-06-14",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "89.90",
+          "app": null,
+          "attachments": 0,
+          "base": "89.90",
+          "categories": [
+            {
+              "color": 6,
+              "icon": "bolt",
+              "id": "account_account#44",
+              "name": "Servicios"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-14",
+          "fx": null,
+          "id": "account_move#30",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": false,
+          "ref": "Luz del Sur",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "412.30",
+          "app": null,
+          "attachments": 0,
+          "base": "412.30",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "shopping_cart",
+              "id": "account_account#29",
+              "name": "Supermercado y mercado"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-14",
+          "fx": null,
+          "id": "account_move#5",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Plaza Vea",
+          "tags": [
+            {
+              "color": 1,
+              "id": "account_tag#1",
+              "name": "Viaje a Cusco"
+            }
+          ],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-412.30"
+    },
+    {
+      "date": "2026-06-13",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "5.00",
+          "app": null,
+          "attachments": 0,
+          "base": "5.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-13",
+          "fx": null,
+          "id": "account_move#37",
+          "incoming": null,
+          "kind": "collect",
+          "part": null,
+          "partner": "Carla Ríos",
+          "partner_id": "res_partner#3",
+          "parts": null,
+          "posted": true,
+          "ref": "Carla me pagó",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "Efectivo",
+          "account_icon": "payments",
+          "amount": "48.90",
+          "app": null,
+          "attachments": 0,
+          "base": "48.90",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-13",
+          "fx": null,
+          "id": "account_move#31",
+          "incoming": false,
+          "kind": "unclassified",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Por clasificar",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "5200.00",
+          "app": null,
+          "attachments": 0,
+          "base": "5200.00",
+          "categories": [
+            {
+              "color": 10,
+              "icon": "payments",
+              "id": "account_account#16",
+              "name": "Salario y facturas"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-13",
+          "fx": null,
+          "id": "account_move#4",
+          "incoming": null,
+          "kind": "income",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Sueldo",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "5200.00"
+    },
+    {
+      "date": "2026-06-12",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "25.00",
+          "app": null,
+          "attachments": 0,
+          "base": "25.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-12",
+          "fx": null,
+          "id": "account_move#36",
+          "incoming": null,
+          "kind": "collect",
+          "part": null,
+          "partner": "Sandra Machado",
+          "partner_id": "res_partner#2",
+          "parts": null,
+          "posted": true,
+          "ref": "Sandra me pagó",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "1200.00",
+          "app": null,
+          "attachments": 0,
+          "base": "1200.00",
+          "categories": [
+            {
+              "color": 6,
+              "icon": "key",
+              "id": "account_account#42",
+              "name": "Alquiler"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-12",
+          "fx": null,
+          "id": "account_move#6",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Alquiler",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-1200.00"
+    },
+    {
+      "date": "2026-06-11",
+      "moves": [
+        {
+          "account": "Pagó Mia",
+          "account_icon": null,
+          "amount": "50.00",
+          "app": null,
+          "attachments": 0,
+          "base": "50.00",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "restaurant",
+              "id": "account_account#30",
+              "name": "Restaurantes y delivery"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-11",
+          "fx": null,
+          "id": "account_move#38",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": "Mia Rojas",
+          "partner_id": "res_partner#4",
+          "parts": null,
+          "posted": true,
+          "ref": "Pollada",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "Efectivo",
+          "account_icon": "payments",
+          "amount": "38.50",
+          "app": null,
+          "attachments": 0,
+          "base": "38.50",
+          "categories": [
+            {
+              "color": 4,
+              "icon": "local_taxi",
+              "id": "account_account#49",
+              "name": "Taxi y apps"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-11",
+          "fx": null,
+          "id": "account_move#7",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Taxi al aeropuerto",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-88.50"
+    },
+    {
+      "date": "2026-06-10",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "60.00",
+          "app": null,
+          "attachments": 0,
+          "base": "60.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-10",
+          "fx": null,
+          "id": "account_move#34",
+          "incoming": null,
+          "kind": "lend",
+          "part": null,
+          "partner": "Luis Pérez",
+          "partner_id": "res_partner#1",
+          "parts": null,
+          "posted": true,
+          "ref": "Entradas del concierto",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        },
+        {
+          "account": "Visa Qore",
+          "account_icon": "credit_card",
+          "amount": "186.90",
+          "app": null,
+          "attachments": 0,
+          "base": "186.90",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "restaurant",
+              "id": "account_account#30",
+              "name": "Restaurantes y delivery"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-10",
+          "fx": null,
+          "id": "account_move#8",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Restaurante Central",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-186.90"
+    },
+    {
+      "date": "2026-06-09",
+      "moves": [
+        {
+          "account": "BBVA dólares",
+          "account_icon": "account_balance",
+          "amount": "45.99",
+          "app": null,
+          "attachments": 0,
+          "base": "171.08",
+          "categories": [
+            {
+              "color": 9,
+              "icon": "chair",
+              "id": "account_account#34",
+              "name": "Hogar"
+            }
+          ],
+          "currency": "USD",
+          "date": "2026-06-09",
+          "fx": null,
+          "id": "account_move#20",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Suscripción anual",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-171.08"
+    },
+    {
+      "date": "2026-06-08",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "120.00",
+          "app": null,
+          "attachments": 0,
+          "base": "40.00",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "restaurant",
+              "id": "account_account#30",
+              "name": "Restaurantes y delivery"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-08",
+          "fx": null,
+          "id": "account_move#35",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": "Luis Pérez",
+          "partner_id": "res_partner#1",
+          "parts": null,
+          "posted": true,
+          "ref": "Cena de cumpleaños",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-40.00"
+    },
+    {
+      "date": "2026-06-06",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "250.00",
+          "app": null,
+          "attachments": 0,
+          "base": "250.00",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "shopping_cart",
+              "id": "account_account#29",
+              "name": "Supermercado y mercado"
+            },
+            {
+              "color": 9,
+              "icon": "medication",
+              "id": "account_account#35",
+              "name": "Farmacia"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-06",
+          "fx": null,
+          "id": "account_move#19",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Farmacia y mercado",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-250.00"
+    },
+    {
+      "date": "2026-06-05",
+      "moves": [
+        {
+          "account": "BCP sueldo → Visa Qore",
+          "account_icon": "account_balance",
+          "amount": "400.00",
+          "app": null,
+          "attachments": 0,
+          "base": "400.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-05",
+          "fx": null,
+          "id": "account_move#23",
+          "incoming": null,
+          "kind": "transfer",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Transferencia a Visa Qore",
+          "tags": [],
+          "to_amount": "400.00",
+          "to_currency": "PEN"
+        }
+      ],
+      "total": "0.00"
+    },
+    {
+      "date": "2026-06-03",
+      "moves": [
+        {
+          "account": "BCP sueldo → BBVA dólares",
+          "account_icon": "account_balance",
+          "amount": "375.00",
+          "app": null,
+          "attachments": 0,
+          "base": "375.00",
+          "categories": [],
+          "currency": "PEN",
+          "date": "2026-06-03",
+          "fx": null,
+          "id": "account_move#24",
+          "incoming": null,
+          "kind": "transfer",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Transferencia a BBVA dólares",
+          "tags": [],
+          "to_amount": "100.00",
+          "to_currency": "USD"
+        }
+      ],
+      "total": "0.00"
+    },
+    {
+      "date": "2026-06-01",
+      "moves": [
+        {
+          "account": "Pagos por adelantado",
+          "account_icon": "hourglass_top",
+          "amount": "100.00",
+          "app": null,
+          "attachments": 0,
+          "base": "100.00",
+          "categories": [
+            {
+              "color": 8,
+              "icon": "verified_user",
+              "id": "account_account#54",
+              "name": "Seguro vehicular"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-01",
+          "fx": null,
+          "id": "account_move#29",
+          "incoming": null,
+          "kind": "expense",
+          "part": 4,
+          "partner": null,
+          "partner_id": null,
+          "parts": 12,
+          "posted": true,
+          "ref": "SOAT y seguro",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-100.00"
+    }
+  ],
+  "expense_total": "2448.78",
+  "income_total": "5200.00",
+  "month": "2026-06",
+  "pending_count": 1
+}

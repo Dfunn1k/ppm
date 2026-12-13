@@ -1,0 +1,261 @@
+{
+  "end": "2026-06-15",
+  "groups": [
+    {
+      "amount": "3600.00",
+      "children": [
+        {
+          "amount": "3600.00",
+          "color": 6,
+          "icon": "key",
+          "id": "account_account#42",
+          "name": "Alquiler",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda",
+      "previous": "0.00"
+    },
+    {
+      "amount": "2067.60",
+      "children": [
+        {
+          "amount": "1416.90",
+          "color": 2,
+          "icon": "shopping_cart",
+          "id": "account_account#29",
+          "name": "Supermercado y mercado",
+          "previous": "0",
+          "refunded": "0.00"
+        },
+        {
+          "amount": "650.70",
+          "color": 2,
+          "icon": "restaurant",
+          "id": "account_account#30",
+          "name": "Restaurantes y delivery",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida",
+      "previous": "0.00"
+    },
+    {
+      "amount": "490.91",
+      "children": [
+        {
+          "amount": "420.91",
+          "color": 9,
+          "icon": "chair",
+          "id": "account_account#34",
+          "name": "Hogar",
+          "previous": "0",
+          "refunded": "0.00"
+        },
+        {
+          "amount": "70.00",
+          "color": 9,
+          "icon": "medication",
+          "id": "account_account#35",
+          "name": "Farmacia",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras",
+      "previous": "0.00"
+    },
+    {
+      "amount": "400.00",
+      "children": [
+        {
+          "amount": "400.00",
+          "color": 8,
+          "icon": "verified_user",
+          "id": "account_account#54",
+          "name": "Seguro vehicular",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo",
+      "previous": "0.00"
+    },
+    {
+      "amount": "115.50",
+      "children": [
+        {
+          "amount": "115.50",
+          "color": 4,
+          "icon": "local_taxi",
+          "id": "account_account#49",
+          "name": "Taxi y apps",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte",
+      "previous": "0.00"
+    }
+  ],
+  "kind": "expense",
+  "months": [
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-01",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-02",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "100.00",
+        "0.00"
+      ],
+      "month": "2026-03",
+      "total": "100.00"
+    },
+    {
+      "groups": [
+        "1200.00",
+        "599.20",
+        "0.00",
+        "100.00",
+        "38.50"
+      ],
+      "month": "2026-04",
+      "total": "1937.70"
+    },
+    {
+      "groups": [
+        "1200.00",
+        "599.20",
+        "249.83",
+        "100.00",
+        "38.50"
+      ],
+      "month": "2026-05",
+      "total": "2187.53"
+    },
+    {
+      "groups": [
+        "1200.00",
+        "869.20",
+        "241.08",
+        "100.00",
+        "38.50"
+      ],
+      "month": "2026-06",
+      "total": "2448.78"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-07",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-08",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-09",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-10",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-11",
+      "total": "0.00"
+    },
+    {
+      "groups": [
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00",
+        "0.00"
+      ],
+      "month": "2026-12",
+      "total": "0.00"
+    }
+  ],
+  "period": "2026",
+  "previous": "0.00",
+  "start": "2026-01-01",
+  "total": "6674.01",
+  "unclassified": {
+    "amount": "48.90",
+    "count": 1
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "frequent": [
+    {
+      "color": 10,
+      "icon": "payments",
+      "id": "account_account#16",
+      "name": "Salario y facturas"
+    }
+  ],
+  "groups": [
+    {
+      "children": [
+        {
+          "color": 10,
+          "icon": "payments",
+          "id": "account_account#16",
+          "name": "Salario y facturas"
+        },
+        {
+          "color": 10,
+          "icon": "local_activity",
+          "id": "account_account#17",
+          "name": "Cheques, cupones y vales"
+        },
+        {
+          "color": 10,
+          "icon": "account_balance_wallet",
+          "id": "account_account#18",
+          "name": "Cuotas y subvenciones"
+        },
+        {
+          "color": 10,
+          "icon": "key",
+          "id": "account_account#19",
+          "name": "Ingresos por alquiler"
+        },
+        {
+          "color": 10,
+          "icon": "trending_up",
+          "id": "account_account#20",
+          "name": "Intereses y dividendos"
+        },
+        {
+          "color": 10,
+          "icon": "casino",
+          "id": "account_account#21",
+          "name": "Lotería y apuestas"
+        },
+        {
+          "color": 10,
+          "icon": "family_restroom",
+          "id": "account_account#22",
+          "name": "Pensión alimenticia"
+        },
+        {
+          "color": 10,
+          "icon": "redeem",
+          "id": "account_account#23",
+          "name": "Regalos"
+        },
+        {
+          "color": 10,
+          "icon": "sell",
+          "id": "account_account#24",
+          "name": "Venta"
+        }
+      ],
+      "color": 10,
+      "icon": null,
+      "id": null,
+      "name": "Ingresos"
+    }
+  ]
+}

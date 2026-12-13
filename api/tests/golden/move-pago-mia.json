@@ -1,0 +1,97 @@
+{
+  "account_id": null,
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": null,
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "Por pagar",
+      "account_id": "account_account#4",
+      "amount": "-50.00",
+      "credit": "50.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#79",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": "Mia Rojas",
+      "partner_id": "res_partner#4",
+      "residual": "50.00"
+    },
+    {
+      "account": "Restaurantes y delivery",
+      "account_id": "account_account#30",
+      "amount": "50.00",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "50.00",
+      "line_id": "account_move_line#80",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": false,
+  "paid_by_partner_id": "res_partner#4",
+  "partner_id": null,
+  "plan": null,
+  "rate": null,
+  "settled": [],
+  "splits": [
+    {
+      "amount": "50.00",
+      "category": {
+        "color": 2,
+        "icon": "restaurant",
+        "id": "account_account#30",
+        "name": "Restaurantes y delivery"
+      },
+      "partner": null,
+      "partner_id": null
+    }
+  ],
+  "summary": {
+    "account": "Pagó Mia",
+    "account_icon": null,
+    "amount": "50.00",
+    "app": null,
+    "attachments": 0,
+    "base": "50.00",
+    "categories": [
+      {
+        "color": 2,
+        "icon": "restaurant",
+        "id": "account_account#30",
+        "name": "Restaurantes y delivery"
+      }
+    ],
+    "currency": "PEN",
+    "date": "2026-06-11",
+    "fx": null,
+    "id": "account_move#38",
+    "incoming": null,
+    "kind": "expense",
+    "part": null,
+    "partner": "Mia Rojas",
+    "partner_id": "res_partner#4",
+    "parts": null,
+    "posted": true,
+    "ref": "Pollada",
+    "tags": [],
+    "to_amount": null,
+    "to_currency": null
+  },
+  "tags": [],
+  "tags_inherited": false,
+  "to_account_id": null,
+  "with_partner": null,
+  "with_partner_id": null
+}

@@ -1,0 +1,278 @@
+{
+  "cash": {
+    "diffs": [
+      {
+        "amount": "213.10",
+        "details": [
+          {
+            "amount": "213.10",
+            "name": "Visa Qore"
+          }
+        ],
+        "kind": "card",
+        "other": "186.90",
+        "paid": "400.00"
+      },
+      {
+        "amount": "-8000.00",
+        "details": [
+          {
+            "amount": "-8000.00",
+            "name": "Préstamo personal"
+          }
+        ],
+        "kind": "loan",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "110.00",
+        "details": [
+          {
+            "amount": "100.00",
+            "name": "Luis Pérez"
+          },
+          {
+            "amount": "10.00",
+            "name": "Carla Ríos"
+          }
+        ],
+        "kind": "receivable",
+        "other": "140.00",
+        "paid": "30.00"
+      },
+      {
+        "amount": "-50.00",
+        "details": [
+          {
+            "amount": "-50.00",
+            "name": "Mia Rojas"
+          }
+        ],
+        "kind": "payable",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "-200.00",
+        "details": [
+          {
+            "amount": "-200.00",
+            "name": "Carla Ríos"
+          }
+        ],
+        "kind": "custody",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "-100.00",
+        "details": [],
+        "kind": "prepaid",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "48.90",
+        "details": [],
+        "kind": "suspense",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "8200.00",
+        "details": [],
+        "kind": "opening",
+        "other": null,
+        "paid": null
+      },
+      {
+        "amount": "-24.75",
+        "details": [],
+        "kind": "fx",
+        "other": null,
+        "paid": null
+      }
+    ],
+    "end": "15821.97",
+    "end_date": "2026-06-15",
+    "lines": [
+      {
+        "amount": "5200.00",
+        "direction": "in",
+        "kind": "income",
+        "other": null
+      },
+      {
+        "amount": "-2111.88",
+        "direction": "out",
+        "kind": "expense",
+        "other": "336.90"
+      },
+      {
+        "amount": "-400.00",
+        "direction": "out",
+        "kind": "card",
+        "other": null
+      },
+      {
+        "amount": "30.00",
+        "direction": "in",
+        "kind": "receivable",
+        "other": null
+      },
+      {
+        "amount": "-140.00",
+        "direction": "out",
+        "kind": "receivable",
+        "other": null
+      },
+      {
+        "amount": "-48.90",
+        "direction": "out",
+        "kind": "suspense",
+        "other": null
+      },
+      {
+        "amount": "24.75",
+        "direction": "in",
+        "kind": "fx",
+        "other": null
+      }
+    ],
+    "patrimony": "2751.22",
+    "start": "13268.00",
+    "start_date": "2026-05-31"
+  },
+  "expense": "2448.78",
+  "income": "5200.00",
+  "period": "2026-06",
+  "saved": "2751.22",
+  "savings": [
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-07",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-08",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-09",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-10",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-11",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2025-12",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2026-01",
+      "percent": null
+    },
+    {
+      "expense": "0.00",
+      "income": "0.00",
+      "month": "2026-02",
+      "percent": null
+    },
+    {
+      "expense": "100.00",
+      "income": "0",
+      "month": "2026-03",
+      "percent": null
+    },
+    {
+      "expense": "1937.70",
+      "income": "5200.00",
+      "month": "2026-04",
+      "percent": 63
+    },
+    {
+      "expense": "2187.53",
+      "income": "5200.00",
+      "month": "2026-05",
+      "percent": 58
+    },
+    {
+      "expense": "2448.78",
+      "income": "5200.00",
+      "month": "2026-06",
+      "percent": 53
+    }
+  ],
+  "sources": [
+    {
+      "amount": "5200.00",
+      "color": 10,
+      "icon": "payments",
+      "id": "account_account#16",
+      "name": "Salario y facturas"
+    }
+  ],
+  "uses": [
+    {
+      "amount": "1200.00",
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda"
+    },
+    {
+      "amount": "869.20",
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida"
+    },
+    {
+      "amount": "241.08",
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras"
+    },
+    {
+      "amount": "100.00",
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo"
+    },
+    {
+      "amount": "38.50",
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte"
+    },
+    {
+      "amount": "2751.22",
+      "color": null,
+      "icon": null,
+      "id": null,
+      "name": "Patrimonio"
+    }
+  ]
+}

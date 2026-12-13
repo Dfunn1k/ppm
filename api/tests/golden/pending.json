@@ -1,0 +1,59 @@
+{
+  "activities": [
+    {
+      "account": null,
+      "account_id": null,
+      "date": "2026-06-20",
+      "done_date": null,
+      "id": "mail_activity#1",
+      "late": false,
+      "move": null,
+      "move_id": null,
+      "partner": "Luis Pérez",
+      "partner_id": "res_partner#1",
+      "summary": "Cobrarle a Luis"
+    }
+  ],
+  "late": 0,
+  "notice_days": 3,
+  "notices": [
+    {
+      "account": null,
+      "account_id": null,
+      "amounts": [],
+      "bank_charges": 0,
+      "count": 1,
+      "date": "2026-06-13",
+      "key": "suspense",
+      "kind": "suspense",
+      "late": false,
+      "move_id": "account_move#31",
+      "name": null,
+      "occurrence": null,
+      "partner": null,
+      "partner_id": null,
+      "recurring_id": null,
+      "snooze_until": null
+    },
+    {
+      "account": null,
+      "account_id": null,
+      "amounts": [],
+      "bank_charges": 0,
+      "count": 1,
+      "date": "2026-06-14",
+      "key": "draft",
+      "kind": "draft",
+      "late": false,
+      "move_id": "account_move#30",
+      "name": null,
+      "occurrence": null,
+      "partner": null,
+      "partner_id": null,
+      "recurring_id": null,
+      "snooze_until": null
+    }
+  ],
+  "snoozed": [],
+  "today": "2026-06-15"
+}

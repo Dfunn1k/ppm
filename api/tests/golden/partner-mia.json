@@ -1,0 +1,41 @@
+{
+  "i_owe": [
+    {
+      "amount": "50.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-06-11",
+      "date_maturity": null,
+      "days": 4,
+      "interest": null,
+      "line_id": "account_move_line#79",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#38",
+      "open": "50.00",
+      "part": null,
+      "parts": null,
+      "ref": "Pollada"
+    }
+  ],
+  "keep_since": null,
+  "owes_me": [],
+  "partner": {
+    "email": null,
+    "i_owe": [
+      {
+        "amount": "50.00",
+        "base": "50.00",
+        "book": "50.00",
+        "currency": "PEN"
+      }
+    ],
+    "id": "res_partner#4",
+    "keep": [],
+    "last_date": "2026-06-11",
+    "name": "Mia Rojas",
+    "net": "-50.00",
+    "owes_me": [],
+    "phone": null
+  }
+}

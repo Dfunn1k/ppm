@@ -1,0 +1,48 @@
+{
+  "i_owe": [],
+  "keep_since": "2026-06-15",
+  "owes_me": [
+    {
+      "amount": "15.00",
+      "billed": null,
+      "currency": "PEN",
+      "date": "2026-06-08",
+      "date_maturity": null,
+      "days": 7,
+      "interest": null,
+      "line_id": "account_move_line#74",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "move_id": "account_move#35",
+      "open": "10.00",
+      "part": null,
+      "parts": null,
+      "ref": "Cena de cumpleaños"
+    }
+  ],
+  "partner": {
+    "email": null,
+    "i_owe": [],
+    "id": "res_partner#3",
+    "keep": [
+      {
+        "amount": "200.00",
+        "base": "200.00",
+        "book": "200.00",
+        "currency": "PEN"
+      }
+    ],
+    "last_date": "2026-06-15",
+    "name": "Carla Ríos",
+    "net": "10.00",
+    "owes_me": [
+      {
+        "amount": "10.00",
+        "base": "10.00",
+        "book": "10.00",
+        "currency": "PEN"
+      }
+    ],
+    "phone": null
+  }
+}
