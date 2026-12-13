@@ -1,0 +1,354 @@
+{
+  "frequent": [
+    {
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#30",
+      "name": "Restaurantes y delivery"
+    },
+    {
+      "color": 2,
+      "icon": "shopping_cart",
+      "id": "account_account#29",
+      "name": "Supermercado y mercado"
+    },
+    {
+      "color": 6,
+      "icon": "key",
+      "id": "account_account#42",
+      "name": "Alquiler"
+    },
+    {
+      "color": 4,
+      "icon": "local_taxi",
+      "id": "account_account#49",
+      "name": "Taxi y apps"
+    }
+  ],
+  "groups": [
+    {
+      "children": [
+        {
+          "color": 2,
+          "icon": "shopping_cart",
+          "id": "account_account#29",
+          "name": "Supermercado y mercado"
+        },
+        {
+          "color": 2,
+          "icon": "restaurant",
+          "id": "account_account#30",
+          "name": "Restaurantes y delivery"
+        },
+        {
+          "color": 2,
+          "icon": "local_cafe",
+          "id": "account_account#31",
+          "name": "Cafés y bares"
+        }
+      ],
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida"
+    },
+    {
+      "children": [
+        {
+          "color": 9,
+          "icon": "apparel",
+          "id": "account_account#32",
+          "name": "Ropa y calzado"
+        },
+        {
+          "color": 9,
+          "icon": "devices",
+          "id": "account_account#33",
+          "name": "Electrónica"
+        },
+        {
+          "color": 9,
+          "icon": "chair",
+          "id": "account_account#34",
+          "name": "Hogar"
+        },
+        {
+          "color": 9,
+          "icon": "medication",
+          "id": "account_account#35",
+          "name": "Farmacia"
+        },
+        {
+          "color": 9,
+          "icon": "spa",
+          "id": "account_account#36",
+          "name": "Salud y belleza"
+        },
+        {
+          "color": 9,
+          "icon": "construction",
+          "id": "account_account#37",
+          "name": "Papelería y herramientas"
+        },
+        {
+          "color": 9,
+          "icon": "diamond",
+          "id": "account_account#38",
+          "name": "Joyería y accesorios"
+        },
+        {
+          "color": 9,
+          "icon": "redeem",
+          "id": "account_account#39",
+          "name": "Regalos"
+        },
+        {
+          "color": 9,
+          "icon": "child_care",
+          "id": "account_account#40",
+          "name": "Niños"
+        },
+        {
+          "color": 9,
+          "icon": "pets",
+          "id": "account_account#41",
+          "name": "Mascotas y animales"
+        }
+      ],
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras"
+    },
+    {
+      "children": [
+        {
+          "color": 6,
+          "icon": "key",
+          "id": "account_account#42",
+          "name": "Alquiler"
+        },
+        {
+          "color": 6,
+          "icon": "real_estate_agent",
+          "id": "account_account#43",
+          "name": "Hipoteca"
+        },
+        {
+          "color": 6,
+          "icon": "bolt",
+          "id": "account_account#44",
+          "name": "Servicios"
+        },
+        {
+          "color": 6,
+          "icon": "handyman",
+          "id": "account_account#45",
+          "name": "Mantenimiento"
+        },
+        {
+          "color": 6,
+          "icon": "shield",
+          "id": "account_account#46",
+          "name": "Seguros de propiedad"
+        },
+        {
+          "color": 6,
+          "icon": "receipt_long",
+          "id": "account_account#47",
+          "name": "Impuestos de propiedad"
+        }
+      ],
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda"
+    },
+    {
+      "children": [
+        {
+          "color": 4,
+          "icon": "directions_bus",
+          "id": "account_account#48",
+          "name": "Transporte público"
+        },
+        {
+          "color": 4,
+          "icon": "local_taxi",
+          "id": "account_account#49",
+          "name": "Taxi y apps"
+        },
+        {
+          "color": 4,
+          "icon": "flight",
+          "id": "account_account#50",
+          "name": "Viajes largos"
+        }
+      ],
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte"
+    },
+    {
+      "children": [
+        {
+          "color": 8,
+          "icon": "local_gas_station",
+          "id": "account_account#51",
+          "name": "Combustible"
+        },
+        {
+          "color": 8,
+          "icon": "local_parking",
+          "id": "account_account#52",
+          "name": "Estacionamiento y peajes"
+        },
+        {
+          "color": 8,
+          "icon": "car_repair",
+          "id": "account_account#53",
+          "name": "Mantenimiento"
+        },
+        {
+          "color": 8,
+          "icon": "verified_user",
+          "id": "account_account#54",
+          "name": "Seguro vehicular"
+        }
+      ],
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo"
+    },
+    {
+      "children": [
+        {
+          "color": 5,
+          "icon": "health_and_safety",
+          "id": "account_account#55",
+          "name": "Salud"
+        },
+        {
+          "color": 5,
+          "icon": "fitness_center",
+          "id": "account_account#56",
+          "name": "Deporte"
+        },
+        {
+          "color": 5,
+          "icon": "school",
+          "id": "account_account#57",
+          "name": "Educación"
+        },
+        {
+          "color": 5,
+          "icon": "live_tv",
+          "id": "account_account#58",
+          "name": "Streaming y suscripciones"
+        },
+        {
+          "color": 5,
+          "icon": "confirmation_number",
+          "id": "account_account#59",
+          "name": "Eventos"
+        },
+        {
+          "color": 5,
+          "icon": "luggage",
+          "id": "account_account#60",
+          "name": "Viajes"
+        },
+        {
+          "color": 5,
+          "icon": "palette",
+          "id": "account_account#61",
+          "name": "Hobbies"
+        },
+        {
+          "color": 5,
+          "icon": "volunteer_activism",
+          "id": "account_account#62",
+          "name": "Donaciones"
+        }
+      ],
+      "color": 5,
+      "icon": "celebration",
+      "id": "account_account#13",
+      "name": "Vida y entretenimiento"
+    },
+    {
+      "children": [
+        {
+          "color": 11,
+          "icon": "smartphone",
+          "id": "account_account#63",
+          "name": "Celular"
+        },
+        {
+          "color": 11,
+          "icon": "wifi",
+          "id": "account_account#64",
+          "name": "Internet"
+        },
+        {
+          "color": 11,
+          "icon": "apps",
+          "id": "account_account#65",
+          "name": "Software y apps"
+        }
+      ],
+      "color": 11,
+      "icon": "wifi",
+      "id": "account_account#14",
+      "name": "Comunicaciones"
+    },
+    {
+      "children": [
+        {
+          "color": 1,
+          "icon": "percent",
+          "id": "account_account#66",
+          "name": "Comisiones bancarias"
+        },
+        {
+          "color": 1,
+          "icon": "trending_up",
+          "id": "account_account#67",
+          "name": "Intereses"
+        },
+        {
+          "color": 1,
+          "icon": "shield",
+          "id": "account_account#68",
+          "name": "Seguros"
+        },
+        {
+          "color": 1,
+          "icon": "gavel",
+          "id": "account_account#69",
+          "name": "Impuestos y multas"
+        }
+      ],
+      "color": 1,
+      "icon": "account_balance",
+      "id": "account_account#15",
+      "name": "Gastos financieros"
+    },
+    {
+      "children": [
+        {
+          "color": 0,
+          "icon": "balance",
+          "id": "account_account#26",
+          "name": "Ajuste"
+        }
+      ],
+      "color": 0,
+      "icon": null,
+      "id": null,
+      "name": "Otras"
+    }
+  ]
+}

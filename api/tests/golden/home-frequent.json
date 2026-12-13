@@ -1,0 +1,54 @@
+[
+  {
+    "account": "BCP sueldo",
+    "account_id": "account_account#72",
+    "amount": "412.30",
+    "category": "Supermercado y mercado",
+    "category_id": "account_account#29",
+    "color": 2,
+    "count": 3,
+    "currency": "PEN",
+    "icon": "shopping_cart",
+    "last": "2026-06-14",
+    "ref": "Plaza Vea"
+  },
+  {
+    "account": "BCP sueldo",
+    "account_id": "account_account#72",
+    "amount": "1200.00",
+    "category": "Alquiler",
+    "category_id": "account_account#42",
+    "color": 6,
+    "count": 3,
+    "currency": "PEN",
+    "icon": "key",
+    "last": "2026-06-12",
+    "ref": "Alquiler"
+  },
+  {
+    "account": "Efectivo",
+    "account_id": "account_account#2",
+    "amount": "38.50",
+    "category": "Taxi y apps",
+    "category_id": "account_account#49",
+    "color": 4,
+    "count": 3,
+    "currency": "PEN",
+    "icon": "local_taxi",
+    "last": "2026-06-11",
+    "ref": "Taxi al aeropuerto"
+  },
+  {
+    "account": "Visa Qore",
+    "account_id": "account_account#74",
+    "amount": "186.90",
+    "category": "Restaurantes y delivery",
+    "category_id": "account_account#30",
+    "color": 2,
+    "count": 3,
+    "currency": "PEN",
+    "icon": "restaurant",
+    "last": "2026-06-10",
+    "ref": "Restaurante Central"
+  }
+]

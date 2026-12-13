@@ -1,0 +1,96 @@
+{
+  "apps": [],
+  "currency": "PEN",
+  "days": [
+    {
+      "date": "2026-06-14",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "412.30",
+          "app": null,
+          "attachments": 0,
+          "base": "412.30",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "shopping_cart",
+              "id": "account_account#29",
+              "name": "Supermercado y mercado"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-14",
+          "fx": null,
+          "id": "account_move#5",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Plaza Vea",
+          "tags": [
+            {
+              "color": 1,
+              "id": "account_tag#1",
+              "name": "Viaje a Cusco"
+            }
+          ],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-412.30"
+    },
+    {
+      "date": "2026-06-06",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "250.00",
+          "app": null,
+          "attachments": 0,
+          "base": "250.00",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "shopping_cart",
+              "id": "account_account#29",
+              "name": "Supermercado y mercado"
+            },
+            {
+              "color": 9,
+              "icon": "medication",
+              "id": "account_account#35",
+              "name": "Farmacia"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-06",
+          "fx": null,
+          "id": "account_move#19",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": null,
+          "partner_id": null,
+          "parts": null,
+          "posted": true,
+          "ref": "Farmacia y mercado",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-250.00"
+    }
+  ],
+  "expense_total": "662.30",
+  "income_total": "0.00",
+  "month": "2026-06",
+  "pending_count": 0
+}

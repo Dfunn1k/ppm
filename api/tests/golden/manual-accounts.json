@@ -1,0 +1,587 @@
+[
+  {
+    "color": null,
+    "icon": "account_balance",
+    "id": "account_account#72",
+    "name": "BCP sueldo",
+    "partner_required": false,
+    "role": null,
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "event_repeat",
+    "id": "account_account#25",
+    "name": "Cuotas por venir",
+    "partner_required": false,
+    "role": "installments",
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "payments",
+    "id": "account_account#2",
+    "name": "Efectivo",
+    "partner_required": false,
+    "role": null,
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "hourglass_top",
+    "id": "account_account#27",
+    "name": "Pagos por adelantado",
+    "partner_required": false,
+    "role": "prepaid",
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "inbox",
+    "id": "account_account#6",
+    "name": "Por clasificar",
+    "partner_required": false,
+    "role": "suspense",
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "call_received",
+    "id": "account_account#3",
+    "name": "Por cobrar",
+    "partner_required": true,
+    "role": "receivable",
+    "type": "asset"
+  },
+  {
+    "color": null,
+    "icon": "hourglass_bottom",
+    "id": "account_account#28",
+    "name": "Cobrado por adelantado",
+    "partner_required": false,
+    "role": "unearned",
+    "type": "liability"
+  },
+  {
+    "color": null,
+    "icon": "volunteer_activism",
+    "id": "account_account#5",
+    "name": "Plata que guardo de otros",
+    "partner_required": true,
+    "role": "custody",
+    "type": "liability"
+  },
+  {
+    "color": null,
+    "icon": "call_made",
+    "id": "account_account#4",
+    "name": "Por pagar",
+    "partner_required": true,
+    "role": "payable",
+    "type": "liability"
+  },
+  {
+    "color": null,
+    "icon": "real_estate_agent",
+    "id": "account_account#75",
+    "name": "Préstamo personal",
+    "partner_required": false,
+    "role": null,
+    "type": "liability"
+  },
+  {
+    "color": null,
+    "icon": "credit_card",
+    "id": "account_account#74",
+    "name": "Visa Qore",
+    "partner_required": false,
+    "role": null,
+    "type": "liability"
+  },
+  {
+    "color": 0,
+    "icon": "balance",
+    "id": "account_account#26",
+    "name": "Ajuste",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 2,
+    "icon": "local_cafe",
+    "id": "account_account#31",
+    "name": "Cafés y bares",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 2,
+    "icon": "restaurant",
+    "id": "account_account#30",
+    "name": "Restaurantes y delivery",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 2,
+    "icon": "shopping_cart",
+    "id": "account_account#29",
+    "name": "Supermercado y mercado",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "devices",
+    "id": "account_account#33",
+    "name": "Electrónica",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "medication",
+    "id": "account_account#35",
+    "name": "Farmacia",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "chair",
+    "id": "account_account#34",
+    "name": "Hogar",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "diamond",
+    "id": "account_account#38",
+    "name": "Joyería y accesorios",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "pets",
+    "id": "account_account#41",
+    "name": "Mascotas y animales",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "child_care",
+    "id": "account_account#40",
+    "name": "Niños",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "construction",
+    "id": "account_account#37",
+    "name": "Papelería y herramientas",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "redeem",
+    "id": "account_account#39",
+    "name": "Regalos",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "apparel",
+    "id": "account_account#32",
+    "name": "Ropa y calzado",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 9,
+    "icon": "spa",
+    "id": "account_account#36",
+    "name": "Salud y belleza",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 11,
+    "icon": "smartphone",
+    "id": "account_account#63",
+    "name": "Celular",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 11,
+    "icon": "wifi",
+    "id": "account_account#64",
+    "name": "Internet",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 11,
+    "icon": "apps",
+    "id": "account_account#65",
+    "name": "Software y apps",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "percent",
+    "id": "account_account#66",
+    "name": "Comisiones bancarias",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "currency_exchange",
+    "id": "account_account#71",
+    "name": "Costo del cambio",
+    "partner_required": false,
+    "role": "fx_loss",
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "money_off",
+    "id": "account_account#70",
+    "name": "Deudas incobrables",
+    "partner_required": false,
+    "role": "bad_debt",
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "gavel",
+    "id": "account_account#69",
+    "name": "Impuestos y multas",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "trending_up",
+    "id": "account_account#67",
+    "name": "Intereses",
+    "partner_required": false,
+    "role": "interest",
+    "type": "expense"
+  },
+  {
+    "color": 1,
+    "icon": "shield",
+    "id": "account_account#68",
+    "name": "Seguros",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 4,
+    "icon": "local_taxi",
+    "id": "account_account#49",
+    "name": "Taxi y apps",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 4,
+    "icon": "directions_bus",
+    "id": "account_account#48",
+    "name": "Transporte público",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 4,
+    "icon": "flight",
+    "id": "account_account#50",
+    "name": "Viajes largos",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 8,
+    "icon": "local_gas_station",
+    "id": "account_account#51",
+    "name": "Combustible",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 8,
+    "icon": "local_parking",
+    "id": "account_account#52",
+    "name": "Estacionamiento y peajes",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 8,
+    "icon": "car_repair",
+    "id": "account_account#53",
+    "name": "Mantenimiento",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 8,
+    "icon": "verified_user",
+    "id": "account_account#54",
+    "name": "Seguro vehicular",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "fitness_center",
+    "id": "account_account#56",
+    "name": "Deporte",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "volunteer_activism",
+    "id": "account_account#62",
+    "name": "Donaciones",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "school",
+    "id": "account_account#57",
+    "name": "Educación",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "confirmation_number",
+    "id": "account_account#59",
+    "name": "Eventos",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "palette",
+    "id": "account_account#61",
+    "name": "Hobbies",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "health_and_safety",
+    "id": "account_account#55",
+    "name": "Salud",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "live_tv",
+    "id": "account_account#58",
+    "name": "Streaming y suscripciones",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 5,
+    "icon": "luggage",
+    "id": "account_account#60",
+    "name": "Viajes",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "key",
+    "id": "account_account#42",
+    "name": "Alquiler",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "real_estate_agent",
+    "id": "account_account#43",
+    "name": "Hipoteca",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "receipt_long",
+    "id": "account_account#47",
+    "name": "Impuestos de propiedad",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "handyman",
+    "id": "account_account#45",
+    "name": "Mantenimiento",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "shield",
+    "id": "account_account#46",
+    "name": "Seguros de propiedad",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 6,
+    "icon": "bolt",
+    "id": "account_account#44",
+    "name": "Servicios",
+    "partner_required": false,
+    "role": null,
+    "type": "expense"
+  },
+  {
+    "color": 10,
+    "icon": "local_activity",
+    "id": "account_account#17",
+    "name": "Cheques, cupones y vales",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "account_balance_wallet",
+    "id": "account_account#18",
+    "name": "Cuotas y subvenciones",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "currency_exchange",
+    "id": "account_account#7",
+    "name": "Ganancia por tipo de cambio",
+    "partner_required": false,
+    "role": "fx_gain",
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "key",
+    "id": "account_account#19",
+    "name": "Ingresos por alquiler",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "trending_up",
+    "id": "account_account#20",
+    "name": "Intereses y dividendos",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "casino",
+    "id": "account_account#21",
+    "name": "Lotería y apuestas",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "family_restroom",
+    "id": "account_account#22",
+    "name": "Pensión alimenticia",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "redeem",
+    "id": "account_account#23",
+    "name": "Regalos",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "payments",
+    "id": "account_account#16",
+    "name": "Salario y facturas",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  },
+  {
+    "color": 10,
+    "icon": "sell",
+    "id": "account_account#24",
+    "name": "Venta",
+    "partner_required": false,
+    "role": null,
+    "type": "income"
+  }
+]

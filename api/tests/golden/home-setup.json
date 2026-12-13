@@ -1,0 +1,32 @@
+{
+  "account_id": null,
+  "accounts": [
+    {
+      "amount": "185.60",
+      "currency": "PEN",
+      "icon": "payments",
+      "id": "account_account#2",
+      "name": "Efectivo",
+      "shown": true,
+      "subtitle": null
+    },
+    {
+      "amount": "12438.10",
+      "currency": "PEN",
+      "icon": "account_balance",
+      "id": "account_account#72",
+      "name": "BCP sueldo",
+      "shown": true,
+      "subtitle": "Ahorros en soles"
+    },
+    {
+      "amount": "854.01",
+      "currency": "USD",
+      "icon": "account_balance",
+      "id": "account_account#73",
+      "name": "BBVA dólares",
+      "shown": true,
+      "subtitle": "Ahorros en dólares"
+    }
+  ]
+}

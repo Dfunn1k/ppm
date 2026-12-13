@@ -1,0 +1,264 @@
+{
+  "accounts": [
+    {
+      "amount": "185.60",
+      "base": "185.60",
+      "currency": "PEN",
+      "icon": "payments",
+      "id": "account_account#2",
+      "name": "Efectivo"
+    },
+    {
+      "amount": "12438.10",
+      "base": "12438.10",
+      "currency": "PEN",
+      "icon": "account_balance",
+      "id": "account_account#72",
+      "name": "BCP sueldo"
+    },
+    {
+      "amount": "854.01",
+      "base": "3198.27",
+      "currency": "USD",
+      "icon": "account_balance",
+      "id": "account_account#73",
+      "name": "BBVA dólares"
+    }
+  ],
+  "currency": "PEN",
+  "custody_total": "200.00",
+  "expense_total": "2448.78",
+  "foreign": [
+    {
+      "amount": "854.01",
+      "currency": "USD",
+      "rate": "3.745000",
+      "rate_date": "2026-06-12",
+      "stale": false
+    }
+  ],
+  "have_total": "18210.04",
+  "income_total": "5200.00",
+  "month": "2026-06",
+  "overdue_pending": 1,
+  "owe_total": "9709.70",
+  "real_total": "8300.34",
+  "recent": [
+    {
+      "account": "BCP sueldo",
+      "account_icon": "account_balance",
+      "amount": "89.90",
+      "app": null,
+      "attachments": 0,
+      "base": "89.90",
+      "categories": [
+        {
+          "color": 6,
+          "icon": "bolt",
+          "id": "account_account#44",
+          "name": "Servicios"
+        }
+      ],
+      "currency": "PEN",
+      "date": "2026-06-14",
+      "fx": null,
+      "id": "account_move#30",
+      "incoming": null,
+      "kind": "expense",
+      "part": null,
+      "partner": null,
+      "partner_id": null,
+      "parts": null,
+      "posted": false,
+      "ref": "Luz del Sur",
+      "tags": [],
+      "to_amount": null,
+      "to_currency": null
+    },
+    {
+      "account": "BCP sueldo",
+      "account_icon": "account_balance",
+      "amount": "412.30",
+      "app": null,
+      "attachments": 0,
+      "base": "412.30",
+      "categories": [
+        {
+          "color": 2,
+          "icon": "shopping_cart",
+          "id": "account_account#29",
+          "name": "Supermercado y mercado"
+        }
+      ],
+      "currency": "PEN",
+      "date": "2026-06-14",
+      "fx": null,
+      "id": "account_move#5",
+      "incoming": null,
+      "kind": "expense",
+      "part": null,
+      "partner": null,
+      "partner_id": null,
+      "parts": null,
+      "posted": true,
+      "ref": "Plaza Vea",
+      "tags": [
+        {
+          "color": 1,
+          "id": "account_tag#1",
+          "name": "Viaje a Cusco"
+        }
+      ],
+      "to_amount": null,
+      "to_currency": null
+    },
+    {
+      "account": "BCP sueldo",
+      "account_icon": "account_balance",
+      "amount": "5.00",
+      "app": null,
+      "attachments": 0,
+      "base": "5.00",
+      "categories": [],
+      "currency": "PEN",
+      "date": "2026-06-13",
+      "fx": null,
+      "id": "account_move#37",
+      "incoming": null,
+      "kind": "collect",
+      "part": null,
+      "partner": "Carla Ríos",
+      "partner_id": "res_partner#3",
+      "parts": null,
+      "posted": true,
+      "ref": "Carla me pagó",
+      "tags": [],
+      "to_amount": null,
+      "to_currency": null
+    },
+    {
+      "account": "Efectivo",
+      "account_icon": "payments",
+      "amount": "48.90",
+      "app": null,
+      "attachments": 0,
+      "base": "48.90",
+      "categories": [],
+      "currency": "PEN",
+      "date": "2026-06-13",
+      "fx": null,
+      "id": "account_move#31",
+      "incoming": false,
+      "kind": "unclassified",
+      "part": null,
+      "partner": null,
+      "partner_id": null,
+      "parts": null,
+      "posted": true,
+      "ref": "Por clasificar",
+      "tags": [],
+      "to_amount": null,
+      "to_currency": null
+    },
+    {
+      "account": "BCP sueldo",
+      "account_icon": "account_balance",
+      "amount": "5200.00",
+      "app": null,
+      "attachments": 0,
+      "base": "5200.00",
+      "categories": [
+        {
+          "color": 10,
+          "icon": "payments",
+          "id": "account_account#16",
+          "name": "Salario y facturas"
+        }
+      ],
+      "currency": "PEN",
+      "date": "2026-06-13",
+      "fx": null,
+      "id": "account_move#4",
+      "incoming": null,
+      "kind": "income",
+      "part": null,
+      "partner": null,
+      "partner_id": null,
+      "parts": null,
+      "posted": true,
+      "ref": "Sueldo",
+      "tags": [],
+      "to_amount": null,
+      "to_currency": null
+    },
+    {
+      "account": "BCP sueldo",
+      "account_icon": "account_balance",
+      "amount": "25.00",
+      "app": null,
+      "attachments": 0,
+      "base": "25.00",
+      "categories": [],
+      "currency": "PEN",
+      "date": "2026-06-12",
+      "fx": null,
+      "id": "account_move#36",
+      "incoming": null,
+      "kind": "collect",
+      "part": null,
+      "partner": "Sandra Machado",
+      "partner_id": "res_partner#2",
+      "parts": null,
+      "posted": true,
+      "ref": "Sandra me pagó",
+      "tags": [],
+      "to_amount": null,
+      "to_currency": null
+    }
+  ],
+  "saved": "2751.22",
+  "saved_percent": 53,
+  "top": [
+    {
+      "amount": "1200.00",
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda",
+      "share": 49
+    },
+    {
+      "amount": "869.20",
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida",
+      "share": 35
+    },
+    {
+      "amount": "241.08",
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras",
+      "share": 10
+    },
+    {
+      "amount": "100.00",
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo",
+      "share": 4
+    },
+    {
+      "amount": "38.50",
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte",
+      "share": 2
+    }
+  ],
+  "unclassified": 1
+}

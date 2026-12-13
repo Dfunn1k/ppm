@@ -1,0 +1,148 @@
+{
+  "configured": true,
+  "country": "PE",
+  "currencies": [
+    "PEN",
+    "USD"
+  ],
+  "currency": "PEN",
+  "email": "<correo>",
+  "formats": [
+    {
+      "code": "PEN",
+      "decimals": 2,
+      "symbol": "S/"
+    },
+    {
+      "code": "USD",
+      "decimals": 2,
+      "symbol": "US$"
+    }
+  ],
+  "google_email": null,
+  "has_password": true,
+  "home_account_id": null,
+  "home_layout": [
+    {
+      "id": "pending",
+      "size": "m"
+    },
+    {
+      "id": "cards",
+      "size": "s"
+    },
+    {
+      "id": "budget",
+      "size": "s"
+    },
+    {
+      "id": "people",
+      "size": "m"
+    },
+    {
+      "id": "loans",
+      "size": "m"
+    },
+    {
+      "id": "networth",
+      "size": "l"
+    },
+    {
+      "id": "category",
+      "ref": "account_account#29",
+      "size": "m"
+    },
+    {
+      "id": "tag",
+      "period": "year",
+      "ref": "account_tag#1",
+      "size": "m"
+    },
+    {
+      "id": "upcoming",
+      "size": "m"
+    }
+  ],
+  "home_layout_custom": true,
+  "icons": [
+    "account_balance",
+    "account_balance_wallet",
+    "apparel",
+    "apps",
+    "balance",
+    "bolt",
+    "call_made",
+    "call_received",
+    "car_repair",
+    "casino",
+    "celebration",
+    "chair",
+    "child_care",
+    "confirmation_number",
+    "construction",
+    "credit_card",
+    "currency_exchange",
+    "devices",
+    "diamond",
+    "directions_bus",
+    "directions_car",
+    "event_repeat",
+    "family_restroom",
+    "fitness_center",
+    "flag",
+    "flight",
+    "gavel",
+    "handyman",
+    "health_and_safety",
+    "home",
+    "hourglass_bottom",
+    "hourglass_top",
+    "inbox",
+    "key",
+    "live_tv",
+    "local_activity",
+    "local_cafe",
+    "local_gas_station",
+    "local_parking",
+    "local_taxi",
+    "luggage",
+    "medication",
+    "money_off",
+    "palette",
+    "payments",
+    "percent",
+    "pets",
+    "real_estate_agent",
+    "receipt_long",
+    "redeem",
+    "restaurant",
+    "school",
+    "sell",
+    "shield",
+    "shopping_bag",
+    "shopping_cart",
+    "smartphone",
+    "spa",
+    "trending_up",
+    "verified_user",
+    "volunteer_activism",
+    "wifi"
+  ],
+  "id": "<gabi>",
+  "is_admin": false,
+  "lang": "es-PE",
+  "lock_date": "2026-03-31",
+  "name": "Gabi Salas",
+  "notice_days": 3,
+  "shortcut_hints": true,
+  "shortcuts": {
+    "edit": "e",
+    "help": "?",
+    "register": "n",
+    "search": "/"
+  },
+  "tz": "America/Lima",
+  "ui_accent": "tinta",
+  "ui_private": false,
+  "ui_theme": "system"
+}

@@ -1,0 +1,32 @@
+{
+  "account_id": "account_account#75",
+  "active": true,
+  "bank": "Interbank",
+  "currency": "PEN",
+  "debt": "8000.00",
+  "left_count": 18,
+  "name": "Préstamo personal",
+  "next": {
+    "date": "2026-07-15",
+    "move_id": null,
+    "occurrence": "2026-07-15",
+    "parts": [
+      {
+        "amount": "420.00",
+        "name": "Capital"
+      },
+      {
+        "amount": "95.00",
+        "name": "Interés"
+      }
+    ],
+    "posted": false,
+    "total": "515.00"
+  },
+  "paid": [],
+  "paid_count": 0,
+  "pay_account": "BCP sueldo",
+  "pay_account_id": "account_account#72",
+  "recurring_id": "account_recurring#3",
+  "start_debt": "8000.00"
+}

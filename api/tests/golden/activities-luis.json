@@ -1,0 +1,15 @@
+[
+  {
+    "account": null,
+    "account_id": null,
+    "date": "2026-06-20",
+    "done_date": null,
+    "id": "mail_activity#1",
+    "late": false,
+    "move": null,
+    "move_id": null,
+    "partner": "Luis Pérez",
+    "partner_id": "res_partner#1",
+    "summary": "Cobrarle a Luis"
+  }
+]

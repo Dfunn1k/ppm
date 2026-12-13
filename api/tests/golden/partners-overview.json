@@ -1,0 +1,80 @@
+{
+  "currency": "PEN",
+  "i_owe_total": "50.00",
+  "keep_total": "200.00",
+  "owes_me_total": "290.00",
+  "people": [
+    {
+      "email": null,
+      "i_owe": [],
+      "id": "res_partner#3",
+      "keep": [
+        {
+          "amount": "200.00",
+          "base": "200.00",
+          "book": "200.00",
+          "currency": "PEN"
+        }
+      ],
+      "last_date": "2026-06-15",
+      "name": "Carla Ríos",
+      "net": "10.00",
+      "owes_me": [
+        {
+          "amount": "10.00",
+          "base": "10.00",
+          "book": "10.00",
+          "currency": "PEN"
+        }
+      ],
+      "phone": null
+    },
+    {
+      "email": null,
+      "i_owe": [],
+      "id": "res_partner#1",
+      "keep": [],
+      "last_date": "2026-06-10",
+      "name": "Luis Pérez",
+      "net": "280.00",
+      "owes_me": [
+        {
+          "amount": "280.00",
+          "base": "280.00",
+          "book": "280.00",
+          "currency": "PEN"
+        }
+      ],
+      "phone": null
+    },
+    {
+      "email": null,
+      "i_owe": [
+        {
+          "amount": "50.00",
+          "base": "50.00",
+          "book": "50.00",
+          "currency": "PEN"
+        }
+      ],
+      "id": "res_partner#4",
+      "keep": [],
+      "last_date": "2026-06-11",
+      "name": "Mia Rojas",
+      "net": "-50.00",
+      "owes_me": [],
+      "phone": null
+    },
+    {
+      "email": null,
+      "i_owe": [],
+      "id": "res_partner#2",
+      "keep": [],
+      "last_date": "2026-06-12",
+      "name": "Sandra Machado",
+      "net": "0.00",
+      "owes_me": [],
+      "phone": null
+    }
+  ]
+}

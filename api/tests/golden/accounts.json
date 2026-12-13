@@ -1,0 +1,245 @@
+{
+  "currency": "PEN",
+  "custody": [
+    {
+      "balances": [
+        {
+          "amount": "200.00",
+          "base": "200.00",
+          "book": "200.00",
+          "currency": "PEN"
+        }
+      ],
+      "base_total": "200.00",
+      "partner_id": "res_partner#3",
+      "partner_name": "Carla Ríos"
+    }
+  ],
+  "custody_total": "200.00",
+  "have": [
+    {
+      "balances": [
+        {
+          "amount": "185.60",
+          "base": "185.60",
+          "book": "185.60",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "185.60",
+      "card": null,
+      "currency": "PEN",
+      "icon": "payments",
+      "id": "account_account#2",
+      "kind": "cash",
+      "name": "Efectivo",
+      "partners": null,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "290.00",
+          "base": "290.00",
+          "book": "290.00",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "290.00",
+      "card": null,
+      "currency": null,
+      "icon": "call_received",
+      "id": "account_account#3",
+      "kind": "receivable",
+      "name": "Por cobrar",
+      "partners": 2,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "48.90",
+          "base": "48.90",
+          "book": "48.90",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "48.90",
+      "card": null,
+      "currency": null,
+      "icon": "inbox",
+      "id": "account_account#6",
+      "kind": "suspense",
+      "name": "Por clasificar",
+      "partners": null,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "1249.17",
+          "base": "1249.17",
+          "book": "1249.17",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "1249.17",
+      "card": null,
+      "currency": null,
+      "icon": "event_repeat",
+      "id": "account_account#25",
+      "kind": "installments",
+      "name": "Cuotas por venir",
+      "partners": null,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "800.00",
+          "base": "800.00",
+          "book": "800.00",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "800.00",
+      "card": null,
+      "currency": "PEN",
+      "icon": "hourglass_top",
+      "id": "account_account#27",
+      "kind": "prepaid",
+      "name": "Pagos por adelantado",
+      "partners": null,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "12438.10",
+          "base": "12438.10",
+          "book": "12438.10",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "12438.10",
+      "card": null,
+      "currency": "PEN",
+      "icon": "account_balance",
+      "id": "account_account#72",
+      "kind": "bank",
+      "name": "BCP sueldo",
+      "partners": null,
+      "subtitle": "Ahorros en soles"
+    },
+    {
+      "balances": [
+        {
+          "amount": "854.01",
+          "base": "3198.27",
+          "book": "3163.92",
+          "currency": "USD"
+        }
+      ],
+      "bank": null,
+      "base_total": "3198.27",
+      "card": null,
+      "currency": "USD",
+      "icon": "account_balance",
+      "id": "account_account#73",
+      "kind": "bank",
+      "name": "BBVA dólares",
+      "partners": null,
+      "subtitle": "Ahorros en dólares"
+    }
+  ],
+  "have_total": "18210.04",
+  "owe": [
+    {
+      "balances": [
+        {
+          "amount": "-50.00",
+          "base": "-50.00",
+          "book": "-50.00",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "-50.00",
+      "card": null,
+      "currency": null,
+      "icon": "call_made",
+      "id": "account_account#4",
+      "kind": "payable",
+      "name": "Por pagar",
+      "partners": 1,
+      "subtitle": null
+    },
+    {
+      "balances": [
+        {
+          "amount": "-1659.70",
+          "base": "-1659.70",
+          "book": "-1659.70",
+          "currency": "PEN"
+        }
+      ],
+      "bank": null,
+      "base_total": "-1659.70",
+      "card": {
+        "closing_day": 20,
+        "date_due": null,
+        "last_closing": "2026-05-20",
+        "to_pay": [
+          {
+            "amount": "223.63",
+            "currency": "PEN"
+          }
+        ]
+      },
+      "currency": null,
+      "icon": "credit_card",
+      "id": "account_account#74",
+      "kind": "card",
+      "name": "Visa Qore",
+      "partners": null,
+      "subtitle": "Visa •••• 4417"
+    },
+    {
+      "balances": [
+        {
+          "amount": "-8000.00",
+          "base": "-8000.00",
+          "book": "-8000.00",
+          "currency": "PEN"
+        }
+      ],
+      "bank": "Interbank",
+      "base_total": "-8000.00",
+      "card": null,
+      "currency": "PEN",
+      "icon": "real_estate_agent",
+      "id": "account_account#75",
+      "kind": "loan",
+      "name": "Préstamo personal",
+      "partners": null,
+      "subtitle": "Préstamo en soles"
+    }
+  ],
+  "owe_total": "9709.70",
+  "rates": [
+    {
+      "buy": "3.745000",
+      "currency": "USD",
+      "date": "2026-06-12",
+      "sell": "3.760000",
+      "stale": false
+    }
+  ],
+  "real_total": "8300.34"
+}

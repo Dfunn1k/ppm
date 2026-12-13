@@ -1,0 +1,47 @@
+{
+  "apps": [],
+  "currency": "PEN",
+  "days": [
+    {
+      "date": "2026-06-08",
+      "moves": [
+        {
+          "account": "BCP sueldo",
+          "account_icon": "account_balance",
+          "amount": "120.00",
+          "app": null,
+          "attachments": 0,
+          "base": "40.00",
+          "categories": [
+            {
+              "color": 2,
+              "icon": "restaurant",
+              "id": "account_account#30",
+              "name": "Restaurantes y delivery"
+            }
+          ],
+          "currency": "PEN",
+          "date": "2026-06-08",
+          "fx": null,
+          "id": "account_move#35",
+          "incoming": null,
+          "kind": "expense",
+          "part": null,
+          "partner": "Luis Pérez",
+          "partner_id": "res_partner#1",
+          "parts": null,
+          "posted": true,
+          "ref": "Cena de cumpleaños",
+          "tags": [],
+          "to_amount": null,
+          "to_currency": null
+        }
+      ],
+      "total": "-40.00"
+    }
+  ],
+  "expense_total": "40.00",
+  "income_total": "0.00",
+  "month": "2026-06",
+  "pending_count": 0
+}

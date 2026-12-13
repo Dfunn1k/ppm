@@ -1,0 +1,239 @@
+{
+  "account": {
+    "balances": [
+      {
+        "amount": "-1659.70",
+        "base": "-1659.70",
+        "book": "-1659.70",
+        "currency": "PEN"
+      }
+    ],
+    "bank": null,
+    "base_total": "-1659.70",
+    "card": {
+      "closing_day": 20,
+      "date_due": null,
+      "last_closing": "2026-05-20",
+      "to_pay": [
+        {
+          "amount": "223.63",
+          "currency": "PEN"
+        }
+      ]
+    },
+    "currency": null,
+    "icon": "credit_card",
+    "id": "account_account#74",
+    "kind": "card",
+    "name": "Visa Qore",
+    "partners": null,
+    "subtitle": "Visa •••• 4417"
+  },
+  "available": "4340.30",
+  "bank_id": null,
+  "bank_name": null,
+  "brand": "Visa",
+  "charges": [],
+  "closing_day": 20,
+  "credit_limit": "6000.00",
+  "cycles": [
+    {
+      "charges": [
+        {
+          "amount": "436.73",
+          "currency": "PEN"
+        }
+      ],
+      "closing_date": "2026-06-20",
+      "date_due": null,
+      "items": [
+        {
+          "amount": "186.90",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "Restaurantes y delivery",
+          "counterpart_color": 2,
+          "counterpart_icon": "restaurant",
+          "currency": "PEN",
+          "date": "2026-06-10",
+          "interest": null,
+          "kind": "charge",
+          "move_id": "account_move#8",
+          "n_installments": null,
+          "posted": true,
+          "ref": "Restaurante Central",
+          "sequence": null,
+          "tags": []
+        },
+        {
+          "amount": "-400.00",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "BCP sueldo",
+          "counterpart_color": null,
+          "counterpart_icon": "account_balance",
+          "currency": "PEN",
+          "date": "2026-06-05",
+          "interest": null,
+          "kind": "payment",
+          "move_id": "account_move#23",
+          "n_installments": null,
+          "posted": true,
+          "ref": "Transferencia a Visa Qore",
+          "sequence": null,
+          "tags": []
+        },
+        {
+          "amount": "249.83",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "Hogar",
+          "counterpart_color": 9,
+          "counterpart_icon": "chair",
+          "currency": "PEN",
+          "date": "2026-05-21",
+          "interest": null,
+          "kind": "installment",
+          "move_id": "account_move#21",
+          "n_installments": 6,
+          "posted": true,
+          "ref": "Televisor",
+          "sequence": 2,
+          "tags": []
+        }
+      ],
+      "state": "current",
+      "statement": false
+    },
+    {
+      "charges": [
+        {
+          "amount": "436.73",
+          "currency": "PEN"
+        }
+      ],
+      "closing_date": "2026-05-20",
+      "date_due": null,
+      "items": [
+        {
+          "amount": "186.90",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "Restaurantes y delivery",
+          "counterpart_color": 2,
+          "counterpart_icon": "restaurant",
+          "currency": "PEN",
+          "date": "2026-05-11",
+          "interest": null,
+          "kind": "charge",
+          "move_id": "account_move#13",
+          "n_installments": null,
+          "posted": true,
+          "ref": "Restaurante Central",
+          "sequence": null,
+          "tags": []
+        },
+        {
+          "amount": "249.83",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "Hogar",
+          "counterpart_color": 9,
+          "counterpart_icon": "chair",
+          "currency": "PEN",
+          "date": "2026-04-26",
+          "interest": null,
+          "kind": "installment",
+          "move_id": "account_move#21",
+          "n_installments": 6,
+          "posted": true,
+          "ref": "Televisor",
+          "sequence": 1,
+          "tags": []
+        }
+      ],
+      "state": "billed",
+      "statement": false
+    },
+    {
+      "charges": [
+        {
+          "amount": "186.90",
+          "currency": "PEN"
+        }
+      ],
+      "closing_date": "2026-04-20",
+      "date_due": null,
+      "items": [
+        {
+          "amount": "186.90",
+          "attachments": 0,
+          "bank": false,
+          "counterpart": "Restaurantes y delivery",
+          "counterpart_color": 2,
+          "counterpart_icon": "restaurant",
+          "currency": "PEN",
+          "date": "2026-04-11",
+          "interest": null,
+          "kind": "charge",
+          "move_id": "account_move#18",
+          "n_installments": null,
+          "posted": true,
+          "ref": "Restaurante Central",
+          "sequence": null,
+          "tags": []
+        }
+      ],
+      "state": "past",
+      "statement": false
+    }
+  ],
+  "date_due": null,
+  "last4": "4417",
+  "last_closing": "2026-05-20",
+  "limit_currency": "PEN",
+  "line_from": null,
+  "line_matched": false,
+  "next_closing": "2026-06-20",
+  "openings": [],
+  "plans": [
+    {
+      "billed": 1,
+      "currency": "PEN",
+      "id": "account_installment_plan#1",
+      "move_id": "account_move#21",
+      "n_installments": 6,
+      "name": "Televisor",
+      "next_closing": "2026-06-20",
+      "next_installment": "249.83",
+      "opening": false,
+      "principal": "1499.00",
+      "remaining": "1249.17"
+    }
+  ],
+  "rates": [
+    {
+      "currency": "USD",
+      "edited": false,
+      "rate": "3.760000",
+      "rate_date": "2026-06-12"
+    }
+  ],
+  "status": [
+    {
+      "currency": "PEN",
+      "next_bill": "436.73",
+      "to_pay": "223.63",
+      "total_debt": "1659.70",
+      "unbilled": "1436.07"
+    },
+    {
+      "currency": "USD",
+      "next_bill": "0.00",
+      "to_pay": "0.00",
+      "total_debt": "0.00",
+      "unbilled": "0.00"
+    }
+  ],
+  "used": "1659.70"
+}

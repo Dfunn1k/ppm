@@ -1,0 +1,67 @@
+{
+  "currency": "PEN",
+  "incoming": "0.00",
+  "outgoing": "184.90",
+  "rows": [
+    {
+      "account": "BCP sueldo",
+      "account_id": "account_account#72",
+      "amount": "-89.90",
+      "category": {
+        "color": 11,
+        "icon": "wifi",
+        "id": "account_account#64",
+        "name": "Internet"
+      },
+      "currency": "PEN",
+      "id": "account_recurring#1",
+      "kind": "expense",
+      "loan_account_id": null,
+      "mode": "reminder",
+      "name": "Internet",
+      "next": {
+        "amount": "-89.90",
+        "changed": false,
+        "date": "2026-06-25",
+        "moved": false,
+        "occurrence": "2026-06-25",
+        "skipped": false
+      },
+      "paid_by": null,
+      "paid_by_partner_id": null,
+      "shares": [],
+      "state": "active",
+      "to_account": null
+    },
+    {
+      "account": "BCP sueldo",
+      "account_id": "account_account#72",
+      "amount": "-515.00",
+      "category": {
+        "color": 1,
+        "icon": "trending_up",
+        "id": "account_account#67",
+        "name": "Intereses"
+      },
+      "currency": "PEN",
+      "id": "account_recurring#3",
+      "kind": "expense",
+      "loan_account_id": "account_account#75",
+      "mode": "draft",
+      "name": "Cuota Préstamo personal",
+      "next": {
+        "amount": "-515.00",
+        "changed": false,
+        "date": "2026-07-15",
+        "moved": false,
+        "occurrence": "2026-07-15",
+        "skipped": false
+      },
+      "paid_by": null,
+      "paid_by_partner_id": null,
+      "shares": [],
+      "state": "active",
+      "to_account": null
+    }
+  ]
+}

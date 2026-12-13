@@ -1,0 +1,97 @@
+{
+  "account_id": "account_account#73",
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": null,
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "BBVA dólares",
+      "account_id": "account_account#73",
+      "amount": "-45.99",
+      "credit": "171.08",
+      "currency": "USD",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#40",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Hogar",
+      "account_id": "account_account#34",
+      "amount": "171.08",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "171.08",
+      "line_id": "account_move_line#41",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": false,
+  "paid_by_partner_id": null,
+  "partner_id": null,
+  "plan": null,
+  "rate": "3.719939",
+  "settled": [],
+  "splits": [
+    {
+      "amount": "45.99",
+      "category": {
+        "color": 9,
+        "icon": "chair",
+        "id": "account_account#34",
+        "name": "Hogar"
+      },
+      "partner": null,
+      "partner_id": null
+    }
+  ],
+  "summary": {
+    "account": "BBVA dólares",
+    "account_icon": "account_balance",
+    "amount": "45.99",
+    "app": null,
+    "attachments": 0,
+    "base": "171.08",
+    "categories": [
+      {
+        "color": 9,
+        "icon": "chair",
+        "id": "account_account#34",
+        "name": "Hogar"
+      }
+    ],
+    "currency": "USD",
+    "date": "2026-06-09",
+    "fx": null,
+    "id": "account_move#20",
+    "incoming": null,
+    "kind": "expense",
+    "part": null,
+    "partner": null,
+    "partner_id": null,
+    "parts": null,
+    "posted": true,
+    "ref": "Suscripción anual",
+    "tags": [],
+    "to_amount": null,
+    "to_currency": null
+  },
+  "tags": [],
+  "tags_inherited": false,
+  "to_account_id": null,
+  "with_partner": null,
+  "with_partner_id": null
+}

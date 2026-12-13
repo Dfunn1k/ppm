@@ -1,0 +1,119 @@
+{
+  "end": "2026-05-31",
+  "groups": [
+    {
+      "amount": "1200.00",
+      "children": [
+        {
+          "amount": "1200.00",
+          "color": 6,
+          "icon": "key",
+          "id": "account_account#42",
+          "name": "Alquiler",
+          "previous": "1200.00",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda",
+      "previous": "1200.00"
+    },
+    {
+      "amount": "599.20",
+      "children": [
+        {
+          "amount": "412.30",
+          "color": 2,
+          "icon": "shopping_cart",
+          "id": "account_account#29",
+          "name": "Supermercado y mercado",
+          "previous": "412.30",
+          "refunded": "0.00"
+        },
+        {
+          "amount": "186.90",
+          "color": 2,
+          "icon": "restaurant",
+          "id": "account_account#30",
+          "name": "Restaurantes y delivery",
+          "previous": "186.90",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida",
+      "previous": "599.20"
+    },
+    {
+      "amount": "249.83",
+      "children": [
+        {
+          "amount": "249.83",
+          "color": 9,
+          "icon": "chair",
+          "id": "account_account#34",
+          "name": "Hogar",
+          "previous": "0",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras",
+      "previous": "0.00"
+    },
+    {
+      "amount": "100.00",
+      "children": [
+        {
+          "amount": "100.00",
+          "color": 8,
+          "icon": "verified_user",
+          "id": "account_account#54",
+          "name": "Seguro vehicular",
+          "previous": "100.00",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo",
+      "previous": "100.00"
+    },
+    {
+      "amount": "38.50",
+      "children": [
+        {
+          "amount": "38.50",
+          "color": 4,
+          "icon": "local_taxi",
+          "id": "account_account#49",
+          "name": "Taxi y apps",
+          "previous": "38.50",
+          "refunded": "0.00"
+        }
+      ],
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte",
+      "previous": "38.50"
+    }
+  ],
+  "kind": "expense",
+  "months": [],
+  "period": "2026-05",
+  "previous": "1937.70",
+  "start": "2026-05-01",
+  "total": "2187.53",
+  "unclassified": {
+    "amount": "0",
+    "count": 0
+  }
+}

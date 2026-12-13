@@ -1,0 +1,26 @@
+[
+  {
+    "accounts": [
+      "BCP sueldo",
+      "Efectivo",
+      "Préstamo personal"
+    ],
+    "base": true,
+    "code": "PEN",
+    "decimals": 2,
+    "name": "Sol",
+    "rate": "<fuera de la foto>",
+    "symbol": "S/"
+  },
+  {
+    "accounts": [
+      "BBVA dólares"
+    ],
+    "base": false,
+    "code": "USD",
+    "decimals": 2,
+    "name": "Dólar estadounidense",
+    "rate": "<fuera de la foto>",
+    "symbol": "US$"
+  }
+]

@@ -1,0 +1,110 @@
+{
+  "days": [
+    {
+      "amount": "100.00",
+      "date": "2026-06-01"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-02"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-03"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-04"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-05"
+    },
+    {
+      "amount": "250.00",
+      "date": "2026-06-06"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-07"
+    },
+    {
+      "amount": "40.00",
+      "date": "2026-06-08"
+    },
+    {
+      "amount": "171.08",
+      "date": "2026-06-09"
+    },
+    {
+      "amount": "186.90",
+      "date": "2026-06-10"
+    },
+    {
+      "amount": "88.50",
+      "date": "2026-06-11"
+    },
+    {
+      "amount": "1200.00",
+      "date": "2026-06-12"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-13"
+    },
+    {
+      "amount": "412.30",
+      "date": "2026-06-14"
+    },
+    {
+      "amount": "0.00",
+      "date": "2026-06-15"
+    }
+  ],
+  "expense": "2448.78",
+  "groups": [
+    {
+      "amount": "869.20",
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida",
+      "previous": "599.20"
+    },
+    {
+      "amount": "241.08",
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras",
+      "previous": "0"
+    },
+    {
+      "amount": "38.50",
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte",
+      "previous": "38.50"
+    },
+    {
+      "amount": "100.00",
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo",
+      "previous": "100.00"
+    },
+    {
+      "amount": "1200.00",
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda",
+      "previous": "1200.00"
+    }
+  ],
+  "month": "2026-06",
+  "previous": "1937.70",
+  "through": "2026-06-15"
+}

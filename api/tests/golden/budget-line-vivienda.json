@@ -1,0 +1,11 @@
+[
+  {
+    "amount": "1200.00",
+    "category": "Alquiler",
+    "color": 6,
+    "date": "2026-06-12",
+    "icon": "key",
+    "move_id": "account_move#6",
+    "ref": "Alquiler"
+  }
+]

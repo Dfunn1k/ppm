@@ -1,0 +1,39 @@
+{
+  "currency": "PEN",
+  "items": [
+    {
+      "account_id": null,
+      "amount": "-89.90",
+      "base": "-89.90",
+      "currency": "PEN",
+      "date": "2026-06-25",
+      "kind": "recurring",
+      "name": "Internet",
+      "partner_id": null,
+      "recurring_id": "account_recurring#1"
+    },
+    {
+      "account_id": "account_account#75",
+      "amount": "-515.00",
+      "base": "-515.00",
+      "currency": "PEN",
+      "date": "2026-07-15",
+      "kind": "loan",
+      "name": "Cuota Préstamo personal",
+      "partner_id": null,
+      "recurring_id": "account_recurring#3"
+    },
+    {
+      "account_id": null,
+      "amount": "-89.90",
+      "base": "-89.90",
+      "currency": "PEN",
+      "date": "2026-07-25",
+      "kind": "recurring",
+      "name": "Internet",
+      "partner_id": null,
+      "recurring_id": "account_recurring#1"
+    }
+  ],
+  "today": "2026-06-15"
+}

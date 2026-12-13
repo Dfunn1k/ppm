@@ -1,0 +1,103 @@
+{
+  "account_id": "account_account#72",
+  "app_at": null,
+  "bank": [],
+  "cancels": null,
+  "cost": null,
+  "cost_rate": null,
+  "deferral": null,
+  "deferral_of": null,
+  "lines": [
+    {
+      "account": "BCP sueldo",
+      "account_id": "account_account#72",
+      "amount": "-412.30",
+      "credit": "412.30",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "0.00",
+      "line_id": "account_move_line#9",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    },
+    {
+      "account": "Supermercado y mercado",
+      "account_id": "account_account#29",
+      "amount": "412.30",
+      "credit": "0.00",
+      "currency": "PEN",
+      "date_maturity": null,
+      "debit": "412.30",
+      "line_id": "account_move_line#10",
+      "maturity_closing": null,
+      "maturity_manual": null,
+      "partner": null,
+      "partner_id": null,
+      "residual": null
+    }
+  ],
+  "locked": false,
+  "paid_by_partner_id": null,
+  "partner_id": null,
+  "plan": null,
+  "rate": null,
+  "settled": [],
+  "splits": [
+    {
+      "amount": "412.30",
+      "category": {
+        "color": 2,
+        "icon": "shopping_cart",
+        "id": "account_account#29",
+        "name": "Supermercado y mercado"
+      },
+      "partner": null,
+      "partner_id": null
+    }
+  ],
+  "summary": {
+    "account": "BCP sueldo",
+    "account_icon": "account_balance",
+    "amount": "412.30",
+    "app": null,
+    "attachments": 0,
+    "base": "412.30",
+    "categories": [
+      {
+        "color": 2,
+        "icon": "shopping_cart",
+        "id": "account_account#29",
+        "name": "Supermercado y mercado"
+      }
+    ],
+    "currency": "PEN",
+    "date": "2026-06-14",
+    "fx": null,
+    "id": "account_move#5",
+    "incoming": null,
+    "kind": "expense",
+    "part": null,
+    "partner": null,
+    "partner_id": null,
+    "parts": null,
+    "posted": true,
+    "ref": "Plaza Vea",
+    "tags": [],
+    "to_amount": null,
+    "to_currency": null
+  },
+  "tags": [
+    {
+      "color": 1,
+      "id": "account_tag#1",
+      "name": "Viaje a Cusco"
+    }
+  ],
+  "tags_inherited": false,
+  "to_account_id": null,
+  "with_partner": null,
+  "with_partner_id": null
+}

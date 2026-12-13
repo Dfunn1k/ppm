@@ -1,0 +1,68 @@
+{
+  "currency": "PEN",
+  "expense": "2187.53",
+  "expense_groups": [
+    {
+      "amount": "1200.00",
+      "color": 6,
+      "icon": "home",
+      "id": "account_account#10",
+      "name": "Vivienda"
+    },
+    {
+      "amount": "599.20",
+      "color": 2,
+      "icon": "restaurant",
+      "id": "account_account#8",
+      "name": "Comida y bebida"
+    },
+    {
+      "amount": "249.83",
+      "color": 9,
+      "icon": "shopping_bag",
+      "id": "account_account#9",
+      "name": "Compras"
+    },
+    {
+      "amount": "100.00",
+      "color": 8,
+      "icon": "directions_car",
+      "id": "account_account#12",
+      "name": "Vehículo"
+    },
+    {
+      "amount": "38.50",
+      "color": 4,
+      "icon": "directions_bus",
+      "id": "account_account#11",
+      "name": "Transporte"
+    }
+  ],
+  "expense_previous": "1937.70",
+  "income": "5200.00",
+  "income_previous": "5200.00",
+  "month": "2026-05",
+  "net_worth": "8300.34",
+  "net_worth_months": [
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "7532.00",
+    "7532.00",
+    "7432.00",
+    "10711.90",
+    "13724.37",
+    "8300.34"
+  ],
+  "net_worth_year_ago": "0",
+  "owed_over_90": "30.00",
+  "owes_me": "290.00",
+  "saved": "3012.47",
+  "saved_percent": 58,
+  "tagged": "0",
+  "top_tag": null,
+  "top_tag_color": null
+}

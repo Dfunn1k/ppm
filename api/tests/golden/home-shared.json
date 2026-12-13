@@ -1,0 +1,33 @@
+{
+  "mine": "90.00",
+  "month": "2026-06",
+  "moves": [
+    {
+      "date": "2026-06-11",
+      "id": "account_move#38",
+      "mine": "50.00",
+      "paid_by_other": true,
+      "people": [
+        "Mia Rojas"
+      ],
+      "ref": "Pollada",
+      "total": "50.00"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "account_move#35",
+      "mine": "40.00",
+      "paid_by_other": false,
+      "people": [
+        "Carla Ríos",
+        "Luis Pérez",
+        "Sandra Machado"
+      ],
+      "ref": "Cena de cumpleaños",
+      "total": "120.00"
+    }
+  ],
+  "owe": "50.00",
+  "owed": "50.00",
+  "total": "170.00"
+}
