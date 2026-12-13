@@ -1,6 +1,6 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.62.3"
+version = "0.62.4"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -25,6 +25,7 @@ dev = [
     "pytest>=8.3",
     "httpx2",
     "hypothesis>=6.120",
+    "mutmut>=3",
 ]
 
 [tool.pytest.ini_options]
@@ -33,3 +34,14 @@ addopts = "-ra"
 
 [tool.uv]
 package = false
+
+# Mutation testing (paso 4 de la red de pruebas): siembra errores en el corazón contable y mira si
+# alguna prueba se entera. No corre en el CI (unos 40 minutos contra PostgreSQL real); a mano, en Docker
+# (con 3 procesos cabe en unos 6 GB; con 4 la máquina de WSL se quedó sin memoria):
+#   docker compose run --rm pruebas sh -c "cp -r /src /w && cd /w && uv sync --locked -q && uv run mutmut run --max-children 3 && uv run mutmut results"
+# Antes de creer el puntaje, revisa a mano un par de mutantes «atrapados»: el 13-dic todos salían atrapados
+# porque cada copia del proceso usaba las conexiones de la base del padre (lo arregla tests/conftest.py).
+[tool.mutmut]
+source_paths = ["app"]
+only_mutate = ["app/moves.py", "app/partners.py", "app/loans.py"]
+pytest_add_cli_args_test_selection = ["tests/"]

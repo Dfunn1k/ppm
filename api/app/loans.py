@@ -67,8 +67,9 @@ def create(user_id: int, name: str, bank_id: int, currency: str, fresh: bool, am
                                    " VALUES (%s, 'liability', %s, 'real_estate_agent') RETURNING id",
                                    (name, cur)).fetchone()[0]
                 today = conn.execute("SELECT user_today()").fetchone()[0]
+                # La deuda en otra moneda se valora al tipo del día (venta), la recién dada y la que ya venías pagando
+                rate = conn.execute("SELECT get_rate(%s, %s, 'sell')", (cur, today)).fetchone()[0]
                 if fresh:
-                    rate = conn.execute("SELECT get_rate(%s, %s, 'sell')", (cur, today)).fetchone()[0]
                     book = moves._round(amount * rate)
                     move_id = conn.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, %s, 'posted')"
                                            " RETURNING id", (today, f"Préstamo {name}")).fetchone()[0]
@@ -76,7 +77,7 @@ def create(user_id: int, name: str, bank_id: int, currency: str, fresh: bool, am
                                                  (acc, ZERO, book, cur, -amount, None)])
                     conn.execute("SET CONSTRAINTS ALL DEFERRED")   # el molde de la cuota cuadra al final
                 else:
-                    conn.execute("SELECT set_opening_balance(%s, %s, %s, NULL)", (acc, amount, today))
+                    conn.execute("SELECT set_opening_balance(%s, %s, %s, %s)", (acc, amount, today, rate))
                 total = capital + interest + insurance
                 rec = conn.execute("""
                     INSERT INTO account_recurring (name, currency_id, interval_type, month_day_mode, month_days,
