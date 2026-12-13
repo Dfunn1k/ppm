@@ -174,6 +174,16 @@ async function seedApp(api: APIRequestContext, cash: number, taxi: number): Prom
   const { redirect } = await json(await api.post("/api/oauth/decision", { data: { ...first.query, allow: true } }), "permitir");
   const tokens = await json(await api.post("/api/oauth/token", { form: { grant_type: "authorization_code",
     code: new URL(redirect).searchParams.get("code")!, redirect_uri: back, code_verifier: first.verifier, client_id: client.client_id } }), "token");
+  // ChatGPT también conectada (boceto Caso37): Apps conectadas con los dos logos
+  const gptBack = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const gpt = await json(await api.post("/api/oauth/register", {
+    data: { redirect_uris: [gptBack], client_name: "ChatGPT", token_endpoint_auth_method: "none" } }), "registrar ChatGPT");
+  const gptVerifier = randomBytes(32).toString("base64url");
+  const gptAsk = { client_id: gpt.client_id, redirect_uri: gptBack, response_type: "code", state: "capturas",
+    code_challenge: createHash("sha256").update(gptVerifier).digest("base64url"), code_challenge_method: "S256" };
+  const gptOk = await json(await api.post("/api/oauth/decision", { data: { ...gptAsk, allow: true } }), "permitir a ChatGPT");
+  await json(await api.post("/api/oauth/token", { form: { grant_type: "authorization_code", code: new URL(gptOk.redirect).searchParams.get("code")!,
+    redirect_uri: gptBack, code_verifier: gptVerifier, client_id: gpt.client_id } }), "token de ChatGPT");
   const mcp = (id: number, method: string, params: object) => api.post("/api/mcp", {
     headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" },
     data: { jsonrpc: "2.0", id, method, params } });

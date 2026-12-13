@@ -1,8 +1,10 @@
-// Mi cuenta › Apps conectadas (boceto Caso35): las apps con tarjeta de acceso a tu PPM (Claude), cuándo
-// la usaron, cuánto anotaron, y «Desconectar». Abajo, la dirección para pegar en Claude › Conectores.
+// Mi cuenta › Apps conectadas (boceto Caso35): las apps con tarjeta de acceso a tu PPM (Claude, ChatGPT),
+// cuándo la usaron, cuánto anotaron, y «Desconectar». Abajo, la dirección y dónde pegarla en cada app
+// (boceto Caso37, 2A: una línea por app, con su logo).
 import { useState } from "react";
 
 import { type ConnectedApp, useApps, useDisconnectApp, useMe } from "@/api/hooks";
+import { appMark, ChatGPTMark, ClaudeMark } from "@/components/AppMark";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { BackLink } from "@/components/PageHeader";
@@ -60,7 +62,7 @@ export function AppsConectadas() {
               {data.data.apps.map((a) => (
                 <li key={a.id} className="flex flex-col gap-2 border-b border-border py-3">
                   <div className="flex min-h-control items-center gap-3.5">
-                    <Avatar kind="account" icon="hub" />
+                    <Avatar kind="account" icon="hub">{appMark(a.name)}</Avatar>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-semibold">{a.name}</span>
                       <span className="text-caption text-muted-foreground">{connectedText(a.connected_at, tz)}</span>
@@ -82,9 +84,17 @@ export function AppsConectadas() {
 
           <section aria-label="Conectar una app" className="mt-8 flex flex-col gap-2">
             <SectionHeading>Conectar una app</SectionHeading>
-            <p className="text-body-sm text-muted-foreground">
-              En Claude: Ajustes › Conectores › Agregar conector. Pega esta dirección:
-            </p>
+            <p className="text-body-sm text-muted-foreground">Pega esta dirección en la app:</p>
+            <ul className="flex flex-col gap-2 text-body-sm text-muted-foreground">
+              <li className="flex items-start gap-2.5">
+                <ClaudeMark className="mt-0.5 size-5 flex-none" />
+                <span><b className="font-semibold text-foreground">En Claude:</b> Ajustes › Conectores › Agregar conector.</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <ChatGPTMark className="mt-0.5 size-5 flex-none text-foreground" />
+                <span><b className="font-semibold text-foreground">En ChatGPT:</b> activa el Modo desarrollador en Ajustes y crea una app con esta dirección.</span>
+              </li>
+            </ul>
             <div className="flex items-center gap-2 rounded-md bg-muted py-1 pr-1 pl-3">
               <code className="min-w-0 flex-1 font-mono text-caption break-all">{data.data.connector_url}</code>
               <Button variant="ghost" size="sm" start={copied ? "check" : "content_copy"} className="flex-none no-underline"
