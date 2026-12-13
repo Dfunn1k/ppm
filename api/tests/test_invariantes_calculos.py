@@ -59,14 +59,19 @@ def test_por_meses_las_partes_suman_el_total(total, n, start):
 @given(total=montos, start=fechas, largo=st.integers(1, 1829))
 @example(total=Decimal("1200.00"), start=dt.date(2026, 1, 15), largo=364)
 @example(total=Decimal("31.00"), start=dt.date(2024, 2, 29), largo=30)   # año bisiesto
+@example(total=Decimal("15.98"), start=dt.date(2020, 1, 1), largo=1127)  # 38 tramos: el último quedaría negativo y se rechaza
 def test_por_dias_las_partes_suman_el_total_y_cubren_cada_dia(total, start, largo):
     end = start + dt.timedelta(days=largo)
     try:
         partes = moves.deferral_schedule(total, DeferralInput("days", end=end), start)
     except AccountError as e:
-        # Se rechaza si cabe en un solo mes, o si a algún tramo no le toca ni un céntimo
+        # Se rechaza si cabe en un solo mes, o si alguna parte queda en cero o menos: un tramo
+        # redondeado a cero o la última, que carga con el redondeo de todas las anteriores (con muchos
+        # tramos y poca plata, 15.98 en 38 tramos, ese redondeo se come al último tramo corto)
         assert e.status == 400
-        assert (start.year, start.month) == (end.year, end.month) or total < CENT * (largo + 1)
+        dias = list(_dias_por_mes(start, end))
+        redondeadas = [(total * n / (largo + 1)).quantize(CENT, rounding=ROUND_HALF_UP) for n in dias[:-1]]
+        assert len(dias) < 2 or any(a <= 0 for a in redondeadas) or total - sum(redondeadas) <= 0
         return
     assert sum(a for _, _, a in partes) == total
     assert all(a > 0 for _, _, a in partes)
@@ -84,6 +89,14 @@ def test_por_dias_las_partes_suman_el_total_y_cubren_cada_dia(total, start, larg
         assert abs(a - total * n / span) <= CENT
 
 
+def _dias_por_mes(start, end):
+    d = start
+    while d <= end:
+        fin = min(dt.date(d.year, d.month, calendar.monthrange(d.year, d.month)[1]), end)
+        yield (fin - d).days + 1
+        d = fin + dt.timedelta(days=1)
+
+
 def test_un_reparto_de_un_solo_mes_se_rechaza():
     try:
         moves.deferral_schedule(Decimal("100"), DeferralInput("days", end=dt.date(2026, 1, 30)), dt.date(2026, 1, 2))
@@ -98,9 +111,17 @@ def test_un_reparto_de_un_solo_mes_se_rechaza():
 @given(total=montos, n=st.integers(1, 60))
 @example(total=Decimal("1499.00"), n=6)
 @example(total=Decimal("100.00"), n=3)
+@example(total=Decimal("0.50"), n=11)        # diez de 0.05 y la última en cero: se rechaza
 def test_las_cuotas_sin_interes_suman_el_precio(total, n):
     m = MoveInput("expense", 1, total, installments=n)
-    partes = moves._parts(m, moves._installment_total(m))
+    try:
+        partes = moves._parts(m, moves._installment_total(m))
+    except AccountError as e:
+        # Solo si las cuotas iguales (redondeadas) ya se comen el precio y la última quedaría en cero o menos
+        cuota = (total / n).quantize(CENT, rounding=ROUND_HALF_UP)
+        assert e.status == 400 and (cuota <= 0 or cuota * (n - 1) >= total)
+        return
+    assert all(p > 0 for p in partes)
     assert sum(partes) == total
     assert len(partes) == n
     assert len(set(partes[:-1])) <= 1                             # iguales, salvo la última

@@ -126,6 +126,10 @@ class Libro(RuleBasedStateMachine):
         self.patrimonio_inicial = Decimal("5240.00")
         self.vivos: dict[int, dict] = {}       # id → {cuerpo, efecto, por_confirmar, orden}
         self.orden = 0
+        # Lo que se pagó (o cobró) con cada persona, por fecha, y si después llegó una deuda con fecha
+        # anterior: ahí el pago no se vuelve a repartir (ver lo_abierto_suma_la_deuda)
+        self.ultimo_pago: dict[tuple, str] = {}
+        self.desordenado: set[tuple] = set()
         self.foto_inicial = self.foto()
 
     # --- Hablar con la API ---------------------------------------------------------------------------
@@ -147,6 +151,12 @@ class Libro(RuleBasedStateMachine):
     def registrar(self, cuerpo: dict, efecto: Counter):
         r = self.c.post("/moves", json=cuerpo)
         mid = self.ok(r, f"registrar {cuerpo}")["summary"]["id"]
+        for (clave, *quien), v in efecto.items():
+            if clave in ("cobrar", "pagar") and v < 0:
+                lado = (clave, *quien)
+                self.ultimo_pago[lado] = max(self.ultimo_pago.get(lado, cuerpo["date"]), cuerpo["date"])
+            elif clave in ("cobrar", "pagar") and v > 0 and cuerpo["date"] < self.ultimo_pago.get((clave, *quien), ""):
+                self.desordenado.add((clave, *quien))
         self.orden += 1
         self.vivos[mid] = {"cuerpo": cuerpo, "efecto": efecto, "por_confirmar": cuerpo.get("pending", False),
                            "orden": self.orden}
@@ -294,6 +304,12 @@ class Libro(RuleBasedStateMachine):
                   "splits": [{"category_id": self.cat[3], "amount": str(monto)}]}
         if cuotas:
             cuerpo["installments"] = cuotas
+            if redondo(monto / cuotas) <= 0 or redondo(monto / cuotas) * (cuotas - 1) >= monto:   # alguna en cero
+                antes = self.foto()
+                r = self.c.post("/moves", json=cuerpo)
+                assert (r.status_code, r.json()["detail"]) == (400, "Es muy poco para pagarlo en tantas cuotas")
+                assert self.foto() == antes, "una compra en cuotas rechazada cambió algo"
+                return None
         return self.registrar(cuerpo, Counter({("tarjeta",): monto}))
 
     @rule(target=movs, cuenta=st.integers(0, 2), monto=montos, fecha=fechas)
@@ -434,9 +450,10 @@ class Libro(RuleBasedStateMachine):
         """En la ficha de cada persona, lo que falta de cada deuda suma lo que debe, y como mucho una
         deuda queda pagada a medias (el cuaderno de fiados: «pagó 60, faltan 40»).
 
-        No se exige que la de a medias sea la más antigua: si después del pago se registra una deuda con
-        fecha anterior, el pago no se vuelve a repartir (lo encontró esta prueba el 13-dic; queda anotado
-        en docs/modelo-contable.md para decidirlo al ordenar el backend)."""
+        No se exige que la de a medias sea la más antigua, ni que haya una sola si después de un pago se
+        registró una deuda con fecha anterior: ese pago no se vuelve a repartir y el siguiente va a la
+        antigua, así que quedan dos a medias (lo encontró esta prueba el 13-dic; queda anotado en
+        docs/modelo-contable.md para decidirlo al ordenar el backend)."""
         esperado = self.esperado()
         for p in self.personas:
             ficha = self.c.get(f"/partners/{p}").json()
@@ -448,7 +465,8 @@ class Libro(RuleBasedStateMachine):
                 assert abierto == esperado[(clave, p)], \
                     f"{ficha['partner']['name']}, {lado}: lo abierto suma {abierto} y debería ser {esperado[(clave, p)]}"
                 a_medias = [i for i in items if CERO < Decimal(i["open"]) < Decimal(i["amount"])]
-                assert len(a_medias) <= 1, f"{ficha['partner']['name']}: más de una deuda pagada a medias"
+                assert len(a_medias) <= 1 or (clave, p) in self.desordenado, \
+                    f"{ficha['partner']['name']}: más de una deuda pagada a medias"
 
     def teardown(self) -> None:
         """Se borra todo en orden inverso: cada cuenta vuelve a su saldo de partida y nadie debe nada."""

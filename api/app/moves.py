@@ -342,7 +342,10 @@ def _parts(m: MoveInput, total: Decimal) -> list[Decimal]:
     """Las cuotas: la del cronograma (o el total en partes iguales); la última cierra el redondeo."""
     n = m.installments or 1
     each = m.installment_amount if m.installment_amount is not None else _round(total / n)
-    return [each] * (n - 1) + [total - each * (n - 1)]
+    parts = [each] * (n - 1) + [total - each * (n - 1)]
+    if any(p <= 0 for p in parts):     # S/ 0.50 en 11: diez de 0.05 y la última en cero
+        raise AccountError(400, "Es muy poco para pagarlo en tantas cuotas")
+    return parts
 
 
 def _lend_in_installments(conn: psycopg.Connection, m: MoveInput, money: _Acc, person: int, rate: Decimal,

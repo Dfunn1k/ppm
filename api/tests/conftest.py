@@ -10,8 +10,14 @@ from decimal import ROUND_HALF_UP, Decimal
 import psycopg
 import pytest
 
+from app import db
 from app.config import get_settings
 from app.db import act_as_user
+
+# mutmut corre cada mutante en una copia del proceso (fork). Si la copia usara las conexiones que heredó,
+# PostgreSQL rechazaría sus consultas preparadas («already exists») y la prueba fallaría por eso, no por
+# el mutante: cada copia abre su propio pool. En una corrida normal no hay fork y esto no hace nada.
+os.register_at_fork(after_in_child=lambda: setattr(db, "_pool", None))
 
 
 def owner_url() -> str:
@@ -84,3 +90,17 @@ def usd_value_today(amount: str, book: str) -> str:
 
 def in_ci() -> bool:
     return os.environ.get("CI") == "true"
+
+
+@pytest.fixture
+def dolar_conocido():
+    """Un tipo del dólar para valorar lo que es en dólares aunque la base no tenga ninguno cargado: con
+    fecha vieja (si hay uno más nuevo, vale ese) y se borra al terminar, como en el golden master."""
+    with psycopg.connect(owner_url(), autocommit=True) as c:
+        row = c.execute("INSERT INTO res_currency_rate (currency_id, name, rate_buy, rate_sell, source)"
+                        " SELECT id, '1999-12-31', 3.70, 3.72, 'manual' FROM res_currency WHERE name = 'USD'"
+                        " ON CONFLICT DO NOTHING RETURNING id").fetchone()
+    yield
+    if row:
+        with psycopg.connect(owner_url(), autocommit=True) as c:
+            c.execute("DELETE FROM res_currency_rate WHERE id = %s", (row[0],))
