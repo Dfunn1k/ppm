@@ -51,7 +51,11 @@ def test_lo_nuevo_queda_a_nombre_de_quien_lo_crea(ana_y_beto, as_user):
     assert owner == ana
 
 
-def test_sin_usuario_en_la_sesion_no_ve_nada(conn):
+def test_sin_usuario_en_la_sesion_no_ve_nada(ana_y_beto, conn):
+    # Con filas: la regla solo se evalúa si hay alguna; con la tabla vacía la consulta daría 0 filas
+    # sin error, y la prueba dependería de lo que otras dejaron en la base
+    conn.execute("RESET ROLE")
+    conn.execute("SELECT set_config('app.user_id', '', true)")
     conn.execute("SET LOCAL ROLE ppm_app")
     with pytest.raises(psycopg.errors.InsufficientPrivilege, match="No hay usuario"):
         conn.execute("SELECT * FROM account_account")
