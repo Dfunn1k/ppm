@@ -3,35 +3,30 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { type OpenItem, type PartnerRow, useMe, usePartner, usePartnerAction, useRecurringList } from "@/api/hooks";
+import { type PartnerRow, useMe, usePartner, usePartnerAction, useRecurringList } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
-import { DebtCard, DueChip } from "@/components/DebtCard";
-import { MaturitySheet, maturityText } from "@/components/MaturitySheet";
+import { CompartirCuentas } from "@/components/CompartirCuentas";
+import { DebtList, openTotals } from "@/components/DebtList";
+import { maturityText } from "@/components/MaturitySheet";
 import { Activities } from "@/components/Pending";
 import { Sheet } from "@/components/Sheet";
 import { Button, buttonVariants, IconButton } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { SectionHeading } from "@/components/SectionHeading";
-import { Amounts, ErrorAlert, Icon, Status } from "@/components/ui";
+import { Amounts, ErrorAlert, Icon } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
-import { add, formatAmount, isNegative, isZero, subtract, symbolOf } from "@/lib/money";
+import { formatAmount, isNegative, isZero, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
-import { capitalize, cn, listText } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 import { PersonaSheet } from "./PersonaForm";
 import { joinMoney, moneyList } from "./Personas";
 import { DetailSkeleton } from "@/components/Skeleton";
 
-type Hoja = null | "pago" | "compensar" | "perdido" | "editar";
+type Hoja = null | "pago" | "compensar" | "perdido" | "editar" | "compartir";
 
 const CONTACT = "hit-area flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-caption font-semibold hover:bg-muted";
 const SECONDARY = cn(buttonVariants({ variant: "secondary" }), "gap-1.5 border-input-line text-body");
-
-/** Lo abierto de varias deudas, sumado por moneda y escrito: «S/ 120.00 + US$ 10.00». */
-function openTotals(items: OpenItem[], lang: string): string[] {
-  const t = items.reduce<Record<string, string>>((t, i) => ({ ...t, [i.currency]: add(t[i.currency] ?? "0", i.open) }), {});
-  return Object.entries(t).map(([c, v]) => formatAmount(v, symbolOf(c), lang));
-}
 
 /** Lo que se puede compensar: lo menor de cada lado, en la moneda que tienen en común. */
 function offsetOf(p: PartnerRow) {
@@ -90,7 +85,11 @@ export function Persona() {
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-4 pb-6">
       <div className="-mx-2.5 flex min-h-control items-center justify-between">
         <IconButton icon="arrow_back" label="Volver" onClick={back} />
-        <IconButton icon="edit" label="Editar persona" onClick={() => setHoja("editar")} />
+        <span className="flex">
+          {/* Compartir sus cuentas (boceto Caso36): solo si hay algo pendiente de algún lado */}
+          {(owes || owe || keep) && <IconButton icon="ios_share" label="Compartir sus cuentas" onClick={() => setHoja("compartir")} />}
+          <IconButton icon="edit" label="Editar persona" onClick={() => setHoja("editar")} />
+        </span>
       </div>
       <h1 className="mt-2 text-title-hero break-words">{p.name}</h1>
       {(owes || owe) ? (
@@ -123,8 +122,8 @@ export function Persona() {
       )}
 
       <div className="mt-4 flex flex-col gap-4">
-        <Items label="Te debe" header={twoSides || keep} items={d.owes_me} paid="te pagó" lang={lang} ask={`¿Hasta cuándo te paga ${first}?`} />
-        <Items label="Le debes" header={twoSides || keep} items={d.i_owe} paid="le pagaste" lang={lang} ask={`¿Hasta cuándo le pagas a ${first}?`} />
+        <DebtList label="Te debe" header={twoSides || keep} items={d.owes_me} paid="te pagó" lang={lang} ask={`¿Hasta cuándo te paga ${first}?`} />
+        <DebtList label="Le debes" header={twoSides || keep} items={d.i_owe} paid="le pagaste" lang={lang} ask={`¿Hasta cuándo le pagas a ${first}?`} />
         {keep && (
           <section aria-label="Guardas suyo" className="flex flex-col">
             <SectionHeading action={<Amounts values={moneyList(p.keep, lang)} className="text-label text-muted-foreground tabular-nums" />}>Guardas suyo</SectionHeading>
@@ -207,81 +206,9 @@ export function Persona() {
         text={`Los ${joinMoney(p.owes_me, lang)} que te debe pasan a Deudas incobrables: cuentan como un gasto de este mes y dejan de aparecer en «me deben».`}
         action={`Dar por perdido ${joinMoney(p.owes_me, lang)}`} icon="money_off"
         pending={writeOff.isPending} onConfirm={() => writeOff.mutate(undefined, { onSuccess: () => setHoja(null) })} />
+      {(owes || owe || keep) && <CompartirCuentas open={hoja === "compartir"} onClose={() => setHoja(null)} detail={d} />}
       <PersonaSheet key={`${hoja}-${p.name}`} open={hoja === "editar"} onClose={() => setHoja(null)} editing={p} />
     </main>
-  );
-}
-
-/** «Vence el 20 dic» → «vence el 20 dic», cuando va después de su estado. */
-const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
-
-/** «3 cuotas: 1 por cobrar, 1 por facturar y 1 cobrada»: las que faltan, por estado, y las ya cobradas. */
-function cuotaCounts(g: OpenItem[]): string {
-  const parts = g[0]!.parts!;
-  const billed = g.filter((i) => i.billed !== false).length;
-  const paid = parts - g.length;
-  return `${parts} cuotas: ${listText([billed && `${billed} por cobrar`, g.length - billed && `${g.length - billed} por facturar`,
-    paid && `${paid} ${paid === 1 ? "cobrada" : "cobradas"}`])}`;
-}
-
-/** Las deudas abiertas de un lado. Las partes de una compra en cuotas van juntas, bajo su compra. Sin
- *  encabezado cuando es el único lado: el monto grande ya dice «Te debe» y cuánto. */
-function Items({ label, header, items, paid, lang, ask }: {
-  label: string; header: boolean; items: OpenItem[]; paid: string; lang: string; ask: string;
-}) {
-  const [editing, setEditing] = useState<OpenItem | null>(null);
-  if (items.length === 0) return null;
-  // Una compra en cuotas, una sola vez, donde aparece su primera parte
-  const groups: OpenItem[][] = [];
-  for (const i of items) {
-    const g = i.parts ? groups.find((x) => x[0]!.move_id === i.move_id && x[0]!.parts) : undefined;
-    if (g) g.push(i);
-    else groups.push([i]);
-  }
-  return (
-    <section aria-label={label} className="flex flex-col">
-      {header && (
-        <SectionHeading action={<Amounts values={openTotals(items, lang)} className="text-label text-muted-foreground tabular-nums" />}>{label}</SectionHeading>
-      )}
-      <ul className="mt-2 flex flex-col gap-3">
-        {groups.map((g) => {
-          const i = g[0]!;
-          // Toda la tarjeta abre el movimiento; las fechas son botones encima, para cambiarlas
-          const link = <Link to={`/movimientos/${i.move_id}`} className="after:absolute after:inset-0 after:rounded-xl">{i.ref}</Link>;
-          return <li key={i.parts ? `m${i.move_id}` : i.line_id}>{i.parts ? (
-            <DebtCard item={i} lang={lang} paid={capitalize(paid)} title={link} due={false}
-              amount={openTotals(g, lang)[0]}
-              detail={<span className="text-muted-foreground">{cuotaCounts(g)}</span>}>
-              <span className="relative z-raised mt-1 flex flex-col">
-                {g.map((x) => {
-                  const m = maturityText(x);
-                  return (
-                    <button key={x.line_id} type="button" onClick={() => setEditing(x)} aria-label={`Parte ${x.part} de ${x.parts}: ${m?.text ?? "sin fecha"}. Cambiar la fecha`}
-                      className="flex min-h-control items-center gap-2.5 text-left">
-                      <span className="grid size-6 flex-none place-items-center rounded-full bg-muted text-caption-sm font-semibold">{x.part}</span>
-                      <span className={`flex flex-1 flex-col text-caption ${m?.late ? "font-semibold text-attention" : "text-muted-foreground"}`}>
-                        <span className="flex flex-wrap items-center gap-x-2.5">
-                          {x.billed === false ? <Status icon="receipt_long">Por facturar</Status> : !m?.late && <Status icon="schedule">Por cobrar</Status>}
-                          {m && <span>{x.billed === false || !m.late ? lower(m.text) : m.text}</span>}
-                        </span>
-                        {x.interest && <span className="tabular-nums">Incluye {formatAmount(x.interest, symbolOf(x.currency), lang)} de interés</span>}
-                      </span>
-                      <span className="text-body-sm tabular-nums">{formatAmount(x.open, symbolOf(x.currency), lang)}</span>
-                    </button>
-                  );
-                })}
-              </span>
-            </DebtCard>
-          ) : (
-            <DebtCard item={i} lang={lang} paid={capitalize(paid)} title={link} due={false}>
-              {/* Sin vencimiento no se muestra nada: se pone desde el detalle del movimiento */}
-              <DueChip item={i} onClick={() => setEditing(i)} />
-            </DebtCard>
-          )}</li>;
-        })}
-      </ul>
-      {editing && <MaturitySheet key={editing.line_id} open onClose={() => setEditing(null)} item={editing} title={ask} />}
-    </section>
   );
 }
 
