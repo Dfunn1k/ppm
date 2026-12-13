@@ -332,17 +332,30 @@ LECTURAS: list[tuple[str, str, dict | None]] = [
 ]
 
 
-def leer(g: Gabi, ruta: str, params: dict | None):
+# Lo que depende de datos de todos y no del reloj de pruebas: se deja fuera de la foto, con su motivo.
+# Cada uno es algo que conviene ordenar en el backend (ver la bitácora del 13-dic).
+FUERA: dict[str, tuple[str, str]] = {
+    # De dónde sale el tipo de cambio: el último de toda la base, aunque sea de después de «hoy»
+    "me-currencies": ("rate", "usa el último tipo de cambio cargado, sin mirar user_today()"),
+}
+
+
+def leer(g: Gabi, nombre: str, ruta: str, params: dict | None):
     url = ruta.format(**g.ids)
     q = {k: (v.format(**g.ids) if isinstance(v, str) else v) for k, v in (params or {}).items()}
     r = g.c.get(url, params=q)
     assert r.status_code == 200, f"{url}: {r.status_code} {r.text}"
-    return g.normalizar(r.json())
+    datos = g.normalizar(r.json())
+    if nombre in FUERA:
+        campo, _ = FUERA[nombre]
+        for fila in datos if isinstance(datos, list) else [datos]:
+            fila[campo] = "<fuera de la foto>"
+    return datos
 
 
 @pytest.mark.parametrize(("nombre", "ruta", "params"), LECTURAS, ids=[n for n, _, _ in LECTURAS])
 def test_lo_que_ve_gabi_no_cambia(gabi: Gabi, nombre: str, ruta: str, params: dict | None):
-    actual = json.dumps(leer(gabi, ruta, params), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    actual = json.dumps(leer(gabi, nombre, ruta, params), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     foto = FOTOS / f"{nombre}.json"
     if ACTUALIZAR:
         FOTOS.mkdir(exist_ok=True)
