@@ -13,17 +13,18 @@ terminaste; y por qué eso no es lo mismo que lo que creció tu patrimonio.
 Periodo: 'AAAA-MM' (un mes) o 'AAAA' (un año). Se compara con el periodo anterior: el mes anterior
 completo, o el año anterior en el mismo tramo (enero a hoy, si el año está en curso)."""
 
+import datetime as dt
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-import datetime as dt
 from decimal import Decimal
-import re
+from typing import LiteralString
 
 import psycopg
 
 from app import accounts, partners, tags
 from app.accounts import ZERO, AccountError
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 
 @dataclass(frozen=True)
@@ -249,10 +250,10 @@ class FlowReport:
 
 
 # Tu plata: efectivo y bancos (las cuentas de dinero que tienes; no tarjetas, préstamos ni las del sistema)
-_PLATA = "(a.account_type = 'asset' AND a.system_role IS NULL)"
+_PLATA: LiteralString = "(a.account_type = 'asset' AND a.system_role IS NULL)"
 # Con qué se movió: el tipo de la otra cuenta del asiento. «Cuotas por venir» va con la tarjeta: es la parte
 # de su deuda que todavía no se factura
-_KIND = """CASE WHEN a.account_type IN ('income', 'expense') THEN a.account_type
+_KIND: LiteralString = """CASE WHEN a.account_type IN ('income', 'expense') THEN a.account_type
                 WHEN a.account_type = 'equity' THEN 'opening'
                 WHEN a.system_role = 'installments'
                   OR EXISTS (SELECT 1 FROM account_credit_card k WHERE k.account_id = a.id) THEN 'card'
@@ -263,12 +264,13 @@ _KIND = """CASE WHEN a.account_type IN ('income', 'expense') THEN a.account_type
 _CASH_ORDER = ["income", "expense", "card", "loan", "receivable", "payable", "custody", "prepaid", "unearned",
                "suspense", "opening", "other", "fx"]
 _BY_PARTNER = ("receivable", "payable", "custody")
+_BY_PARTNER_SQL: LiteralString = "('receivable', 'payable', 'custody')"   # lo mismo, en SQL
 
 
 def _plata_value(conn: psycopg.Connection, day: dt.date) -> tuple[Decimal, Decimal]:
     """Lo que tenías en tu plata al cierre de `day`: al tipo de compra de ese día, cuenta por cuenta como el
     Inicio, y lo que te costó (en libros)."""
-    return conn.execute(f"""
+    value, book = one(conn, f"""
         SELECT coalesce(sum(CASE WHEN b.currency_id = u.currency_id THEN b.bal
                                  ELSE coalesce(round(b.amt * r.rate_buy, 2), b.bal) END), 0),
                coalesce(sum(b.bal), 0)
@@ -280,7 +282,8 @@ def _plata_value(conn: psycopg.Connection, day: dt.date) -> tuple[Decimal, Decim
           CROSS JOIN res_users u
           LEFT JOIN LATERAL (SELECT rate_buy FROM res_currency_rate
                               WHERE currency_id = b.currency_id AND name <= %(d)s
-                              ORDER BY name DESC LIMIT 1) r ON true""", {"d": day}).fetchone()
+                              ORDER BY name DESC LIMIT 1) r ON true""", {"d": day})
+    return value, book
 
 
 def _cash_window(conn: psycopg.Connection, p: Period) -> tuple[dt.date, dt.date]:
@@ -312,7 +315,7 @@ def cash_bridge(conn: psycopg.Connection, p: Period) -> CashBridge:
           FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date >= %(s)s AND m.date <= %(e)s
           JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('asset', 'liability', 'equity')
-          LEFT JOIN res_partner pa ON pa.id = l.partner_id AND a.system_role IN {_BY_PARTNER}
+          LEFT JOIN res_partner pa ON pa.id = l.partner_id AND a.system_role IN {_BY_PARTNER_SQL}
          WHERE NOT {_PLATA}
          GROUP BY 1, 2""", w).fetchall()
     patrimony = conn.execute("""

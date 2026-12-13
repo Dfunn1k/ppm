@@ -8,17 +8,18 @@ Después de guardar, los pagos y las deudas de cada persona se concilian (de lo 
 nuevo), como el cuaderno de fiados: «pagó 60, faltan 40»."""
 
 import calendar
+import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
+from typing import LiteralString
 
 import psycopg
 
 from app import move_marks
 from app import tags as tags_
 from app.accounts import AccountError, _translate, is_money, money_icon
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -191,11 +192,11 @@ def _cost(conn: psycopg.Connection, acc: _Acc, amount: Decimal, on: dt.date, mov
     """Cuánto costó lo que sale de una cuenta en otra moneda: a su costo promedio, con lo confirmado
     hasta ese día (sin contar el movimiento que se está editando). Si se va todo, sale su valor exacto.
     Sin saldo para promediar, al tipo que se escribió o al del día."""
-    qty, book = conn.execute("""
+    qty, book = one(conn, """
         SELECT coalesce(sum(l.amount_currency), 0), coalesce(sum(l.balance), 0)
           FROM account_move_line l JOIN account_move mv ON mv.id = l.move_id
          WHERE l.account_id = %s AND mv.state = 'posted' AND mv.date <= %s AND mv.id <> coalesce(%s, 0)""",
-        (acc.id, on, move_id)).fetchone()
+        (acc.id, on, move_id))
     if qty == 0 or (qty > 0) != (book > 0):
         return _round(amount * (rate if rate and rate > 0 else _day_rate(conn, acc, on)))
     if amount == abs(qty):
@@ -293,11 +294,11 @@ def _debt_book(conn: psycopg.Connection, account: int, partner: int, currency: i
     promedio, como lo que sale de una cuenta en otra moneda. Si se cancela todo, su valor exacto."""
     if currency == base_id:
         return amount
-    qty, book = conn.execute("""
+    qty, book = one(conn, """
         SELECT coalesce(sum(l.amount_currency), 0), coalesce(sum(l.balance), 0)
           FROM account_move_line l JOIN account_move mv ON mv.id = l.move_id AND mv.state = 'posted'
          WHERE l.account_id = %s AND l.partner_id = %s AND l.currency_id = %s AND mv.id <> coalesce(%s, 0)""",
-        (account, partner, currency, move_id)).fetchone()
+        (account, partner, currency, move_id))
     if amount == abs(qty):
         return abs(book)
     return _round(amount * abs(book) / abs(qty))
@@ -413,7 +414,8 @@ def deferral_schedule(total: Decimal, d: DeferralInput, start: dt.date) -> list[
 def _deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date) -> None:
     """Guarda el calendario y pasa lo que ya llegó (si empezó antes de hoy)."""
     d = m.deferral
-    assert d is not None
+    if d is None:
+        raise RuntimeError("_deferral sin reparto")   # no pasa: solo se llama si hay reparto
     total = conn.execute("SELECT abs(balance) FROM account_move_line WHERE move_id = %s"
                          " AND account_id = system_account(%s)", (move_id, DEFERRAL_ROLE[m.kind])).fetchone()[0]
     category = m.splits[0].category_id
@@ -523,6 +525,10 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
     paid_by = m.paid_by_partner_id if m.kind in ("expense", "income") else None
     if m.paid_by_partner_id is not None and paid_by is None:
         raise AccountError(400, "Solo un gasto lo puede pagar otra persona, o un ingreso cobrarlo")
+    # Si pagó o cobró otra persona no hay cuenta de dinero ni tarjeta: solo quién (payer)
+    money: _Acc | None = None
+    card, payer = False, ""
+    cur_id: int
     if paid_by is not None:
         payer = _partner(conn, paid_by, "quién pagó" if m.kind == "expense" else "quién cobró")
         cur_id = base_id
@@ -592,9 +598,9 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
         return accs[m.splits[0].category_id].name, [  # type: ignore[index]
             _side(money.id, total_base, cur_id, m.amount, None, not out),
             _side(hold, total_base, base_id, total_base, None, out)]
-    if m.installment_amount is not None:
-        if m.kind != "expense" or paid_by is not None or not card or m.installments is None:
-            raise AccountError(400, "El monto de la cuota va solo en un gasto con tarjeta en cuotas")
+    if m.installment_amount is not None and (
+            m.kind != "expense" or paid_by is not None or not card or m.installments is None):
+        raise AccountError(400, "El monto de la cuota va solo en un gasto con tarjeta en cuotas")
     # En cuotas: la tarjeta sube por todas las cuotas y quedan «Cuotas por venir»; cada cuota se
     # vuelve gasto de su categoría en el corte que la factura
     if m.installments is not None and m.kind == "expense" and paid_by is None and card:
@@ -743,7 +749,8 @@ def _deferral_link(conn: psycopg.Connection, move_id: int) -> str | None:
     return row[0] if row else None
 CANCEL_NOT_EDITABLE = "Una cancelación de cuotas no se edita: bórrala para deshacerla y vuelve a cancelar"
 
-NOT_EDITABLE = {"opening": "Un saldo inicial no se edita aquí: corrígelo desde su cuenta o, si es con una persona, con «Editar» en su detalle",
+NOT_EDITABLE = {"opening": "Un saldo inicial no se edita aquí: corrígelo desde su cuenta o, si es con una persona, "
+                           "con «Editar» en su detalle",
                 "offset": "Una compensación no se edita: bórrala y vuelve a compensar",
                 "write_off": "Una deuda dada por perdida no se edita: bórrala si te equivocaste"}
 
@@ -834,11 +841,11 @@ def set_pending(user_id: int, move_id: int, pending: bool) -> None:
 
 def _check_limit_on_post(conn: psycopg.Connection, move_id: int) -> None:
     """Al confirmar un cobro, un pago o una devolución, tampoco puede pasar de lo que hay."""
-    row = conn.execute("""
+    row = one(conn, """
         SELECT a.system_role, l.partner_id, l.currency_id, abs(l.amount_currency), p.name, trim(c.name)
           FROM account_move_line l JOIN account_account a ON a.id = l.account_id
           JOIN res_partner p ON p.id = l.partner_id JOIN res_currency c ON c.id = l.currency_id
-         WHERE l.move_id = %s AND a.system_role = ANY(%s)""", (move_id, list(PERSON_ROLES))).fetchone()
+         WHERE l.move_id = %s AND a.system_role = ANY(%s)""", (move_id, list(PERSON_ROLES)))
     role, partner, cur_id, amount, name, cur = row
     kind = {"receivable": "collect", "payable": "repay", "custody": "custody_out"}[role]
     have = owed(conn, role, partner, cur_id, move_id)
@@ -868,7 +875,8 @@ def delete(user_id: int, move_id: int) -> None:
             raise AccountError(400, "Un saldo inicial se corrige desde su cuenta")
         link = _deferral_link(conn, move_id)
         if link == "part":
-            raise AccountError(400, "Una parte de un reparto no se borra sola: cancela lo que falta o borra el movimiento original")
+            raise AccountError(400, "Una parte de un reparto no se borra sola: cancela lo que falta "
+                                    "o borra el movimiento original")
         pairs = _pairs(conn, move_id)
         try:
             with conn.transaction():
@@ -1100,9 +1108,10 @@ class MoveDetail:
     app_at: dt.datetime | None = None                    # lo anotó una app (summary.app): cuándo
 
 
-_LINES_SQL = f"""
+_LINES_SQL: LiteralString = f"""
 SELECT l.move_id, l.account_id, a.name, a.account_type, a.system_role,
-       CASE WHEN {is_money("a")} THEN {money_icon("a")} ELSE coalesce(a.icon, p.icon) END, coalesce(a.color, p.color), trim(c.name), l.amount_currency, l.balance,
+       CASE WHEN {is_money("a")} THEN {money_icon("a")} ELSE coalesce(a.icon, p.icon) END, coalesce(a.color, p.color),
+       trim(c.name), l.amount_currency, l.balance,
        l.partner_id, rp.name, l.id, l.debit, l.credit,
        coalesce(l.date_maturity, cy.date_due), l.date_maturity, l.maturity_closing
   FROM account_move_line l
@@ -1372,7 +1381,7 @@ def _deferral_detail(conn: psycopg.Connection, move_id: int) -> DeferralDetail |
     canceled = None
     if cancel_id is not None:
         hold = DEFERRAL_ROLE[kind]
-        on, refund, account, rest, cur, refund_cur, fx = conn.execute("""
+        on, refund, account, rest, cur, refund_cur, fx = one(conn, """
             SELECT m.date,
                    coalesce((SELECT abs(l.balance) FROM account_move_line l JOIN account_account a ON a.id = l.account_id
                               WHERE l.move_id = m.id AND a.account_type IN ('asset', 'liability')
@@ -1391,7 +1400,7 @@ def _deferral_detail(conn: psycopg.Connection, move_id: int) -> DeferralDetail |
                        AND a.system_role IS DISTINCT FROM %(r)s),
                    coalesce((SELECT -sum(l.balance) FROM account_move_line l JOIN account_account a ON a.id = l.account_id
                               WHERE l.move_id = m.id AND a.system_role IN ('fx_gain', 'fx_loss')), 0)
-              FROM account_move m WHERE m.id = %(m)s""", {"m": cancel_id, "r": hold, "c": cid}).fetchone()
+              FROM account_move m WHERE m.id = %(m)s""", {"m": cancel_id, "r": hold, "c": cid})
         canceled = DeferralCancel(cancel_id, on, _round(refund), account, _round(rest), cur,
                                   _round(refund_cur) if refund_cur is not None else None, _round(fx))
     remaining = sum((x.amount for x in parts if x.move_id is None and not x.canceled), ZERO)
@@ -1432,12 +1441,12 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
                 if when > today:
                     raise AccountError(400, "La fecha no puede ser futura")
                 conn.execute("SELECT post_deferrals()")   # lo que ya tocaba, con su asiento
-                last, remaining = conn.execute("""
+                last, remaining = one(conn, """
                     SELECT max(l.date) FILTER (WHERE m.id IS NOT NULL),
                            coalesce(sum(l.amount) FILTER (WHERE m.id IS NULL), 0)
                       FROM account_deferral_line l
                       LEFT JOIN account_move m ON m.deferral_id = l.deferral_id AND m.deferral_sequence = l.sequence
-                     WHERE l.deferral_id = %s""", (did,)).fetchone()
+                     WHERE l.deferral_id = %s""", (did,))
                 if remaining == 0:
                     raise AccountError(400, "Ya contaron todas las partes: no queda nada que cancelar")
                 if last is not None and when < last:
@@ -1450,7 +1459,8 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
                 if refund > 0:
                     accs = _accounts(conn, [account_id] if account_id is not None else [])
                     if account_id is not None and accs.get(account_id) is not None and accs[account_id].card:
-                        raise AccountError(400, "Elige una cuenta, no una tarjeta: si volvió a la tarjeta, regístralo como reembolso")
+                        raise AccountError(400, "Elige una cuenta, no una tarjeta: si volvió a la tarjeta, "
+                                                "regístralo como reembolso")
                     money = _money_account(accs, account_id, "adonde entró" if into else "de donde salió")
                     r = _rate(conn, money, base_id, when, rate)
                     back = _round(refund * r)
@@ -1576,9 +1586,10 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
         kind, on, cancel_id, gone, payment, amount, card_back = row
         charged = (amount - (card_back if kind == "prepaid" and card_back else ZERO)) if kind == "prepaid" else None
         canceled = PlanCancel(kind, on, cancel_id, amount, charged, payment)
-        lines = sorted(lines + [PlanLine(x["sequence"] + prior, dt.date.fromisoformat(x["closing_date"]), Decimal(str(x["principal"])),
-                                         False, None if x["interest"] is None else Decimal(str(x["interest"])), True)
-                                for x in gone or []], key=lambda x: x.sequence)
+        lines = sorted([*lines, *(PlanLine(x["sequence"] + prior, dt.date.fromisoformat(x["closing_date"]),
+                                           Decimal(str(x["principal"])), False,
+                                           None if x["interest"] is None else Decimal(str(x["interest"])), True)
+                                  for x in gone or [])], key=lambda x: x.sequence)
     remaining = sum((x.principal for x in lines if not x.billed and not x.canceled), ZERO)
     return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior)
 
@@ -1664,9 +1675,7 @@ def categories(user_id: int, kind: str) -> Categories:
     for r in rows:
         if r[4] is None and r[5]:   # una principal con hijas
             groups.append(CategoryGroup(r[0], r[1], r[2], r[3], [leaves[x[0]] for x in rows if x[4] == r[0] and x[0] in leaves]))
-        elif r[4] is None:
-            loose.append(leaves[r[0]])
-        elif r[4] not in by_id:      # hija de una principal archivada
+        elif r[4] is None or r[4] not in by_id:
             loose.append(leaves[r[0]])
     if loose:
         groups.append(CategoryGroup(None, "Ingresos" if kind == "income" else "Otras", None, loose[0].color, loose))

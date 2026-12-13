@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import rates, users
 from app.config import get_settings
+from app.db import one
 from app.main import app
 from tests.conftest import owner_url, usd_today
 from tests.test_movimientos_api import MES, Ana
@@ -44,8 +45,8 @@ def admin(monkeypatch, ana: Ana) -> Ana:
 def dia(on: str) -> tuple:
     """Lo que quedó en la base para el dólar ese día (compra, origen)."""
     with psycopg.connect(owner_url()) as c:
-        return c.execute("SELECT r.rate_buy, r.source FROM res_currency_rate r JOIN res_currency c"
-                         " ON c.id = r.currency_id WHERE c.name = 'USD' AND r.name = %s", (on,)).fetchone()
+        return one(c, "SELECT r.rate_buy, r.source FROM res_currency_rate r JOIN res_currency c"
+                      " ON c.id = r.currency_id WHERE c.name = 'USD' AND r.name = %s", (on,))
 
 
 def vender(ana: Ana, dolares: str, soles: str, **extra) -> dict:

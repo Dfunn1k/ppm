@@ -1,0 +1,80 @@
+---
+name: ppm-backend
+description: Cómo se programa y se prueba el backend de PPM (api/). Úsala antes de crear, cambiar o revisar código Python, SQL o migraciones en api/, y antes de abrir un PR que toque api/.
+---
+
+# Backend de PPM
+
+PPM es un libro contable de doble partida por dentro. El backend tiene que decir siempre la verdad sobre la plata de la persona: un saldo mal sumado es peor que una pantalla fea. Esta skill dice dónde está lo decidido, qué reglas no se rompen y qué se revisa antes de un PR. No repite las reglas contables: te manda a leerlas en su fuente.
+
+## 1. Lee antes de tocar
+
+1. `CLAUDE.md`: nombres al estilo Odoo, migraciones con dbmate, dataclasses y `Decimal`, Pydantic solo en el borde, psycopg 3 sin ORM, la versión.
+2. `docs/modelo-contable.md`: las decisiones con fecha. Busca las de lo que vas a tocar (por su nombre, su tabla o su función SQL). Si el código y el documento no coinciden, manda el documento.
+3. `api/db/migrations/`: la forma de la base y la lógica que vive en ella (funciones, disparadores, restricciones y la seguridad por fila). Mucho de lo contable está ahí y no en Python.
+4. `api/app/db.py`: cómo se piden las conexiones (`user_transaction`, `anon_transaction`, `admin_transaction`) y `one()`.
+5. El módulo que vas a tocar y su prueba en `api/tests/`.
+
+Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: propón 2 o 3 opciones a Dany, con pros y contras y una analogía, y espera que elija.
+
+## 2. Reglas que no se rompen
+
+**La plata**
+- Montos siempre con `Decimal`, nunca `float`; se redondean con la regla del documento (al céntimo, la última parte cierra el redondeo).
+- Cada asiento cuadra: debe = haber en moneda base. Lo cuida la base; el código no lo esquiva.
+- Un solo reloj: «hoy» es `user_today()` de la base (la zona de la persona, y `ppm.today` en las pruebas). Nunca `date.today()` ni `datetime.now()` para decidir algo de la persona; ruff marca los relojes sin zona (DTZ).
+
+**La base**
+- La seguridad por fila decide qué ve cada persona: toda consulta de datos de una persona va dentro de `user_transaction(user_id)`.
+- Las reglas que tienen que valer siempre (cuadre, cierre, no borrar lo conciliado) van en la base, con restricciones o funciones, no solo en Python.
+- Migraciones solo nuevas: `api/db/migrations/NNNN_nombre.sql`, con `-- migrate:up` y `-- migrate:down`. Nunca se edita una que ya está en main.
+
+**El SQL**
+- Solo se arma con texto fijo y parámetros (`%s`, `%(nombre)s`). Lo que viene de la persona nunca entra pegado en el texto.
+- Un pedazo de SQL compartido (`_PLATA`, `is_money("a")`) se anota como `LiteralString`; pyright revisa que nunca entre texto armado en tiempo de ejecución.
+- Un nombre de tabla o columna que sale del catálogo va con `psycopg.sql.Identifier`, nunca entre comillas a mano.
+- Una consulta que siempre devuelve una fila (un agregado, `user_today()`, la fila de la persona) se lee con `one(conn, ...)`: si no vino ninguna, el error es claro y no un `TypeError`.
+
+**Los errores**
+- Lo que ve la persona va en sus palabras, con la voz de `design-system/README.md`: `AccountError(400, "Elige la cuenta de donde sale")`. Nunca «Debe/Haber», «asiento» ni el nombre de una tabla.
+- Nada de `assert` en `app/`: con `python -O` desaparece. Si algo «no puede pasar», `raise RuntimeError(...)` diciendo qué.
+- Un `except Exception` solo donde de verdad se quiere seguir (un PDF ilegible no frena el resto), con `# noqa: BLE001 — por qué`.
+
+**El código**
+- Lógica en funciones y dataclasses de Python; Pydantic solo en `app/routes/`, para lo que entra y sale de la API.
+- Cada `# noqa` o `# type: ignore` lleva el motivo al lado. Sin motivo, no se acepta.
+- Comentarios y textos en español, con las palabras de la gente; nombres de código en inglés, al estilo Odoo.
+- Deuda conocida (fase 2 del orden del backend): muchas filas se leen por posición (`r[7]`). Lo nuevo no suma lecturas por posición más allá de desempacar una fila corta.
+
+## 3. Cómo se prueba
+
+Todo corre en Docker, contra PostgreSQL real; Node no está en la máquina de Dany.
+
+- **Cada cambio de comportamiento lleva su prueba** en `api/tests/`, y cada mensaje de error que ve la persona se prueba con su texto exacto.
+- **Una prueba prepara sus propios datos**; no depende de lo que dejaron otras.
+- **El contrato** (`tests/test_contrato.py`): la foto de la forma de la API. Si la cambiaste a propósito, `PPM_CONTRATO=actualizar` y el cambio queda en el diff del PR.
+- **El golden master** (`tests/test_golden_master.py`, fotos en `tests/golden/`): las respuestas de Gabi tienen que salir idénticas. Se actualiza solo a propósito (`PPM_GOLDEN=actualizar`), explicando en el PR qué foto cambió y por qué.
+- **Los cálculos puros** (repartos, cuotas, redondeos) se prueban con Hypothesis (`tests/test_invariantes_calculos.py`). **El libro** se prueba con la máquina de estados de `tests/test_invariantes_libro.py`, que compara PPM con un cuaderno de lápiz después de cada paso; si cambias una regla contable, cambia el cuaderno igual. Para buscar más a fondo: `PPM_HYPOTHESIS=largo`.
+- **Mutation testing** (mutmut, a mano y no en el CI) sobre `moves.py`, `partners.py` y `loans.py`. Con 3 procesos (`--max-children 3`) y un tope de memoria al contenedor; con 4 se agota la máquina. Antes de creerle a un «muerto», mira que la prueba falle por el mutante y no por otra cosa.
+
+## 4. Qué revisar antes del PR
+
+```bash
+cd api
+uv run ruff check .          # estilo y errores comunes; sin formateador: el código alinea a propósito
+uv run pyright               # tipos y SQL solo de texto fijo
+uv run pytest -W error       # toda la suite, con los avisos como errores
+```
+
+El CI corre los tres; si uno falla, el PR no entra.
+
+- La versión sube según `CLAUDE.md`, en los 4 lugares.
+- La decisión nueva quedó en `docs/modelo-contable.md`, con su fecha y su fila en la bitácora, en este mismo PR.
+- Si cambió la forma de la API, el contrato está actualizado y la web regeneró sus tipos (`pnpm gen:api`).
+- Si tocaste una regla contable, la prueba de Hypothesis y el cuaderno la reflejan.
+
+**Apagado por ahora en pyright** (`api/pyproject.toml`): los avisos de «puede ser None» al leer una fila (`reportOptionalSubscript`, `reportOptionalIterable`, `reportOptionalMemberAccess` y `reportOptionalOperand`). Se prenden al terminar la fase 2 (filas con nombre y `one()` en todas partes).
+
+## 5. Cómo hablarle a Dany
+
+Dany no es backend. Explica cada decisión con una analogía antes de proponerla, no avances sin su confirmación y, cuando haya opciones, muéstralas con sus pros y contras para que él elija.

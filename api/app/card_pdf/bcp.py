@@ -5,8 +5,8 @@ la columna se sabe por dónde termina el monto, comparado con los títulos de la
 from __future__ import annotations
 
 import datetime as dt
-from decimal import Decimal
 import re
+from decimal import Decimal
 
 from app.accounts import AccountError
 from app.card_pdf import ParsedCurrency, ParsedInstallment, ParsedLine, ParsedStatement

@@ -22,7 +22,7 @@ def notices(c, kind=None) -> list[dict]:
     rows = c.execute("SELECT kind, notice_key, date, partner_id, account_id, amount, count, snooze_until"
                      " FROM mail_notice WHERE %s::text IS NULL OR kind = %s ORDER BY notice_key",
                      (kind, kind)).fetchall()
-    return [dict(zip(["kind", "key", "date", "partner", "account", "amount", "count", "snooze"], r)) for r in rows]
+    return [dict(zip(["kind", "key", "date", "partner", "account", "amount", "count", "snooze"], r, strict=True)) for r in rows]
 
 
 def test_lo_que_vence_avisa_con_los_dias_de_anticipacion(ana):
@@ -120,10 +120,9 @@ def test_un_recordatorio_cuelga_de_una_cosa_y_queda_suelto_si_se_borra(ana):
     ana.execute("UPDATE mail_activity SET done_date = %s WHERE id = %s", (hoy, a))
 
     for bad in [("Dos cosas", luis, bcp_id(ana)), ("  ", None, None)]:
-        with pytest.raises(psycopg.errors.CheckViolation):
-            with ana.transaction():
-                ana.execute("INSERT INTO mail_activity (date_deadline, summary, partner_id, account_id)"
-                            " VALUES (%s, %s, %s, %s)", (hoy, *bad))
+        with pytest.raises(psycopg.errors.CheckViolation), ana.transaction():
+            ana.execute("INSERT INTO mail_activity (date_deadline, summary, partner_id, account_id)"
+                        " VALUES (%s, %s, %s, %s)", (hoy, *bad))
 
 
 def test_cada_uno_ve_solo_sus_recordatorios(new_user, as_user):

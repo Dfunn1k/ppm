@@ -83,7 +83,7 @@ def home_layout(saved: list[dict] | None, refs: dict[str, set[int]] | None = Non
         return list(DEFAULT_LAYOUT)
     out = []
     for w in saved:
-        if w.get("size") not in WIDGETS.get(w.get("id"), ()):
+        if w.get("size") not in WIDGETS.get(w.get("id") or "", ()):
             continue
         if w["id"] in CHOSEN and refs is not None and w.get("ref") not in refs[w["id"]]:
             continue

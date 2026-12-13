@@ -2,8 +2,8 @@
 deudas abiertas, editarla, compensar y dar por perdido. La lista simple para elegir y el alta están
 en las rutas de cuentas (/partners)."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 

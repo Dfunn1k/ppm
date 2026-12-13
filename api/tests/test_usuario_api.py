@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 import pytest
 
-from app.db import act_as_user, get_pool
+from app.db import act_as_user, get_pool, one
 from tests.conftest import owner_url
 
 
@@ -70,6 +70,5 @@ def test_como_ppm_admin_solo_ve_el_tipo_de_cambio(api_conn):
 def test_la_api_de_las_pruebas_entra_como_ppm_api():
     """Todas las pruebas de la API pasan por el mismo usuario restringido que producción."""
     with get_pool().connection() as c:
-        user, superuser = c.execute(
-            "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()
+        user, superuser = one(c, "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user")
     assert (user, superuser) == ("ppm_api", False), "Corre las pruebas con DATABASE_URL de ppm_api y PPM_OWNER_URL del dueño"

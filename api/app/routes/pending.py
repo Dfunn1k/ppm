@@ -1,8 +1,8 @@
 """Pendientes: la bandeja con los avisos que calcula PPM y tus recordatorios; posponer un aviso y
 escribir, cambiar, hacer o borrar un recordatorio."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 

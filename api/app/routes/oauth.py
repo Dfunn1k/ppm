@@ -85,7 +85,8 @@ def authorize(request: Request, client_id: str | None = None, redirect_uri: str 
     except oauth.BadClient:
         return PlainTextResponse(BAD_CLIENT, status.HTTP_400_BAD_REQUEST)
     except oauth.OAuthError as e:
-        assert e.back is not None
+        if e.back is None:
+            raise
         return RedirectResponse(oauth.back_to(e.back, error=e.error, error_description=e.description), 302)
     return RedirectResponse(f"{get_settings().app_url}/conectar?{request.url.query}", 302)
 

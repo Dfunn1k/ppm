@@ -8,9 +8,9 @@ cuenta al tipo del ciclo abierto: el de venta del día o el escrito a mano."""
 
 from __future__ import annotations
 
+import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
@@ -411,7 +411,7 @@ class StatementCurrency:
     previous: Decimal | None = None
     paid: Decimal = ZERO
     previous_ppm: Decimal | None = None   # el total facturado del estado anterior en PPM, para comparar
-    total: "StatementTotal | None" = None  # el total facturado: PPM contra el banco, con su desglose
+    total: StatementTotal | None = None  # el total facturado: PPM contra el banco, con su desglose
 
 
 @dataclass(frozen=True)
@@ -524,7 +524,7 @@ def _total(c: StatementCurrency, bank: tuple, carries: bool, billed_ppm: dict[st
            fees: list[StatementFee], earlier: set[str], openings: dict[str, Decimal], date_from: dt.date,
            before_imported: bool) -> StatementTotal | None:
     """El total facturado de PPM contra el del banco, con las cuatro partes de cada uno."""
-    sub, billed, bank_prev, prev_ppm = bank
+    _sub, billed, bank_prev, prev_ppm = bank
     cur = c.currency
     if billed is None or cur not in billed_ppm:
         return None
@@ -655,7 +655,7 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
             guess = None if r[13] is not None else _guess(conn, card_id, r, taken)
             if guess is not None:
                 taken.add(guess.plan_id)
-            out.append(StatementInstallment(*r[:10], r[10], guess, bool(r[14])))
+            out.append(StatementInstallment(*r[:10], id=r[10], differs=guess, not_split=bool(r[14])))
         plans = out
 
     fees = [StatementFee(n, a, c, *rest) for _, n, a, c, k, *rest in rows if k == "fee"]
@@ -690,7 +690,8 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
         carries = carrying[cur] = flagged or (carries_by_bank and sub is not None)
         prev = (bank_prev if bank_prev is not None else prev_ppm) if carries else None
         expected = consumed[cur] + prev - paid[cur] if prev is not None else consumed[cur]
-        currencies.append(StatementCurrency(cur, _cents(expected), sub, billed, inst, read[cur] + (prev if carries and prev is not None else ZERO),
+        read_total = read[cur] + (prev if carries and prev is not None else ZERO)
+        currencies.append(StatementCurrency(cur, _cents(expected), sub, billed, inst, read_total,
                                             _cents(consumed[cur]), prev, _cents(paid[cur]) if carries else ZERO,
                                             prev_ppm if carries else None))
     unknown = {cur for cur, sub, _b, _i, bank_prev, prev_ppm, _f in bank_cur
@@ -812,7 +813,8 @@ def _paid_text(c: StatementCurrency, s: str) -> str:
         return (f" Tenías {_money(d, s)} a favor del estado anterior: el banco los aplicó contra tus consumos."
                 + (f" Además pagaste {_money(p, s)}." if p else ""))
     if d == 0:
-        return f" Pagaste {_money(p, s)} sin deber nada del estado anterior: el banco lo aplicó a favor contra tus consumos." if p > 0 else ""
+        return (f" Pagaste {_money(p, s)} sin deber nada del estado anterior: el banco lo aplicó a favor contra tus consumos."
+                if p > 0 else "")
     if p > d:
         return (f" Pagaste {_money(p, s)} y debías {_money(d, s)} del estado anterior: el banco aplicó "
                 f"{_money(p - d, s)} a favor contra tus consumos.")
@@ -854,8 +856,10 @@ def _total_text(t: StatementTotal, s: str, fees: list[StatementFee]) -> list[str
         out.append(f"En PPM pagaste {_money(t.paid, s)} en este ciclo y el banco recibió {_money(t.bank_paid, s)}: "
                    f"revisa si {'falta' if pays > 0 else 'sobra'} un pago en PPM.")
     if rest:
-        where = [w for w, d in (("el subtotal", t.purchases - t.bank_purchases), ("los cargos del banco", t.fees - t.bank_fees)) if d]
-        out.append(("Es la misma diferencia que hay en " if rest == gap else f"Los otros {_money(rest, s)} son la diferencia que hay en ")
+        where = [w for w, d in (("el subtotal", t.purchases - t.bank_purchases),
+                                ("los cargos del banco", t.fees - t.bank_fees)) if d]
+        out.append(("Es la misma diferencia que hay en " if rest == gap
+                    else f"Los otros {_money(rest, s)} son la diferencia que hay en ")
                    + (" y en ".join(where) if where else "el subtotal") + ": mírala en esas líneas.")
     return out
 
@@ -894,12 +898,10 @@ def _explain(currencies: list[StatementCurrency], lines: list[StatementLine], un
         near_in = sum((n.amount for n in here if not n.out), ZERO)
         missing = sum((x.amount for x in lines if x.currency == c.currency and x.move_id is None), ZERO) - near_in
         extra = sum((x.amount for x in unmatched if x.currency == c.currency), ZERO) - near_out
-        parts = []
-        for n in here:
-            parts.append(f"el pago de {_money(n.amount, s)} del {_short(n.date)} está en PPM en "
-                         + ("este ciclo y el banco lo puso en el siguiente" if n.out
-                            else "el ciclo anterior y el banco lo puso en este")
-                         + ": es un pago cerca del corte")
+        parts = [f"el pago de {_money(n.amount, s)} del {_short(n.date)} está en PPM en "
+                 + ("este ciclo y el banco lo puso en el siguiente" if n.out
+                    else "el ciclo anterior y el banco lo puso en este")
+                 + ": es un pago cerca del corte" for n in here]
         if missing:
             parts.append(f"{_money(missing, s)} de movimientos del banco que no están en PPM")
         if extra:

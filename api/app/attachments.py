@@ -4,8 +4,8 @@ La ficha va en ir_attachment (res_model 'account.move') y el archivo en la carpe
 almacén, guardado por su huella: la misma foto dos veces ocupa un solo lugar. Borrar el movimiento
 borra sus fichas (trigger); el recolector borra los archivos que ya nadie usa."""
 
-from dataclasses import dataclass
 import datetime as dt
+from dataclasses import dataclass
 
 import psycopg
 

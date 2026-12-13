@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Location", url)
         self.end_headers()
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         url = urllib.parse.urlsplit(self.path)
         q = dict(urllib.parse.parse_qsl(url.query))
         if url.path == "/auth":
@@ -61,11 +61,12 @@ class Handler(BaseHTTPRequestHandler):
             self._redirect(f"{asked['redirect_uri']}?" + urllib.parse.urlencode({"code": code, "state": asked.get("state", "")}))
         elif url.path == "/cancelar":
             asked = unb64(q["q"])
-            self._redirect(f"{asked['redirect_uri']}?" + urllib.parse.urlencode({"error": "access_denied", "state": asked.get("state", "")}))
+            error = {"error": "access_denied", "state": asked.get("state", "")}
+            self._redirect(f"{asked['redirect_uri']}?" + urllib.parse.urlencode(error))
         else:
             self.send_error(404)
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         if self.path != "/token":
             self.send_error(404)
             return
@@ -87,4 +88,4 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()  # noqa: S104 — solo en Docker, para las pruebas

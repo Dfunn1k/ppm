@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import LiteralString
 
 import psycopg
 
@@ -190,7 +191,7 @@ def _balances(conn: psycopg.Connection, account_ids: list[int],
     return out
 
 
-def money_icon(a: str) -> str:
+def money_icon(a: LiteralString) -> LiteralString:
     """El ícono de una cuenta de dinero en SQL, el mismo que en Cuentas: la tarjeta, la tarjeta; si no,
     el que eligió la persona; si no, el banco o la billetera."""
     return (f"CASE WHEN EXISTS (SELECT 1 FROM account_credit_card k WHERE k.account_id = {a}.id) THEN 'credit_card'"
@@ -198,7 +199,7 @@ def money_icon(a: str) -> str:
             f" THEN 'account_balance' ELSE 'payments' END) END")
 
 
-def is_money(a: str) -> str:
+def is_money(a: LiteralString) -> LiteralString:
     """Una cuenta de dinero tuya (no una del sistema, como Por cobrar o Por clasificar)."""
     return f"({a}.account_type IN ('asset', 'liability') AND {a}.system_role IS NULL)"
 
@@ -375,7 +376,7 @@ def detail(user_id: int, account_id: int, limit: int = 200) -> AccountDetail:
                  ORDER BY r.date DESC, r.move_id DESC, r.id DESC
                  LIMIT %s""", (account_id, limit))
         ]
-        from app import move_marks   # aquí: move_marks usa tags, que usa este módulo
+        from app import move_marks  # aquí: move_marks usa tags, que usa este módulo
         ids = list({x.move_id for x in lines})
         tags, files = move_marks.tags(conn, ids), move_marks.attachments(conn, ids)
         lines = [replace(x, tags=tags.get(x.move_id, []), attachments=files.get(x.move_id, 0)) for x in lines]
@@ -484,7 +485,8 @@ def set_opening(user_id: int, account_id: int, amount: Decimal, on: date | None,
         if kind is None:
             raise AccountError(404, "No encontramos esa cuenta")
         if conn.execute("SELECT 1 FROM account_credit_card WHERE account_id = %s", (account_id,)).fetchone():
-            raise AccountError(400, "Lo que debías al empezar en una tarjeta se corrige en la tarjeta: ⋮ › Corregir lo que debías al empezar")
+            raise AccountError(400, "Lo que debías al empezar en una tarjeta se corrige en la tarjeta: "
+                                    "⋮ › Corregir lo que debías al empezar")
         try:
             with conn.transaction():
                 conn.execute("SELECT set_opening_balance(%s, %s, coalesce(%s, user_today()), %s)",

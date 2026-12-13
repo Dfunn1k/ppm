@@ -1,7 +1,7 @@
 """El Inicio (I1) en una sola llamada."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 

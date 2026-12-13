@@ -3,9 +3,9 @@ administrarlas, ponerlas al registrar o desde el detalle, filtrar Movimientos, e
 etiqueta, y que las partes que se arman solas (cuotas, partes repartidas) lleven las de su compra.
 También: con quién fue un gasto clasificado se ve en el detalle y no se pierde al editar."""
 
-import pytest
-
 from decimal import Decimal
+
+import pytest
 
 from tests.test_cancelar_cuotas_api import televisor
 from tests.test_diferidos_api import INICIO

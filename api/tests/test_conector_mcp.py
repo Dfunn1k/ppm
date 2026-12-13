@@ -61,9 +61,9 @@ def conectar(ana: Ana, metodo: str = "none", nombre: str = "Claude prueba", vuel
     assert r.status_code == 302 and r.headers["location"].startswith("http://localhost:5173/conectar?")
     r = ana.c.post("/oauth/decision", json={**q, "allow": True})
     assert r.status_code == 200, r.text
-    vuelta = urlsplit(r.json()["redirect"])
-    params = parse_qs(vuelta.query)
-    assert f"{vuelta.scheme}://{vuelta.netloc}{vuelta.path}" == q["redirect_uri"]
+    llegada = urlsplit(r.json()["redirect"])
+    params = parse_qs(llegada.query)
+    assert f"{llegada.scheme}://{llegada.netloc}{llegada.path}" == q["redirect_uri"]
     assert params["state"] == ["xyz"] and params["iss"] == ["http://localhost:5173"]
     form = {"grant_type": "authorization_code", "code": params["code"][0], "redirect_uri": q["redirect_uri"],
             "code_verifier": verifier, "client_id": cliente["client_id"]}
@@ -182,11 +182,11 @@ def test_el_registro_abierto_se_limpia_solo(ana: Ana):
     conectada, _ = conectar(ana)
     with psycopg.connect(owner_url()) as c:
         c.execute("UPDATE oauth_client SET create_date = now() - interval '2 days' WHERE client_id = ANY(%s)",
-                  (viejas + [conectada["client_id"]],))
+                  ([*viejas, conectada["client_id"]],))
     nueva = registrar(ana)["client_id"]
     with psycopg.connect(owner_url()) as c:
         quedan = {r[0] for r in c.execute("SELECT client_id FROM oauth_client WHERE client_id = ANY(%s)",
-                                          (viejas + [conectada["client_id"], nueva],))}
+                                          ([*viejas, conectada["client_id"], nueva],))}
     assert quedan == {conectada["client_id"], nueva}
 
 
@@ -203,13 +203,13 @@ def test_cerrar_en_todos_lados_tambien_desconecta(ana: Ana):
 async def _mcp(token: str, calls: list[tuple[str, dict]]) -> tuple[list[str], list]:
     """Habla con /mcp con el cliente oficial, como lo hace Claude."""
     # Sin el proxy de producción, que quita /api: aquí la API está en la raíz
-    async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app),
-                                  headers={"Authorization": f"Bearer {token}"}) as http:
-        async with streamable_http_client("http://localhost:8000/mcp", http_client=http) as (read, write):
-            async with ClientSession(read, write) as s:
-                await s.initialize()
-                tools = [t.name for t in (await s.list_tools()).tools]
-                results = [await s.call_tool(name, args) for name, args in calls]
+    async with (httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app),
+                                   headers={"Authorization": f"Bearer {token}"}) as http,
+                streamable_http_client("http://localhost:8000/mcp", http_client=http) as (read, write),
+                ClientSession(read, write) as s):
+        await s.initialize()
+        tools = [t.name for t in (await s.list_tools()).tools]
+        results = [await s.call_tool(name, args) for name, args in calls]
     return tools, results
 
 

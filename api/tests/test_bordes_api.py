@@ -10,7 +10,7 @@ from app.moves import _add_months
 from tests.conftest import owner_url
 from tests.test_diferidos_api import INICIO
 from tests.test_movimientos_api import HOY, borrar_usuarios_de_prueba  # noqa: F401
-from tests.test_personas_api import AYER, ANTEAYER, Con, ana  # noqa: F401
+from tests.test_personas_api import ANTEAYER, AYER, Con, ana  # noqa: F401
 
 NADA = 2_000_000_000            # un id que no existe
 

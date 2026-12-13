@@ -18,7 +18,7 @@ class CurrentSession:
 
 def current_session(ppm_session: str | None = Cookie(default=None)) -> CurrentSession:
     user_id = auth.session_user(ppm_session) if ppm_session else None
-    if user_id is None:
+    if user_id is None or ppm_session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inicia sesión para continuar")
     return CurrentSession(user_id, ppm_session)
 

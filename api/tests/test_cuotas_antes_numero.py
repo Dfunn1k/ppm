@@ -29,7 +29,7 @@ def stanley(c: Con, **extra) -> tuple[int, dict]:
 
 
 def test_la_tarjeta_y_el_detalle_dicen_cuota_3_de_3(dany: Con):
-    card, d = stanley(dany, of=3)
+    _card, d = stanley(dany, of=3)
     plan = next(p for p in d["plans"] if p["name"] == "Stanley")
     assert (plan["n_installments"], plan["billed"], plan["opening"]) == (3, 2, True)   # la barra: 2 de 3 llenas
     item = next(i for c in d["cycles"] for i in c["items"] if i["ref"] == "Stanley")
@@ -39,7 +39,7 @@ def test_la_tarjeta_y_el_detalle_dicen_cuota_3_de_3(dany: Con):
 
 
 def test_sin_decir_de_cuantas_era_es_como_antes(dany: Con):
-    card, d = stanley(dany)
+    _card, d = stanley(dany)
     plan = next(p for p in d["plans"] if p["name"] == "Stanley")
     assert (plan["n_installments"], plan["billed"]) == (1, 0)
     m = dany.c.get(f"/moves/{plan['move_id']}").json()["plan"]
@@ -64,7 +64,7 @@ def diciembre() -> card_pdf.ParsedStatement:
 
 
 @pytest.mark.parametrize(("of", "matches"), [(3, True), (None, False)])
-def test_la_cuota_3_de_3_del_banco_empareja_con_la_stanley(ana: psycopg.Connection, of, matches):  # noqa: F811
+def test_la_cuota_3_de_3_del_banco_empareja_con_la_stanley(ana: psycopg.Connection, of, matches):
     """Con «era de 3», la fila 3/3 del «Detalle plan cuotas» es la Stanley; como «1 de 1», no lo era."""
     ana.execute("SELECT set_config('ppm.today', '2026-11-30', false)")
     card = visa(ana, closing_day=10)

@@ -62,12 +62,12 @@ def asientos_de_cuota(c, plan) -> list[tuple[int, date]]:
 def cuadra_cuotas_por_venir(c) -> None:
     """«Cuotas por venir» = lo que falta facturar: por moneda en su monto y, en soles, la parte de la
     compra que aún no se llevaron las cuotas facturadas."""
-    have = dict(((cid, (amt, bal)) for cid, amt, bal in c.execute(
+    have = {cid: (amt, bal) for cid, amt, bal in c.execute(
         "SELECT l.currency_id, sum(l.amount_currency), sum(l.balance) FROM account_move_line l"
         "  JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'"
-        " WHERE l.account_id = system_account('installments') GROUP BY l.currency_id").fetchall()))
+        " WHERE l.account_id = system_account('installments') GROUP BY l.currency_id").fetchall()}
     want: dict[int, list[Decimal]] = {}
-    for cid, plan, rate, total in c.execute(
+    for cid, plan, _rate, total in c.execute(
             "SELECT p.currency_id, p.id, installment_plan_rate(p.id), l.credit FROM account_installment_plan p"
             "  JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'"
             "  JOIN account_move_line l ON l.move_id = p.move_id AND l.account_id = p.card_account_id AND l.credit > 0"

@@ -12,5 +12,6 @@ Repositorio único: `api/` (PostgreSQL, dbmate, FastAPI) y `web/` (React + TypeS
 - Pruebas con pytest contra PostgreSQL real.
 - Web: React + TypeScript con Vite, Tailwind con los tokens de `design-system/tokens.json`, que se implementan en `web/src/styles.css` (un token nuevo cambia los dos en el mismo PR), componentes propios en `web/src/components/` con variantes `cva` al estilo de shadcn/ui (ver `docs/frontend/SISTEMA.md`), TanStack Query, React Hook Form + Zod. La API se llama solo con `web/src/api/client.ts`, con tipos generados (`pnpm gen:api`); nunca se escriben a mano. Node no está instalado en la máquina: todo corre en Docker.
 - Antes de tocar algo visible en `web/`, sigue la skill `ppm-interfaz` (`.claude/skills/ppm-interfaz/SKILL.md`).
+- Antes de tocar algo en `api/` (Python, SQL o migraciones), sigue la skill `ppm-backend` (`.claude/skills/ppm-backend/SKILL.md`).
 - Cada paso va en una rama con su pull request; Dany aprueba con merge.
 - Versión única para todo PPM (beta en 0.x; v1.0.0 = lanzamiento al público). Cada PR que entra a main la sube en `api/pyproject.toml`, `api/uv.lock`, `api/app/main.py` y `web/package.json`: función nueva, el número del medio (0.15.0); arreglo, el último (0.14.1). El CI revisa que coincidan y, al entrar a main, crea la etiqueta `vX.Y.Z`.

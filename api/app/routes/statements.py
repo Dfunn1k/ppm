@@ -1,10 +1,10 @@
 """Importar extracto (C7) y Por clasificar (M3). El archivo sube como multipart; la vista previa
 lo lee y dice qué pasaría sin guardar nada, e importar hace lo mismo y lo guarda."""
 
-from dataclasses import asdict
 import datetime as dt
-from decimal import Decimal
 import json
+from dataclasses import asdict
+from decimal import Decimal
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -139,7 +139,7 @@ def _mapping(header_row: int | None, date_format: str | None, decimal_separator:
         cols = _Columns(columns=json.loads(columns)).columns
     except (json.JSONDecodeError, ValidationError):
         raise HTTPException(422, f"columns va como JSON: {{campo: encabezado}}, con campos de {', '.join(FIELDS)}") from None
-    return Mapping(header_row or 1, date_format or "DD/MM/YYYY", decimal_separator or ".", dict(cols))
+    return Mapping(header_row or 1, date_format or "DD/MM/YYYY", decimal_separator or ".", {str(k): v for k, v in cols.items()})
 
 
 def _run(account_id: int, file: UploadFile, header_row: int | None, date_format: str | None,

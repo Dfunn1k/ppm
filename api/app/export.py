@@ -14,19 +14,20 @@ el servidor: el ZIP se arma en un archivo temporal y se entrega."""
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
 import datetime as dt
-from decimal import Decimal
 import io
 import json
 import re
 import tempfile
-from typing import IO, Any
 import zipfile
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import IO, Any, LiteralString
 from zoneinfo import ZoneInfo
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg import sql
+from psycopg.rows import DictRow, dict_row
 
 from app import filestore
 from app.db import user_transaction
@@ -90,7 +91,7 @@ def _today(tz: str | None) -> dt.date:
 
 def build(user_id: int, with_attachments: bool) -> IO[bytes]:
     """El ZIP, listo para leer desde el principio."""
-    out = tempfile.SpooledTemporaryFile(max_size=SPOOL)
+    out = tempfile.SpooledTemporaryFile(max_size=SPOOL)  # noqa: SIM115 — se devuelve abierto: lo cierra quien lo descarga
     with user_transaction(user_id) as c, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         conn = c.cursor(row_factory=dict_row)       # filas como dict solo aquí: la conexión vuelve al pool igual
         on = _today(conn.execute("SELECT tz FROM res_users").fetchone()["tz"])
@@ -116,20 +117,22 @@ def build(user_id: int, with_attachments: bool) -> IO[bytes]:
     return out
 
 
-def _tables(conn: psycopg.Cursor) -> dict[str, list[dict[str, Any]]]:
+def _tables(conn: psycopg.Cursor[DictRow]) -> dict[str, list[dict[str, Any]]]:
     names = [r["relname"] for r in conn.execute("""
         SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity ORDER BY c.relname""")]
     return {t: _rows(conn, t) for t in names}
 
 
-def _rows(conn: psycopg.Cursor, table: str) -> list[dict[str, Any]]:
+def _rows(conn: psycopg.Cursor[DictRow], table: str) -> list[dict[str, Any]]:
     cols = [r["attname"] for r in conn.execute("""
         SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0 AND NOT attisdropped
         ORDER BY attnum""", (f"public.{table}",)) if r["attname"] not in HIDDEN.get(table, set())]
-    order = "id" if "id" in cols else ", ".join(f'"{c}"' for c in cols[:3])
-    select = ", ".join(f'"{c}"' for c in cols)
-    return list(conn.execute(f'SELECT {select} FROM public."{table}" ORDER BY {order}'))  # noqa: S608 (nombres de pg_catalog)
+    # Los nombres salen del catálogo de PostgreSQL; igual van entrecomillados como identificadores
+    order = sql.SQL(", ").join(map(sql.Identifier, ["id"] if "id" in cols else cols[:3]))
+    query = sql.SQL("SELECT {} FROM {} ORDER BY {}").format(
+        sql.SQL(", ").join(map(sql.Identifier, cols)), sql.Identifier("public", table), order)
+    return list(conn.execute(query))
 
 
 def _plain(v: Any) -> Any:
@@ -166,14 +169,14 @@ def _in_zip(a: dict[str, Any]) -> str:
 
 
 def _zip_time(t: dt.datetime | None) -> tuple[int, int, int, int, int, int]:
-    t = t or dt.datetime(1980, 1, 1)
+    t = t or dt.datetime(1980, 1, 1)  # noqa: DTZ001 — las fechas del ZIP no llevan zona
     return (max(t.year, 1980), t.month, t.day, t.hour, t.minute, t.second)
 
 
 def _sheets(conn: psycopg.Cursor) -> dict[str, tuple[list[str], list[tuple[Any, ...]]]]:
     """Las tablas para Excel: nombres en vez de ids (filas como tuplas: dos columnas sin nombre no se pisan)."""
-    def q(sql: str) -> list[tuple[Any, ...]]:
-        return list(conn.execute(sql))
+    def q(query: LiteralString) -> list[tuple[Any, ...]]:
+        return list(conn.execute(query))
 
     return {
         "cuentas": (["id", "nombre", "tipo", "moneda", "saldo", "saldo en moneda principal", "activa", "creada"], q("""

@@ -199,13 +199,13 @@ def _plan(conn: psycopg.Connection, month: dt.date) -> tuple[int, dt.date, Decim
 
 def _spent(conn: psycopg.Connection, first: dt.date, last: dt.date) -> dict[int, Decimal]:
     """Lo gastado por categoría entre dos días, como Reportes › Gastos."""
-    return {a: v for a, v in conn.execute("""
+    return dict(conn.execute("""
         SELECT l.account_id, sum(l.balance)
           FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
           JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'
          WHERE m.date BETWEEN %s AND %s
-         GROUP BY l.account_id""", (first, last))}
+         GROUP BY l.account_id""", (first, last)).fetchall())
 
 
 def _averages(conn: psycopg.Connection, month: dt.date, today: dt.date) -> tuple[Averages, dict[int, Decimal]]:
@@ -231,8 +231,8 @@ def _view(conn: psycopg.Connection, month: dt.date | None) -> BudgetMonth:
     first = conn.execute("SELECT min(date_from) FROM account_budget").fetchone()[0]
     lines: dict[int, Decimal] = {}
     if plan is not None:
-        lines = {a: v for a, v in conn.execute(
-            "SELECT account_id, amount FROM account_budget_line WHERE budget_id = %s", (plan[0],))}
+        lines = dict(conn.execute(
+            "SELECT account_id, amount FROM account_budget_line WHERE budget_id = %s", (plan[0],)).fetchall())
     spent = _spent(conn, month, month_end(month))
     averages, avg = _averages(conn, month, today)
 

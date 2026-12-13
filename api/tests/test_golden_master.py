@@ -26,10 +26,12 @@ import re
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg import sql
 
 import app.db
 import app.export
@@ -59,7 +61,7 @@ def rangos(c: psycopg.Connection) -> dict[str, tuple[int, int]]:
     for k, t in enumerate(tablas, start=1):
         base = k * RANGO
         seq = c.execute("SELECT pg_get_serial_sequence(%s, 'id')", (t,)).fetchone()[0]
-        last, called = c.execute(f"SELECT last_value, is_called FROM {seq}").fetchone()   # el nombre sale del catálogo, no de afuera
+        last, called = app.db.one(c, sql.SQL("SELECT last_value, is_called FROM {}").format(sql.Identifier(*seq.split("."))))
         if last < base:
             c.execute("SELECT setval(%s, %s, false)", (seq, base))
             last, called = base, False
@@ -345,7 +347,7 @@ def leer(g: Gabi, nombre: str, ruta: str, params: dict | None):
     q = {k: (v.format(**g.ids) if isinstance(v, str) else v) for k, v in (params or {}).items()}
     r = g.c.get(url, params=q)
     assert r.status_code == 200, f"{url}: {r.status_code} {r.text}"
-    datos = g.normalizar(r.json())
+    datos: Any = g.normalizar(r.json())   # una lista o un dict, según la pantalla
     if nombre in FUERA:
         campo, _ = FUERA[nombre]
         for fila in datos if isinstance(datos, list) else [datos]:

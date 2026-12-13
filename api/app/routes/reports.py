@@ -1,7 +1,7 @@
 """Reportes (X2): el índice, Gastos, Ingresos, Flujo, Patrimonio y Personas."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -232,7 +232,8 @@ def income(period: PeriodQ, session: CurrentSession = Depends(current_session)) 
         raise _http(e) from None
 
 
-@router.get("/reports/flow", summary="De dónde entró la plata, a dónde fue, cuánto creció tu patrimonio y tu plata de principio a fin")
+@router.get("/reports/flow",
+            summary="De dónde entró la plata, a dónde fue, cuánto creció tu patrimonio y tu plata de principio a fin")
 def flow(period: PeriodQ, session: CurrentSession = Depends(current_session)) -> FlowReportOut:
     try:
         return FlowReportOut.model_validate(asdict(reports.flow(session.user_id, period)))

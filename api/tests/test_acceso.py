@@ -9,9 +9,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import owner_url
 from app.mail import Mail, get_mailer
 from app.main import app
+from tests.conftest import owner_url
 
 PASSWORD = "pan-para-mayo-2026"
 
@@ -230,6 +230,5 @@ def test_la_base_guarda_huellas_no_secretos(conn):
 def test_la_api_no_lee_sesiones_ni_enlaces_directo(conn):
     conn.execute("SET LOCAL ROLE ppm_app")
     for tabla in ("res_users_session", "res_users_token"):
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            with conn.transaction():
-                conn.execute(f"SELECT * FROM {tabla}")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+            conn.execute(f"SELECT * FROM {tabla}")

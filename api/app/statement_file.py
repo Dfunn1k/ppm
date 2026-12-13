@@ -65,7 +65,7 @@ def read_table(name: str, content: bytes) -> list[list[Cell]]:
             return _xls(content)
     except FileError:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 — openpyxl y xlrd lanzan varios tipos según el archivo
         raise FileError("No pudimos leer ese Excel. Descárgalo de nuevo de tu banca por internet") from None
     return _csv(content)
 
@@ -74,7 +74,7 @@ def _xlsx(content: bytes) -> list[list[Cell]]:
     wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     try:
         ws = wb.worksheets[0]
-        return [["" if v is None else v for v in row] for row in ws.iter_rows(values_only=True)]
+        return [["" if v is None else v for v in row] for row in ws.iter_rows(values_only=True)]  # type: ignore[misc]  # celdas de fórmula: data_only
     finally:
         wb.close()
 
@@ -87,7 +87,7 @@ def _xls(content: bytes) -> list[list[Cell]]:
         row: list[Cell] = []
         for cell in sheet.row(r):
             if cell.ctype == xlrd.XL_CELL_DATE:
-                row.append(xlrd.xldate_as_datetime(cell.value, book.datemode))
+                row.append(xlrd.xldate_as_datetime(float(cell.value), book.datemode))
             elif cell.ctype == xlrd.XL_CELL_EMPTY:
                 row.append("")
             else:
@@ -97,12 +97,10 @@ def _xls(content: bytes) -> list[list[Cell]]:
 
 
 def _csv(content: bytes) -> list[list[Cell]]:
-    for encoding in ("utf-8-sig", "cp1252"):
-        try:
-            text = content.decode(encoding)
-            break
-        except UnicodeDecodeError:
-            continue
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:   # el Excel de Windows guarda los CSV en cp1252; lo que ni así se lee, como «�»
+        text = content.decode("cp1252", errors="replace")
     lines = [x for x in text.splitlines() if x.strip()][:10]
     delimiter = max((",", ";", "\t", "|"), key=lambda d: sum(x.count(d) for x in lines))
     return [list(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
@@ -216,10 +214,7 @@ def parse_amount(v: Cell, decimal_separator: str) -> Decimal | None:
     digits = re.sub(r"[^\d.,]", "", t)
     if not digits:
         raise ValueError(t)
-    if decimal_separator == ",":
-        digits = digits.replace(".", "").replace(",", ".")
-    else:
-        digits = digits.replace(",", "")
+    digits = digits.replace(".", "").replace(",", ".") if decimal_separator == "," else digits.replace(",", "")
     try:
         n = Decimal(digits).quantize(Decimal("0.01"))
     except InvalidOperation:
@@ -268,7 +263,7 @@ def parse(table: list[list[Cell]], mapping: Mapping, account_currency: str) -> l
             else:
                 debit = parse_amount(get(row, "debit"), mapping.decimal_separator)
                 credit = parse_amount(get(row, "credit"), mapping.decimal_separator)
-                amount = None if debit is None and credit is None else (credit or 0) - abs(debit or 0)
+                amount = None if debit is None and credit is None else (credit or Decimal(0)) - abs(debit or Decimal(0))
         except ValueError:
             amount, problem = None, "el monto no es un número"
         try:

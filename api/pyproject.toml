@@ -1,6 +1,6 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.62.4"
+version = "0.62.5"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -26,6 +26,8 @@ dev = [
     "httpx2",
     "hypothesis>=6.120",
     "mutmut>=3",
+    "ruff>=0.17.7",
+    "pyright[nodejs]>=1.1.414",
 ]
 
 [tool.pytest.ini_options]
@@ -45,3 +47,37 @@ package = false
 source_paths = ["app"]
 only_mutate = ["app/moves.py", "app/partners.py", "app/loans.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
+
+# Revisores del CI (fase 1 del orden del backend; las reglas, en .claude/skills/ppm-backend/SKILL.md).
+# Sin formateador automático: el código alinea comentarios a propósito y reformatear todo no aporta.
+[tool.ruff]
+line-length = 130
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "DTZ", "PERF", "C4", "S", "BLE", "N"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",   # «», ×, − y – son parte de la voz de PPM, no caracteres confundibles
+    "S608",                          # SQL armado con texto: lo revisa pyright con LiteralString, que es más fino
+    "N818",                          # las excepciones no necesitan terminar en «Error»
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# Depends(), Query()… en los parámetros son la forma de FastAPI, no un valor por defecto mutable
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.File",
+                          "fastapi.Form", "fastapi.Header", "fastapi.Cookie", "fastapi.Security"]
+
+[tool.ruff.lint.per-file-ignores]
+# En las pruebas: fixtures importados, assert, contraseñas de mentira, azar y datos largos (estados de cuenta, JSON)
+"tests/**" = ["F811", "S101", "S105", "S106", "S311", "E501"]
+
+[tool.pyright]
+pythonVersion = "3.13"
+include = ["app", "tests"]
+typeCheckingMode = "standard"
+# Apagadas hasta la fase 2 (filas con nombre y una consulta que avisa si no hay fila): hoy casi todo
+# `fetchone()[0]` da «puede ser None». Se vuelven a prender al terminar esa fase.
+reportOptionalSubscript = false
+reportOptionalIterable = false
+reportOptionalMemberAccess = false
+reportOptionalOperand = false

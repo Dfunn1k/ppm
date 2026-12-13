@@ -13,8 +13,8 @@ En «TUS CONSUMOS EN CUOTAS», «Cuotas Pactadas 006» y «Cuotas por Pagar 001�
 from __future__ import annotations
 
 import datetime as dt
-from decimal import Decimal
 import re
+from decimal import Decimal
 
 from app.accounts import AccountError
 from app.card_pdf import ParsedCurrency, ParsedInstallment, ParsedLine, ParsedStatement
@@ -133,10 +133,11 @@ def parse(text: str) -> ParsedStatement:
                     unread.append(t)
                 continue                      # el resto del nombre del comercio, en la línea de abajo
             g = m.groups()
-            usd = g[10] is not None and _amount(g[10]) != 0
+            usd_total = g[10]                 # la columna en dólares puede no venir
+            usd = usd_total is not None and _amount(usd_total) != 0
             cur = "USD" if usd else "PEN"
             n, left = int(g[2]), int(g[3])
-            total = _amount(g[10] if usd else g[9])
+            total = _amount(usd_total) if usd and usd_total is not None else _amount(g[9])
             try:
                 on = _day(g[0], closing)
             except ValueError:

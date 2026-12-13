@@ -113,7 +113,8 @@ def ver_listas() -> Listas:
 @server.tool(annotations=READ)
 def buscar_movimientos(
     mes: Month,
-    texto: Annotated[str | None, Field(max_length=80, description="Busca en la nota, la cuenta, la categoría, la persona o el monto")] = None,
+    texto: Annotated[str | None, Field(max_length=80, description="Busca en la nota, la cuenta, la categoría, "
+                                                                  "la persona o el monto")] = None,
     cuenta_id: int | None = None,
     categoria_id: Annotated[int | None, Field(description="Una categoría o un grupo")] = None,
     etiqueta_id: int | None = None,
