@@ -4,7 +4,8 @@
    secondary-foreground y primary-strong. El trigo es el sello de PPM y no cambia con el acento. */
 @import "tailwindcss";
 
-:root {
+/* .tema-claro: un pedazo siempre en claro aunque la app esté en oscuro (el papel que se comparte, Caso36) */
+:root, .tema-claro {
   color-scheme: light;
   --background: #fafafa;
   --foreground: #171717;

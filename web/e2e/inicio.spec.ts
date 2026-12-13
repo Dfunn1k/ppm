@@ -188,7 +188,8 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
 
 test("los que piden una consulta: lo que viene, el calendario, registrar rápido y lo compartido", async ({ page }) => {
   await readyUser(page);
-  const iso = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+  // En la zona de la persona (Lima), no en la del equipo: de noche en UTC ya es mañana y la pollada «de hoy» quedaba en el futuro
+  const iso = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Lima" });
   const cats = (await (await page.request.get("/api/categories?kind=expense")).json()).groups
     .flatMap((g: { children: { id: number; name: string }[] }) => g.children);
   const cat = (name: string) => cats.find((c: { name: string }) => c.name === name).id;
