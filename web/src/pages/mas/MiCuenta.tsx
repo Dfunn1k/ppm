@@ -60,7 +60,7 @@ export function MiCuenta() {
   if (!me) return null;
   const only = apps?.length === 1 ? apps[0] : undefined;
   const since = only && momentParts(only.connected_at, me.tz);
-  const appsHint = !apps ? "Claude y otras apps que ven tu PPM"
+  const appsHint = !apps ? "Claude, ChatGPT y otras apps que ven tu PPM"
     : apps.length === 0 ? "Ninguna todavía"
     : only && since ? `${only.name}, ${since.today ? "desde hoy" : `desde el ${since.day}`}`
     : listText(apps.map((a) => a.name));

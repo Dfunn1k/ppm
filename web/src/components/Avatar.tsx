@@ -1,6 +1,7 @@
 // El círculo de la izquierda de una fila (design-system/components/Avatar): una categoría con su color,
 // una cuenta, una persona o un estado. Es decorativo: lo que significa lo dice el texto de la fila.
 import { cva, type VariantProps } from "class-variance-authority";
+import type { ReactNode } from "react";
 
 import { Icon } from "@/components/Icon";
 import { cn } from "@/lib/utils";
@@ -27,13 +28,14 @@ export const avatarVariants = cva("grid flex-none place-items-center rounded-ful
   defaultVariants: { kind: "account", size: "md" },
 });
 
-export function Avatar({ kind, size, icon, color, initials, className }: VariantProps<typeof avatarVariants> & {
+export function Avatar({ kind, size, icon, color, initials, className, children }: VariantProps<typeof avatarVariants> & {
   icon?: string; color?: number | null; initials?: string; className?: string;
+  children?: ReactNode;   // un logo en lugar del ícono (el de una app conectada)
 }) {
   return (
     <span aria-hidden="true" className={cn(avatarVariants({ kind, size }), kind === "category" && catBg(color), className)}>
-      {initials ? <span className={size === "sm" ? "text-caption-sm" : "text-body"}>{initials}</span>
-        : icon && <Icon name={icon} size={size === "sm" ? "sm" : undefined} />}
+      {children ?? (initials ? <span className={size === "sm" ? "text-caption-sm" : "text-body"}>{initials}</span>
+        : icon && <Icon name={icon} size={size === "sm" ? "sm" : undefined} />)}
     </span>
   );
 }

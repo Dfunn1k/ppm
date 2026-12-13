@@ -31,7 +31,7 @@ RECURSO = "http://localhost:5173/api/mcp"
 def borrar_apps_de_prueba():
     yield
     with psycopg.connect(owner_url()) as c:
-        c.execute("DELETE FROM oauth_client WHERE name LIKE 'Claude prueba%'")
+        c.execute("DELETE FROM oauth_client WHERE name LIKE 'Claude prueba%' OR name LIKE 'ChatGPT prueba%'")
 
 
 def pkce() -> tuple[str, str]:
@@ -40,32 +40,32 @@ def pkce() -> tuple[str, str]:
     return verifier, challenge
 
 
-def registrar(ana: Ana, metodo: str = "none") -> dict:
-    r = ana.c.post("/oauth/register", json={"redirect_uris": [VUELTA], "client_name": "Claude prueba",
+def registrar(ana: Ana, metodo: str = "none", nombre: str = "Claude prueba", vuelta: str = VUELTA) -> dict:
+    r = ana.c.post("/oauth/register", json={"redirect_uris": [vuelta], "client_name": nombre,
                                             "token_endpoint_auth_method": metodo})
     assert r.status_code == 201, r.text
     return r.json()
 
 
-def pedido(client_id: str, challenge: str) -> dict:
-    return {"client_id": client_id, "redirect_uri": VUELTA, "response_type": "code", "code_challenge": challenge,
+def pedido(client_id: str, challenge: str, vuelta: str = VUELTA) -> dict:
+    return {"client_id": client_id, "redirect_uri": vuelta, "response_type": "code", "code_challenge": challenge,
             "code_challenge_method": "S256", "state": "xyz", "resource": RECURSO}
 
 
-def conectar(ana: Ana, metodo: str = "none") -> tuple[dict, dict]:
+def conectar(ana: Ana, metodo: str = "none", nombre: str = "Claude prueba", vuelta: str = VUELTA) -> tuple[dict, dict]:
     """Todo el recorrido hasta tener las llaves. Devuelve (la app registrada, las llaves)."""
-    cliente = registrar(ana, metodo)
+    cliente = registrar(ana, metodo, nombre, vuelta)
     verifier, challenge = pkce()
-    q = pedido(cliente["client_id"], challenge)
+    q = pedido(cliente["client_id"], challenge, vuelta)
     r = ana.c.get("/oauth/authorize", params=q, follow_redirects=False)
     assert r.status_code == 302 and r.headers["location"].startswith("http://localhost:5173/conectar?")
     r = ana.c.post("/oauth/decision", json={**q, "allow": True})
     assert r.status_code == 200, r.text
     vuelta = urlsplit(r.json()["redirect"])
     params = parse_qs(vuelta.query)
-    assert f"{vuelta.scheme}://{vuelta.netloc}{vuelta.path}" == VUELTA
+    assert f"{vuelta.scheme}://{vuelta.netloc}{vuelta.path}" == q["redirect_uri"]
     assert params["state"] == ["xyz"] and params["iss"] == ["http://localhost:5173"]
-    form = {"grant_type": "authorization_code", "code": params["code"][0], "redirect_uri": VUELTA,
+    form = {"grant_type": "authorization_code", "code": params["code"][0], "redirect_uri": q["redirect_uri"],
             "code_verifier": verifier, "client_id": cliente["client_id"]}
     if "client_secret" in cliente:
         form["client_secret"] = cliente["client_secret"]
@@ -238,6 +238,18 @@ def test_claude_ve_y_anota_por_confirmar(ana: Ana):
     assert mes["apps"] == ["Claude prueba"] and [m["ref"] for d in mes["days"] for m in d["moves"]] == ["Taxi"]
     apps = ana.c.get("/me/apps").json()["apps"]
     assert (apps[0]["moves"], apps[0]["pending"]) == (1, 1)
+
+
+@pytest.mark.parametrize("vuelta", ["https://chatgpt.com/connector_platform_oauth_redirect",
+                                    "https://chatgpt.com/connector/oauth/c4ll84ck"])
+def test_chatgpt_entra_por_la_misma_puerta(ana: Ana, vuelta: str):
+    """ChatGPT (Caso37): se registra solo, con secreto, vuelve a una dirección suya y anota con su nombre."""
+    _, llaves = conectar(ana, "client_secret_post", "ChatGPT prueba", vuelta)
+    _, (anotado,) = mcp(llaves["access_token"],
+                        ("anotar_movimiento", {"tipo": "expense", "cuenta_id": ana.bcp, "monto": "12.00",
+                                               "nota": "Menú", "categoria_id": ana.cat["Taxi y apps"]}))
+    assert body(anotado)["summary"]["app"] == "ChatGPT prueba"
+    assert [a["name"] for a in ana.c.get("/me/apps").json()["apps"]] == ["ChatGPT prueba"]
 
 
 def test_claude_corrige_y_borra_solo_lo_suyo_por_confirmar(ana: Ana):

@@ -116,6 +116,12 @@ test("Avatar de categoría toma su color como clase, no como estilo", () => {
   expect(el).not.toHaveAttribute("style");
 });
 
+test("Avatar con un logo: lo muestra en lugar del ícono", () => {
+  const { container } = render(<Avatar kind="account" icon="hub"><svg data-testid="logo" /></Avatar>);
+  expect(screen.getByTestId("logo")).toBeInTheDocument();
+  expect(container.textContent).not.toContain("hub");
+});
+
 test("SwitchRow: el interruptor lleva el texto como nombre y descripción, y el texto visible no se lee dos veces", () => {
   const onChange = vi.fn();
   render(<SwitchRow title="Se repite" hint="PPM lo registra cada vez" checked={false} onChange={onChange} />);

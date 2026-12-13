@@ -8,6 +8,10 @@ export const EXCEPCIONES: Excepcion[] = [
     motivo: "Los cuatro colores del logo de Google son de su marca y no cambian con el tema",
   },
   {
+    archivo: "components/AppMark.tsx", regla: "hex", veces: 1,
+    motivo: "El naranja del logo de Claude es de su marca y no cambia con el tema (Dany pidió los logos oficiales, 13-dic)",
+  },
+  {
     archivo: "styles.css", regla: "importante", veces: 4,
     motivo: "«Reducir movimiento» tiene que ganarle a cualquier animación, venga de donde venga",
   },
