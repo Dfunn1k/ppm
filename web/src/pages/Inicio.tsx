@@ -4,6 +4,7 @@
 // (Caso33, 10-dic: inicio/catalogo.tsx) y los que eliges (una categoría, una etiqueta o una cuenta:
 // inicio/eliges.tsx), en el orden y el tamaño que elegiste en «Editar el Inicio».
 // Se guarda en tu cuenta. El ojo esconde todos los montos.
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
@@ -11,7 +12,7 @@ import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@
 import { usePanelFor } from "@/components/AppNav";
 import { FitRows } from "@/components/FitRows";
 import { Avatar } from "@/components/Avatar";
-import { Button, IconButton } from "@/components/Button";
+import { Button } from "@/components/Button";
 import { CategoryChip } from "@/components/CategorySheet";
 import { FilterChip } from "@/components/Chip";
 import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
@@ -23,9 +24,8 @@ import { OptionList, Sheet } from "@/components/Sheet";
 import { HomeSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
-import { useDragSort } from "@/lib/dragSort";
 import {
-  type BodySize, bodySize, type ChosenId, isChosen, moveTo, PERIOD_NAME, SIZE_NAME, type Size, TILE, type Widget, widgetKey,
+  type BodySize, bodySize, type ChosenId, isChosen, moveTo, PERIOD_NAME, SIZE_NAME, type Widget, widgetKey,
   WIDGETS,
 } from "@/lib/homeLayout";
 import { CURRENCY_NAME, formatAmount, formatWhole, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
@@ -36,16 +36,10 @@ import { CARD, type Ctx, Heading, type PendingItem } from "@/pages/inicio/common
 import { isQuery, QueryBody, queryHas } from "@/pages/inicio/consultas";
 import { ChosenBody, chosenHas, chosenName, chosenOptions, NOTHING, PICK } from "@/pages/inicio/eliges";
 import { Gallery } from "@/pages/inicio/Galeria";
+import { Board } from "@/pages/inicio/tablero";
 import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
-
-/** En Editar (hasta que se edite en el mismo Inicio), cada widget es una caja con sus controles y su vista
- *  previa: 2 columnas en el celular y la tablet, 4 desde 1024 px; el chico es media fila en la computadora. */
-function editPlace(size: Size) {
-  if (size === "s") return "col-span-2 lg:col-span-1";
-  return size === "m" ? "col-span-2" : "col-span-2 lg:row-span-2";
-}
 
 export function Inicio() {
   const me = useMe().data;
@@ -55,6 +49,9 @@ export function Inicio() {
   const layout = me?.home_layout ?? [];
   const update = useUpdateMe();
   const [picking, setPicking] = useState(false);
+  const [gallery, setGallery] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null);       // el widget con su menú abierto
+  const [focus, setFocus] = useState<string | null>(null);     // a dónde va el foco cuando la lista cambie
   // El modo Editar vive en la dirección (?editar=1): se puede abrir directo y sobrevive a recargar
   const editing = params.has("editar");
   // Pendientes y los datos de cada widget se esperan junto con el resto: si llegan después, empujan lo
@@ -68,6 +65,15 @@ export function Inicio() {
     return next;
   }, { replace: true });
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  // Al quitar, agregar o mover desde el menú, el foco sigue al widget (o a «Agregar» si no queda ninguno).
+  // La lista cambia un instante después de guardar: se espera a que el destino exista
+  useEffect(() => {
+    if (!focus) return;
+    const el = document.querySelector<HTMLElement>(focus);
+    if (!el) return;
+    el.focus();
+    setFocus(null);
+  }, [focus, layout]);
   const lang = me?.lang ?? "es-PE";
   const hidden = !!me?.ui_private;
   // Con el widget Por clasificar puesto, Pendientes no lo repite (Caso33, 3A)
@@ -92,30 +98,67 @@ export function Inicio() {
     : inCatalog(w.id) ? catalogHas(w.id, ctx) : !!own[w.id]);
   const save = (next: Widget[]) => update.mutate({ home_layout: next });
   const shown = layout.filter(has);
+  const grab = (w: Widget) => `[data-widget="${widgetKey(w)}"] [data-tool="grab"]`;
+  const edit: Edit = {
+    remove: (w) => {
+      const i = layout.indexOf(w);
+      const next = layout[i + 1] ?? layout[i - 1];
+      save(layout.filter((x) => x !== w));
+      setMenu(null);
+      setFocus(next ? grab(next) : "[data-add-open]");
+    },
+    add: (w) => {
+      save([...layout, w]);
+      setFocus(grab(w));
+    },
+    change: (w, next) => {
+      save(layout.map((x) => (x === w ? next : x)));
+      if (menu === widgetKey(w)) setMenu(widgetKey(next));
+    },
+    move: (w, by) => {
+      const i = layout.indexOf(w);
+      save(moveTo(layout, i, i + by));
+    },
+    // Lo que se puede elegir: sin lo que ya tiene otro widget igual (con el mismo cuándo)
+    options: (id, period, except) => chosenOptions(id, catalog.data).filter((o) => !layout.some((x) =>
+      x !== except && x.id === id && (x.period ?? null) === (period ?? null) && String(x.ref) === o.value)),
+  };
+  const menuOf = menu ? layout.find((w) => widgetKey(w) === menu) : undefined;
+
+  const nameOf = (w: Widget) => (isChosen(w.id) ? chosenName(w, ctx.d) : WIDGETS[w.id].name);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:max-w-7xl lg:px-10 lg:pt-10">
+      {editing && <EditBar onAdd={() => setGallery(true)} onDone={() => setEditing(false)} />}
+      <Top ctx={ctx} name={me.name} onPick={() => setPicking(true)} onHide={() => update.mutate({ ui_private: !hidden })}
+        onEdit={() => setEditing(true)} editing={editing} notice={notice} />
+      {editing && update.error && <div className="mt-3"><ErrorAlert>{update.error.message}</ErrorAlert></div>}
+      <div className="mt-5 lg:mt-6">
+        {/* Celdas cuadradas (boceto Caso38): cada widget mide lo que su tamaño; en Editar, se mueve ahí mismo */}
+        <Board layout={layout} editing={editing} has={has} nameOf={nameOf} onEnterEdit={() => setEditing(true)} onSave={save}
+          onRemove={(w) => edit.remove(w)} onMenu={(w) => setMenu(widgetKey(w))}
+          body={(w, size) => (editing && !has(w)
+            ? <div className={cn(CARD, "flex-1 gap-1")}><span className="font-semibold">{nameOf(w)}</span><span className="text-caption text-muted-foreground">Ahora no tiene nada que mostrar: aparece cuando haya.</span></div>
+            : <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />)} />
+        {!editing && shown.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Editar el Inicio» los vuelves a poner.</p>}
+        {editing && layout.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Agregar» los vuelves a poner.</p>}
+      </div>
       {editing ? (
-        <EditHome layout={layout} custom={me.home_layout_custom} ctx={ctx} has={has} onSave={save}
-          onReset={() => update.mutate({ home_layout_reset: true })} onDone={() => setEditing(false)} error={update.error?.message} />
+        me.home_layout_custom && (
+          <Button variant="ghost" className="mt-6 self-start" onClick={() => update.mutate({ home_layout_reset: true })}>Volver al Inicio de siempre</Button>
+        )
       ) : (
+        <Button variant="secondary" start="dashboard_customize" className="mt-5 w-full lg:hidden" onClick={() => setEditing(true)}>
+          Editar el Inicio
+        </Button>
+      )}
+      {editing && (
         <>
-          <Top ctx={ctx} name={me.name} onPick={() => setPicking(true)} onHide={() => update.mutate({ ui_private: !hidden })}
-            onEdit={() => setEditing(true)} notice={notice} />
-          <div className="@container mt-5 lg:mt-6">
-            {/* Celdas cuadradas (boceto Caso38): cada widget mide lo que su tamaño */}
-            <div className="tile-grid">
-              {shown.map((w) => (
-                <div key={widgetKey(w)} className={cn("flex min-h-0 min-w-0 flex-col", TILE[w.size])}>
-                  <WidgetBody w={w} size={bodySize(w.size)} ctx={ctx} />
-                </div>
-              ))}
-            </div>
-            {shown.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Editar el Inicio» los vuelves a poner.</p>}
-          </div>
-          <Button variant="secondary" start="dashboard_customize" className="mt-5 w-full lg:hidden" onClick={() => setEditing(true)}>
-            Editar el Inicio
-          </Button>
+          <Gallery open={gallery} onClose={() => setGallery(false)} layout={layout} has={has} onAdd={edit.add}
+            options={(id, period) => edit.options(id, period)} nothing={NOTHING}
+            preview={(w, size) => <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />} />
+          {menuOf && <WidgetMenu w={menuOf} name={nameOf(menuOf)} index={layout.indexOf(menuOf)} count={layout.length} edit={edit}
+            onClose={() => setMenu(null)} />}
         </>
       )}
 
@@ -131,8 +174,8 @@ export function Inicio() {
 }
 
 /** Lo fijo de arriba (3A): el mes, el ojo y lo que realmente tengo hoy. */
-function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
-  ctx: Ctx; name: string; onPick: () => void; onHide: () => void; onEdit: () => void; notice?: string;
+function Top({ ctx, name, onPick, onHide, onEdit, editing, notice }: {
+  ctx: Ctx; name: string; onPick: () => void; onHide: () => void; onEdit: () => void; editing: boolean; notice?: string;
 }) {
   const { h, month, hidden, amount, money } = ctx;
   // Lo que tienes, guardas y debes, como etiqueta y valor (caso 7)
@@ -155,7 +198,7 @@ function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
           className={`grid size-control flex-none place-items-center rounded-full ${hidden ? "bg-secondary text-secondary-foreground" : "hover:bg-muted"}`}>
           <Icon name={hidden ? "visibility_off" : "visibility"} size="md" />
         </button>
-        <Button variant="secondary" start="dashboard_customize" className="hidden lg:inline-flex" onClick={onEdit}>Editar</Button>
+        {!editing && <Button variant="secondary" start="dashboard_customize" className="hidden lg:inline-flex" onClick={onEdit}>Editar</Button>}
         <Link to="/mas/cuenta" aria-label={`Mi cuenta: ${name}`}
           className="grid size-control flex-none place-items-center rounded-full bg-secondary font-semibold text-secondary-foreground lg:hidden">
           {name[0]?.toUpperCase()}
@@ -416,157 +459,103 @@ function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; r
   );
 }
 
-/** El modo Editar (boceto Caso32, sección 3): cada widget con su manija para arrastrar (2B), sus
- *  flechas, sus tamaños y la × para quitarlo; los que eliges, además, «Cuál» (y la etiqueta, cuándo:
- *  Caso33, tanda 2). Cada cambio se guarda al momento; «Listo» solo sale. */
-function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: {
-  layout: Widget[]; custom: boolean; ctx: Ctx; has: (w: Widget) => boolean;
-  onSave: (next: Widget[]) => void; onReset: () => void; onDone: () => void; error?: string;
-}) {
-  const [focus, setFocus] = useState<string | null>(null);
-  const [gallery, setGallery] = useState(false);
-  const [which, setWhich] = useState<Widget | null>(null);   // el que está eligiendo «Cuál»
-  const { drag, handle } = useDragSort((from, to) => onSave(moveTo(layout, from, to)));
-  const list = drag ? moveTo(layout, drag.from, drag.over) : layout;
-  const at = (w: Widget) => `[data-widget="${widgetKey(w)}"]`;
+type Edit = {
+  remove: (w: Widget) => void; add: (w: Widget) => void; change: (w: Widget, next: Widget) => void; move: (w: Widget, by: number) => void;
+  options: (id: ChosenId, period: Widget["period"], except?: Widget) => { value: string; label: string; hint?: string }[];
+};
 
-  // Al mover, quitar o agregar, el foco sigue al widget (o a su botón de agregar)
+/** Editar en el mismo Inicio (boceto Caso38, parte 2): arriba, fija, «Agregar», el título y «Listo». Cada
+ *  cambio se guarda solo; «Listo» solo sale. */
+function EditBar({ onAdd, onDone }: { onAdd: () => void; onDone: () => void }) {
+  // Lo que recibe el foco con Tab no queda tapado por la barra: la página deja su alto libre arriba
   useEffect(() => {
-    if (!focus) return;
-    // La lista cambia un instante después de guardar: se espera a que el destino exista
-    const el = document.querySelector<HTMLElement>(focus);
-    const target = el && (el as HTMLButtonElement).disabled
-      ? document.querySelector<HTMLElement>(`${focus.split(" ")[0]} button:not(:disabled)`) : el;
-    if (!target) return;
-    target.focus();
-    setFocus(null);
-  }, [focus, layout]);
-
-  const move = (i: number, by: number, tool: string) => {
-    onSave(moveTo(layout, i, i + by));
-    setFocus(`${at(layout[i]!)} [data-tool="${tool}"]`);
-  };
-  // Al quitar uno, el foco pasa al que quedó en su lugar (o a «Agregar un widget» si no queda ninguno)
-  const remove = (i: number) => {
-    const next = layout[i + 1] ?? layout[i - 1];
-    onSave(layout.filter((_, k) => k !== i));
-    setFocus(next ? `${at(next)} [data-tool="up"]` : "[data-add-open]");
-  };
-  const add = (w: Widget) => {
-    onSave([...layout, w]);
-    setFocus(`${at(w)} [data-tool="up"]`);
-  };
-  /** Cambiar algo de un widget (su tamaño, cuál o cuándo) y dejar el foco en `tool`. */
-  const change = (w: Widget, next: Widget, tool?: string) => {
-    onSave(layout.map((x) => (widgetKey(x) === widgetKey(w) ? next : x)));
-    if (tool) setFocus(`${at(next)} [data-tool="${tool}"]`);
-  };
-  /** Lo que se puede elegir: sin lo que ya tiene otro widget igual (con el mismo cuándo). */
-  const options = (id: ChosenId, period: Widget["period"], except?: Widget) => chosenOptions(id, ctx.d).filter((o) =>
-    !layout.some((x) => x !== except && x.id === id && (x.period ?? null) === (period ?? null) && String(x.ref) === o.value));
-
+    const html = document.documentElement;
+    html.style.scrollPaddingTop = "8rem";
+    return () => { html.style.scrollPaddingTop = ""; };
+  }, []);
   return (
-    <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-title-2">Editar el Inicio</h1>
+    <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} transition={{ type: "spring", duration: 0.22, bounce: 0 }}
+      className="pt-safe-top fixed inset-x-0 top-0 z-nav border-b border-border bg-background md:left-rail">
+      <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-2 md:max-w-160 lg:max-w-7xl lg:px-10">
+        <Button variant="secondary" size="sm" start="add" className="w-auto flex-none" data-add-open onClick={onAdd}>Agregar</Button>
+        <h1 className="min-w-0 flex-1 truncate text-center font-semibold">Editar el Inicio</h1>
         <Button size="sm" icon={false} className="w-auto flex-none justify-center" onClick={onDone}>Listo</Button>
       </div>
-      <p className="mt-1 text-caption text-muted-foreground">
-        Lo de arriba (el mes, el ojo y lo que tienes hoy) no se mueve. Arrastra un widget de su manija o usa las flechas; cada cambio se guarda solo.
+      <p className="mx-auto max-w-md px-4 pb-2 text-center text-caption text-muted-foreground md:max-w-160 lg:max-w-7xl">
+        Arrastra un widget para moverlo. Estira su esquina para cambiarle el tamaño, o tócala para ver más.
       </p>
-      {error && <div className="mt-3"><ErrorAlert>{error}</ErrorAlert></div>}
+    </motion.div>
+  );
+}
 
-      <div className="@container mt-4">
-        <ul aria-label="Tus widgets" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-          {list.map((w, i) => {
-            const meta = WIDGETS[w.id];
-            const chosen = isChosen(w.id);
-            const name = chosen ? chosenName(w, ctx.d) : meta.name;
-            const dragged = drag !== null && i === drag.over;
-            return (
-              <li key={widgetKey(w)} data-widget={widgetKey(w)} data-sort-index={i}
-                className={cn("flex min-w-0 flex-col gap-2 rounded-xl border-2 border-dashed border-border bg-card p-3",
-                  editPlace(w.size), dragged && "border-solid border-ring shadow-lg")}>
-                <div className="flex items-center gap-1">
-                  <span aria-hidden="true" {...handle(i)} title="Arrastrar"
-                    className="grid size-control flex-none cursor-grab touch-none place-items-center rounded-full text-muted-foreground hover:bg-muted active:cursor-grabbing">
-                    <Icon name="drag_indicator" size="md" />
-                  </span>
-                  <h2 className="flex min-w-0 flex-1 flex-col">
-                    {chosen && <span className="text-caption text-muted-foreground">{meta.name}</span>}
-                    <span className="truncate font-semibold">{name}</span>
-                  </h2>
-                  <IconButton icon="close" label={`Quitar ${name}`} onClick={() => remove(i)} />
-                </div>
-                {/* Los tamaños y las flechas: en una fila si caben; si no (un chico en la computadora), en dos */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <div role="radiogroup" aria-label={`Tamaño de ${name}`} className="flex flex-wrap gap-2">
-                    {meta.sizes.map((s) => (
-                      <FilterChip key={s} radio pressed={w.size === s} onClick={() => w.size !== s && change(w, { ...w, size: s })}>
-                        {SIZE_NAME[s]}
-                      </FilterChip>
-                    ))}
-                  </div>
-                  <div className="ml-auto flex">
-                    <IconButton icon="arrow_upward" label={`Subir ${name}`} data-tool="up" disabled={i === 0} onClick={() => move(i, -1, "up")} />
-                    <IconButton icon="arrow_downward" label={`Bajar ${name}`} data-tool="down" disabled={i === list.length - 1} onClick={() => move(i, 1, "down")} />
-                  </div>
-                </div>
-                {chosen && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" data-tool="which" aria-haspopup="dialog" onClick={() => setWhich(w)}
-                      className="flex min-h-control min-w-0 items-center gap-1 rounded-lg border border-border px-3 text-left">
-                      <span className="text-muted-foreground">Cuál:</span>
-                      <span className="truncate font-semibold">{name}</span>
-                      <Icon name="expand_more" className="text-muted-foreground" />
-                    </button>
-                    {w.id === "tag" && (
-                      <div role="radiogroup" aria-label={`Cuándo de ${name}`} className="flex flex-wrap gap-2">
-                        {(["month", "year"] as const).map((p) => {
-                          const taken = layout.some((x) => x !== w && x.id === "tag" && x.ref === w.ref && x.period === p);
-                          return (
-                            <FilterChip key={p} radio pressed={w.period === p} disabled={taken && w.period !== p}
-                              onClick={() => w.period !== p && change(w, { ...w, period: p }, "which")}>
-                              {PERIOD_NAME[p]}
-                            </FilterChip>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div inert aria-hidden="true" className="max-h-48 overflow-hidden opacity-50">
-                  {has(w)
-                    ? <WidgetBody w={w} size={bodySize(w.size)} ctx={ctx} />
-                    : <span className="text-caption">Ahora no tiene nada que mostrar: aparece cuando haya.</span>}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+/** El menú de un widget (al tocar su esquina): su tamaño, cuál y cuándo (los que eliges), moverlo un
+ *  lugar y quitarlo. Es también el camino del lector de pantalla, que no arrastra. */
+function WidgetMenu({ w, name, index, count, edit, onClose }: {
+  w: Widget; name: string; index: number; count: number; edit: Edit; onClose: () => void;
+}) {
+  const [which, setWhich] = useState(false);
+  const meta = WIDGETS[w.id];
+  const chosen = isChosen(w.id);
+  return (
+    <Sheet title={name} open onClose={onClose}>
+      <div className="flex flex-col gap-5 pb-2">
+        {meta.sizes.length > 1 && (
+          <div className="flex flex-col gap-2">
+            <span className="text-label text-muted-foreground">Tamaño</span>
+            <div role="radiogroup" aria-label={`Tamaño de ${name}`} className="flex flex-wrap gap-2">
+              {meta.sizes.map((s) => (
+                <FilterChip key={s} radio pressed={w.size === s} onClick={() => w.size !== s && edit.change(w, { ...w, size: s })}>
+                  {SIZE_NAME[s]}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+        )}
+        {chosen && (
+          <div className="flex flex-col gap-2">
+            <span className="text-label text-muted-foreground">{meta.name}</span>
+            <button type="button" aria-haspopup="dialog" onClick={() => setWhich(true)}
+              className="flex min-h-control min-w-0 items-center gap-1 self-start rounded-lg border border-border px-3 text-left">
+              <span className="text-muted-foreground">Cuál:</span>
+              <span className="truncate font-semibold">{name}</span>
+              <Icon name="expand_more" className="text-muted-foreground" />
+            </button>
+            {w.id === "tag" && (
+              <div role="radiogroup" aria-label={`Cuándo de ${name}`} className="flex flex-wrap gap-2">
+                {(["month", "year"] as const).map((p) => {
+                  const taken = edit.options("tag", p, w).every((o) => o.value !== String(w.ref));
+                  return (
+                    <FilterChip key={p} radio pressed={w.period === p} disabled={taken && w.period !== p}
+                      onClick={() => w.period !== p && edit.change(w, { ...w, period: p })}>
+                      {PERIOD_NAME[p]}
+                    </FilterChip>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" start="arrow_back" className="w-auto" disabled={index === 0}
+            onClick={() => edit.move(w, -1)}>Mover antes</Button>
+          <Button variant="secondary" size="sm" start="arrow_forward" className="w-auto" disabled={index === count - 1}
+            onClick={() => edit.move(w, 1)}>Mover después</Button>
+        </div>
+        <p className="text-caption text-muted-foreground">Está en el lugar {index + 1} de {count}.</p>
+        <Button variant="destructive" size="sm" start="close" className="w-auto self-start" onClick={() => edit.remove(w)}>
+          Quitar del Inicio
+        </Button>
       </div>
-
-      {list.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets.</p>}
-      <Button variant="secondary" start="add" className="mt-6" data-add-open onClick={() => setGallery(true)}>
-        Agregar un widget
-      </Button>
-      <Gallery open={gallery} onClose={() => setGallery(false)} layout={layout} has={has} onAdd={add}
-        options={(id, period) => options(id, period)} nothing={NOTHING}
-        preview={(w, size) => <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />} />
-      {which && isChosen(which.id) && (
-        <Sheet title={PICK[which.id]} open onClose={() => setWhich(null)}>
-          <OptionList value={String(which.ref)} options={options(which.id, which.period, which)}
+      {which && isChosen(w.id) && (
+        <Sheet title={PICK[w.id]} open onClose={() => setWhich(false)}>
+          <OptionList value={String(w.ref)} options={edit.options(w.id, w.period, w)}
             onPick={(v) => {
-              setWhich(null);
-              if (v !== String(which.ref)) change(which, { ...which, ref: Number(v) }, "which");
-              else setFocus(`${at(which)} [data-tool="which"]`);
+              setWhich(false);
+              if (v !== String(w.ref)) edit.change(w, { ...w, ref: Number(v) });
             }} />
         </Sheet>
       )}
-      {custom && (
-        <Button variant="ghost" className="mt-4 self-start" onClick={onReset}>Volver al Inicio de siempre</Button>
-      )}
-    </>
+    </Sheet>
   );
 }
 

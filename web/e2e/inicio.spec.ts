@@ -58,7 +58,12 @@ test("el Inicio: para mayo, en qué se va la plata y los últimos movimientos", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("S/ 2,500.00");
 });
 
-test("Editar el Inicio: quitar, mover, cambiar de tamaño, arrastrar y volver al de siempre", async ({ page }) => {
+/** Los widgets en Editar, en orden: cada uno es un botón «Nombre, lugar i de n» (el que se toma para moverlo). */
+const enEditar = (page: Page) => page.getByRole("list", { name: "Tus widgets" }).getByRole("button", { name: /, lugar \d+ de \d+$/ });
+const nombres = (page: Page) => () => enEditar(page).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace(/, lugar.*$/, "")));
+const tomar = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^${name}, lugar`) });
+
+test("Editar el Inicio: en el mismo Inicio, quitar, mover, cambiar de tamaño, arrastrar y volver al de siempre", async ({ page }) => {
   await readyUser(page);
   for (const ref of ["Uno", "Dos", "Tres", "Cuatro"]) await record(page, { kind: "expense", ref }, "Taxi y apps", "10");
   await page.reload();
@@ -66,36 +71,59 @@ test("Editar el Inicio: quitar, mover, cambiar de tamaño, arrastrar y volver al
   await expect(recientes.getByRole("link", { name: /S\/|10\.00/ })).toHaveCount(2);       // ancho: las que caben enteras (2 en el celular)
 
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
-  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
-  await expect(widgets).toHaveText(["Pendientes", "Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
-  // Con las flechas: el foco sigue al widget
-  await page.getByRole("button", { name: "Subir Últimos movimientos" }).click();
-  await expect(page.getByRole("button", { name: "Subir Últimos movimientos" })).toBeFocused();
-  await expect(widgets.nth(4)).toHaveText("Últimos movimientos");
-  await page.getByRole("radiogroup", { name: "Tamaño de Últimos movimientos" }).getByRole("radio", { name: "Grande" }).click();
+  await expect(page).toHaveURL(/editar=1/);
+  await expect(page.getByText("Lo que realmente tengo hoy")).toBeVisible();              // es el mismo Inicio
+  await expect.poll(nombres(page)).toEqual(["Pendientes", "Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
+  // El menú de la esquina: mover un lugar y cambiar el tamaño
+  await page.getByRole("button", { name: "Tamaño y más de Últimos movimientos" }).click();
+  const menu = page.getByRole("dialog", { name: "Últimos movimientos" });
+  await menu.getByRole("button", { name: "Mover antes" }).click();
+  await expect(menu).toContainText("Está en el lugar 5 de 6.");
+  await menu.getByRole("radiogroup", { name: "Tamaño de Últimos movimientos" }).getByRole("radio", { name: "Grande" }).click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tamaño y más de Últimos movimientos" })).toBeFocused();   // el foco vuelve a la esquina
+  // Con teclado: Espacio lo toma, una flecha lo mueve y Espacio lo suelta
+  await tomar(page, "Últimos movimientos").focus();
+  await page.keyboard.press("Space");
+  const voz = page.locator("[id^=DndLiveRegion]");                      // lo que dice el lector
+  await expect(voz).toHaveText("Tomaste Últimos movimientos, lugar 5 de 6.");
+  await page.keyboard.press("ArrowUp");
+  await expect(voz).toHaveText("Últimos movimientos, lugar 4 de 6.");
+  await page.keyboard.press("Space");
+  await expect(voz).toHaveText("Soltaste Últimos movimientos en el lugar 4 de 6.");
+  await expect.poll(async () => (await nombres(page)()).indexOf("Últimos movimientos")).toBe(3);
+  // Quitar: el foco pasa al que quedó en su lugar
   await page.getByRole("button", { name: "Quitar Pendientes" }).click();
-  // Arrastrando de la manija: Mis cuentas sobre Últimos movimientos (lejos de los bordes, que desplazan solos)
-  await page.locator('[data-widget="recent"]').evaluate((e) => { e.scrollIntoView({ block: "start" }); window.scrollBy(0, -160); });
-  const from = (await page.locator('[data-widget="accounts"] [title="Arrastrar"]').boundingBox())!;
-  const to = (await page.locator('[data-widget="recent"]').boundingBox())!;
+  await expect(tomar(page, "Para mayo")).toBeFocused();
+  // Arrastrando con el mouse: Mis cuentas sobre Últimos movimientos
+  await page.getByRole("button", { name: "Tamaño y más de Últimos movimientos" }).click();
+  await page.getByRole("dialog", { name: "Últimos movimientos" }).getByRole("button", { name: "Mover después" }).click();
+  await page.getByRole("dialog", { name: "Últimos movimientos" }).getByRole("button", { name: "Mover después" }).click();
+  await page.keyboard.press("Escape");
+  await expect.poll(nombres(page)).toEqual(["Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
+  await page.locator('[data-widget="recent"]').scrollIntoViewIfNeeded();
+  const from = (await tomar(page, "Mis cuentas").boundingBox())!;
+  const to = (await page.locator('[data-widget="spending"]').boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + 40, { steps: 8 });
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 - 20, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await page.mouse.up();
-  await expect(widgets).toHaveText(["Para mayo", "Presupuesto", "En qué se va la plata", "Mis cuentas", "Últimos movimientos"]);
+  await expect.poll(nombres(page)).toEqual(["Para mayo", "Presupuesto", "Mis cuentas", "En qué se va la plata", "Últimos movimientos"]);
   await page.getByRole("button", { name: "Listo" }).click();
+  await expect(page).not.toHaveURL(/editar/);
 
   // Se guardó en la cuenta: sigue igual al recargar
   await page.reload();
   await expect(recientes.getByRole("link", { name: /10\.00/ })).toHaveCount(4);            // grande: hasta 6
   await expect(page.getByRole("region", { name: "Pendientes" })).toHaveCount(0);
   const orden = await page.getByRole("region").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-  expect(orden.indexOf("Mis cuentas")).toBeLessThan(orden.indexOf("Últimos movimientos"));
-  expect(orden.indexOf("Para mayo")).toBeLessThan(orden.indexOf("Mis cuentas"));
+  expect(orden.indexOf("Mis cuentas")).toBeLessThan(orden.indexOf("En qué se va la plata"));
 
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
   await page.getByRole("button", { name: "Volver al Inicio de siempre" }).click();
-  await expect(widgets.first()).toHaveText("Pendientes");
+  await expect.poll(async () => (await nombres(page)())[0]).toBe("Pendientes");
   await expect(page.getByRole("button", { name: "Volver al Inicio de siempre" })).toHaveCount(0);
 });
 
@@ -103,8 +131,7 @@ test("la galería: buscar, elegir el pasillo y el tamaño, y agregar un widget d
   await readyUser(page);
   await record(page, { kind: "expense", ref: "Menú" }, "Restaurantes y delivery", "15");
   await page.goto("/inicio?editar=1");
-  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
-  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
   const hoja = page.getByRole("dialog", { name: "Agregar al Inicio" });
   // Los que ya tienes dicen «Ya está»; los demás, su +
   await expect(hoja.getByRole("button", { name: "Agregar Pendientes" })).toHaveCount(0);
@@ -117,12 +144,12 @@ test("la galería: buscar, elegir el pasillo y el tamaño, y agregar un widget d
   const tam = page.getByRole("dialog", { name: "Entró y salió" });
   await tam.getByRole("radio", { name: "Chico" }).click();
   await tam.getByRole("button", { name: "Agregar al Inicio" }).click();
-  await expect(widgets.last()).toHaveText("Entró y salió");
-  await expect(page.getByRole("button", { name: "Subir Entró y salió" })).toBeFocused();
+  await expect.poll(async () => (await nombres(page)()).at(-1)).toBe("Entró y salió");
+  await expect(tomar(page, "Entró y salió")).toBeFocused();
   // Uno de un solo tamaño se agrega de una
-  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
   await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Edad del dinero" }).click();
-  await expect(widgets.last()).toHaveText("Edad del dinero");
+  await expect.poll(async () => (await nombres(page)()).at(-1)).toBe("Edad del dinero");
   await page.getByRole("button", { name: "Listo" }).click();
   // En el Inicio: el chico con lo que te quedó (− S/ 15.00, sin ingresos)
   await expect(page.getByRole("link", { name: /Te faltó/ })).toContainText("S/ 15.00");
@@ -137,9 +164,8 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
   await record(page, { kind: "expense", ref: "Hostal", tag_ids: [viaje.id] }, "Restaurantes y delivery", "410");
   await page.request.patch("/api/me", { data: { home_layout: [{ id: "recent", size: "m" }] } });
   await page.goto("/inicio?editar=1");
-  const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
   // En la galería: el pasillo «Los que eliges», elegir cuál y cuándo; sin elegir no se agrega
-  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
   const hoja = page.getByRole("dialog", { name: "Agregar al Inicio" });
   await hoja.getByRole("radio", { name: "Los que eliges" }).click();
   await hoja.getByRole("button", { name: "Agregar Una etiqueta" }).click();
@@ -148,10 +174,10 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
   await paso.getByRole("radio", { name: "Este año" }).click();
   await paso.getByRole("radio", { name: "Viaje Cusco" }).click();
   await paso.getByRole("button", { name: "Agregar al Inicio" }).click();
-  await expect(widgets.last()).toContainText("Viaje Cusco");
-  await expect(page.getByRole("button", { name: "Subir Viaje Cusco" })).toBeFocused();
+  await expect.poll(async () => (await nombres(page)()).at(-1)).toBe("Viaje Cusco");
+  await expect(tomar(page, "Viaje Cusco")).toBeFocused();
   // La misma etiqueta otra vez, del mes: la galería no ofrece la que ya está con el mismo cuándo
-  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
   await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Una etiqueta" }).click();
   await paso.getByRole("radio", { name: "Este año" }).click();
   await expect(paso.getByRole("radio", { name: "Viaje Cusco" })).toHaveCount(0);
@@ -159,15 +185,17 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
   await paso.getByRole("radio", { name: "Viaje Cusco" }).click();
   await paso.getByRole("radio", { name: "Chico" }).click();
   await paso.getByRole("button", { name: "Agregar al Inicio" }).click();
-  await expect(widgets).toHaveCount(3);
-  // «Cuál» en Editar: cambiar la del mes a Boda, y el foco vuelve a «Cuál»
-  await page.getByRole("listitem").filter({ has: page.getByRole("radio", { name: "Este mes", checked: true }) })
-    .getByRole("button", { name: /^Cuál/ }).click();
+  await expect(enEditar(page)).toHaveCount(3);
+  // «Cuál», en el menú de la esquina: cambiar la del mes (la última) a Boda
+  await page.getByRole("button", { name: "Tamaño y más de Viaje Cusco" }).last().click();
+  const menu = page.getByRole("dialog", { name: "Viaje Cusco" });
+  await expect(menu.getByRole("radio", { name: "Este mes" })).toBeChecked();
+  await menu.getByRole("button", { name: /^Cuál/ }).click();
   await page.getByRole("dialog", { name: "Elige la etiqueta" }).getByRole("radio", { name: "Boda" }).click();
-  await expect(widgets.last()).toContainText("Boda");
-  await expect(page.getByRole("listitem").last().getByRole("button", { name: /^Cuál/ })).toBeFocused();
+  await expect.poll(async () => (await nombres(page)()).at(-1)).toBe("Boda");
+  await page.keyboard.press("Escape");
   // Una categoría: un grupo entero o una de sus categorías
-  await page.getByRole("button", { name: "Agregar un widget" }).click();
+  await page.getByRole("button", { name: "Agregar", exact: true }).click();
   await page.getByRole("dialog", { name: "Agregar al Inicio" }).getByRole("button", { name: "Agregar Una categoría" }).click();
   const cat = page.getByRole("dialog", { name: "Una categoría" });
   await cat.getByRole("searchbox").fill("restaurantes");
@@ -298,4 +326,29 @@ test("Mi cuenta: cambiar la contraseña y cerrar sesión", async ({ page }) => {
   await page.getByLabel("Contraseña", { exact: true }).fill("otra-frase-larga");
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
   await expect(page).toHaveURL("/inicio");
+});
+
+test("en el celular, mantener presionado un widget entra a Editar y lo toma; un toque corto lo abre", async ({ page }) => {
+  await readyUser(page);
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "saved", size: "s" }, { id: "age", size: "s" }, { id: "recent", size: "m" }] } });
+  await page.goto("/inicio");
+  const mayo = (await page.getByRole("region", { name: "Para mayo" }).boundingBox())!;
+  const reciente = (await page.getByRole("region", { name: "Últimos movimientos" }).boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+  const x = mayo.x + mayo.width / 2;
+  const y = mayo.y + mayo.height / 2;
+  await touch("touchStart", x, y);
+  await page.waitForTimeout(700);                                                    // medio segundo, y un poco más
+  await expect(page).toHaveURL(/editar=1/);
+  // Sin soltar: lo lleva sobre Últimos movimientos
+  for (let k = 1; k <= 10; k++) await touch("touchMove", x, y + ((reciente.y + reciente.height / 2 - y) * k) / 10);
+  await page.waitForTimeout(300);
+  await touch("touchEnd");
+  await expect.poll(nombres(page)).toEqual(["Edad del dinero", "Últimos movimientos", "Para mayo"]);
+  await page.getByRole("button", { name: "Listo" }).click();
+  // Un toque corto sigue abriendo lo que muestra
+  await page.getByRole("region", { name: "Últimos movimientos" }).getByRole("link", { name: "Ver todos" }).tap();
+  await expect(page).toHaveURL("/movimientos");
 });
