@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { AISLES, alone, missing, moveTo, type Widget, widgetKey, WIDGETS } from "./homeLayout";
+import { AISLES, bodySize, missing, moveTo, TILE, type Widget, widgetKey, WIDGETS } from "./homeLayout";
 
 const w = (id: Widget["id"], size: Widget["size"]): Widget => ({ id, size });
 
@@ -32,7 +32,10 @@ test("cada widget del catálogo tiene su pasillo y al menos un tamaño", () => {
   }
 });
 
-test("un chico sin otro chico al lado ocupa la fila entera", () => {
-  expect(alone([w("pending", "m"), w("saved", "s"), w("budget", "s"), w("recent", "m")])).toEqual([false, false, false, false]);
-  expect(alone([w("saved", "s"), w("recent", "m"), w("budget", "s")])).toEqual([true, false, true]);
+test("el panorámico solo lo tienen los que tienen grande, y por dentro se dibuja como grande", () => {
+  for (const [id, meta] of Object.entries(WIDGETS)) {
+    expect(meta.sizes.includes("xl"), id).toBe(meta.sizes.includes("l"));
+  }
+  expect([bodySize("s"), bodySize("m"), bodySize("l"), bodySize("xl")]).toEqual(["s", "m", "l", "l"]);
+  expect(TILE).toEqual({ s: "tile-s", m: "tile-m", l: "tile-l", xl: "tile-xl" });
 });

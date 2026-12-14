@@ -37,6 +37,19 @@ export function formatAmount(amount: number | string, symbol: string, lang = "es
   return `${negative ? "− " : ""}${symbol ? `${symbol} ` : ""}${grouped}${tail}`;
 }
 
+/** El número grande de un widget chico del Inicio (boceto Caso38): desde mil, sin céntimos y redondeado
+ *  al entero más cercano («S/ 1,472»), para que quepa entero en su celda; debajo de mil, exacto. El monto
+ *  exacto está a un toque, en lo que abre el widget. */
+export function formatWhole(amount: string, symbol: string, lang = "es-PE"): string {
+  const text = amount.trim();
+  const negative = text.startsWith("-");
+  const [whole = "0", cents = ""] = text.replace(/^[-+]/, "").split(".");
+  if (whole.replace(/^0+/, "").length < 4) return formatAmount(amount, symbol, lang);
+  const near = (BigInt(whole) + ((cents + "00").slice(0, 2) >= "50" ? 1n : 0n)).toString();
+  const grouped = near.replace(/\B(?=(\d{3})+(?!\d))/g, sep(lang).thousands);
+  return `${negative ? "− " : ""}${symbol ? `${symbol} ` : ""}${grouped}`;
+}
+
 /** Una cantidad entera (filas, adjuntos), con separador de miles y sin decimales: «12,480». */
 export function formatCount(n: number, lang = "es-PE"): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, sep(lang).thousands);

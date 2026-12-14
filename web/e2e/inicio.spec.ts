@@ -33,7 +33,7 @@ async function record(page: Page, body: Record<string, unknown>, categoria: stri
 test("el Inicio: para mayo, en qué se va la plata y los últimos movimientos", async ({ page }) => {
   await readyUser(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("S/ 1,000.00");
-  await expect(page.getByText("Todavía no hay movimientos este mes.")).toBeVisible();
+  await expect(page.getByText("Sin movimientos este mes.")).toBeVisible();          // Para mayo chico, aunque esté solo
 
   await record(page, { kind: "income", ref: "Sueldo" }, "Salario y facturas", "2000");
   await record(page, { kind: "expense", ref: "Mercado" }, "Supermercado y mercado", "300");
@@ -43,8 +43,8 @@ test("el Inicio: para mayo, en qué se va la plata y los últimos movimientos", 
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("S/ 2,500.00");
   const mayo = page.getByRole("region", { name: "Para mayo" });
-  await expect(mayo).toContainText("Tu patrimonio creció S/ 1,500.00 este mes.");
-  await expect(mayo).toContainText("75 % de lo que entró");
+  await expect(mayo).toContainText("Creció S/ 1,500.00.");
+  await expect(mayo).toContainText("75 %");
   const plata = page.getByRole("region", { name: "En qué se va la plata" });
   const filas = plata.getByRole("link", { name: /S\/ / });
   await expect(filas.first()).toContainText("Comida y bebida");   // la principal suma a sus hijas
@@ -54,7 +54,7 @@ test("el Inicio: para mayo, en qué se va la plata y los últimos movimientos", 
   // Otro mes: cambia lo del mes, no lo de hoy
   await page.getByRole("button", { name: /\d{4}$/ }).click();
   await page.getByRole("radio").nth(2).click();
-  await expect(mayo).toContainText("Todavía no hay movimientos este mes.");
+  await expect(mayo).toContainText("Sin movimientos este mes.");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("S/ 2,500.00");
 });
 
@@ -63,7 +63,7 @@ test("Editar el Inicio: quitar, mover, cambiar de tamaño, arrastrar y volver al
   for (const ref of ["Uno", "Dos", "Tres", "Cuatro"]) await record(page, { kind: "expense", ref }, "Taxi y apps", "10");
   await page.reload();
   const recientes = page.getByRole("region", { name: "Últimos movimientos" });
-  await expect(recientes.getByRole("link", { name: /S\/|10\.00/ })).toHaveCount(3);       // mediano: 3
+  await expect(recientes.getByRole("link", { name: /S\/|10\.00/ })).toHaveCount(2);       // ancho: las que caben enteras (2 en el celular)
 
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
   const widgets = page.getByRole("list", { name: "Tus widgets" }).getByRole("heading", { level: 2 });
@@ -214,10 +214,13 @@ test("los que piden una consulta: lo que viene, el calendario, registrar rápido
   const viene = page.getByRole("region", { name: "Lo que viene" });
   await expect(viene.getByRole("link", { name: /Netflix/ })).toHaveAttribute("href", `/recurrentes/${rec.id}`);
   await expect(viene).toContainText("− 44.90");
-  // El calendario: el día de Netflix tiene algo; al tocarlo, abajo aparece
+  // El calendario: el día de Netflix tiene algo; al tocarlo, se abre en una hoja (en el celular no cabe abajo)
   const cal = page.getByRole("region", { name: "Calendario del mes" });
   await cal.getByRole("button", { name: new RegExp(`^\\S+ ${Number(iso(5).slice(8))} de .*: 1 cosa`) }).click();
-  await expect(cal.getByRole("link", { name: /Netflix/ })).toBeVisible();
+  const hoja = page.getByRole("dialog");
+  await expect(hoja.getByRole("link", { name: /Netflix/ })).toHaveAttribute("href", `/recurrentes/${rec.id}`);
+  await page.keyboard.press("Escape");
+  await expect(hoja).toHaveCount(0);
   // Lo compartido: tu parte y lo que te deben
   const comp = page.getByRole("region", { name: /Lo compartido/ });
   await expect(comp.getByRole("link", { name: /Pollada/ })).toContainText("Con Luis Pérez");

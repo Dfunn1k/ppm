@@ -14,7 +14,7 @@ import {
   type Aisle, AISLES, type ChosenId, isChosen, PERIOD_NAME, SIZE_NAME, type Size, type Widget, type WidgetId, WIDGETS,
 } from "@/lib/homeLayout";
 
-/** El tamaño con que se ofrece primero: mediano si lo tiene. */
+/** El tamaño con que se ofrece primero: ancho si lo tiene. */
 export const firstSize = (id: WidgetId): Size => (WIDGETS[id].sizes.includes("m") ? "m" : WIDGETS[id].sizes[0]!);
 
 /** «Préstamos» encuentra «Mis préstamos» y «prestamos» también. */

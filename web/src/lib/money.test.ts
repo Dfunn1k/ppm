@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { divide, readAmount, typeAmount, formatAmount, formatNumber, multiply, parseAmount, proportion, rateText, subtract } from "./money";
+import { divide, readAmount, typeAmount, formatAmount, formatNumber, formatWhole, multiply, parseAmount, proportion, rateText, subtract } from "./money";
 
 test("es-PE: punto decimal y coma de miles, símbolo antes", () => {
   expect(formatAmount(1284.9, "S/")).toBe("S/ 1,284.90");
@@ -90,4 +90,13 @@ test("estilo BCP: con signo, el «-» lo pone y otro lo quita", () => {
   expect(typeAmount("-", "-5", { signed: true })).toBe("-0.05");
   expect(typeAmount("-0.05", "-0.05-", { signed: true })).toBe("0.05");
   expect(typeAmount("0.05", "0.05-")).toBe("0.05");             // sin signo, el «-» no hace nada
+});
+
+test("formatWhole: desde mil, sin céntimos y redondeado; debajo de mil, exacto", () => {
+  expect(formatWhole("1471.93", "S/")).toBe("S/ 1,472");
+  expect(formatWhole("2168.49", "S/")).toBe("S/ 2,168");
+  expect(formatWhole("999.99", "S/")).toBe("S/ 999.99");
+  expect(formatWhole("-12078.56", "S/")).toBe("− S/ 12,079");
+  expect(formatWhole("9999.50", "US$")).toBe("US$ 10,000");
+  expect(formatWhole("1000.00", "S/", "es-ES")).toBe("S/ 1.000");
 });

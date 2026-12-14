@@ -222,6 +222,7 @@ Se diseña primero el celular y se agrega hacia arriba. Hoy hay un solo corte (1
 **La regla:** la pantalla decide con los cortes de 2.1 (`md:`, `lg:`) solo dónde va cada panel. Lo de adentro (una tabla, una tarjeta con datos lado a lado, un gráfico) se adapta al ancho de su panel, con *container queries* (`@container` y `@md:` en Tailwind 4, que ya viene incluido: no es una dependencia nueva). Ejemplos:
 - **La tabla de movimientos de una cuenta:** con menos de 560 px de panel, el saldo baja debajo del monto en lugar de ser una columna, y la descripción se corta con «…».
 - **Los datos de Inicio** («Tienes / Debes / Tus dólares»): de a 3 si hay lugar y de a 2 si no, en vez de partirse.
+- **La cuadrícula del Inicio** (`tile-grid`, 14-dic, boceto Caso38): cuenta cuántas celdas caben en el ancho del Inicio (2, 3, 4 o 6, de al menos ~165 px) y no en la ventana; cada widget ocupa su tamaño (`tile-s`, `tile-m`, `tile-l`, `tile-xl`).
 - **Un monto nunca se parte en dos líneas** (`whitespace-nowrap` en la pieza `Amount`). Lo que cede es el nombre de al lado, que se corta con «…».
 
 ### 2.3 Lo que tapa: barra, notch, barra de gestos y teclado
@@ -290,6 +291,7 @@ Las variantes se arman con `cva`, que ya está instalado. **Nuevo** = hoy no exi
 | **`Segmented`** (Ajustar) | Elegir una entre 2 a 4 opciones | 44 de alto. `Registrar` y `MasTipos` usan el mismo | La barra duplicada de Gasto / Ingreso / Transferir / Más |
 | **`LineField`, `SheetSelect`, `DateField`, `PersonPicker`, `RateField`** (Ajustar) | Los campos de línea (decisión A) | 44 de alto mínimo; foco en su línea (`line-field`, en el campo o en la caja que lo envuelve) | PersonPicker con su foco distinto |
 | **`ArchiveSheet`** (Mover) | Confirmar archivar o borrar | — | 2 copias (cuenta y tarjeta) |
+| **`FitRows`** (nuevo, 14-dic; boceto Caso38) | Las filas de un widget del Inicio: se ven solo las que caben enteras en su celda | `className` para su borde | La fila cortada a la mitad. La que no cabe pasa a una columna fuera de la vista (`fit-rows` en `styles.css`) y queda `inert`: sin foco ni lector |
 
 **Se documentan como están**, porque ya se usan bien:
 - `Sheet` y `OptionList`;

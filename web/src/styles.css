@@ -496,6 +496,74 @@
   }
 }
 
+/* La cuadrícula del Inicio (boceto Caso38, 14-dic): celdas cuadradas de ~165 px o más, para que un
+   monto quepa entero en un chico (en un celular de menos de 390 px quedan un poco más altas que
+   anchas). Va dentro de un @container, que dice cuántas caben: 1 por fila en menos de 288 px, 2 en el
+   celular, 3 desde 544 px (la tablet), 4 desde 736 px (la laptop chica) y 6 desde 1088 px (la
+   computadora de 1280 px o más). Un widget mide lo que su tamaño, no lo que trae adentro; dense deja
+   que un chico de más abajo tape un hueco. */
+@utility tile-grid {
+  --tile-cols: 1;
+  --tile-gap: 0.75rem;
+  --tile-min: 10.25rem;   /* 164 px: una celda nunca es más baja, aunque en un celular angosto quede más alta que ancha */
+  display: grid;
+  gap: var(--tile-gap);
+  grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr));
+  grid-auto-rows: var(--tile-min);
+  grid-auto-flow: row dense;
+  @container (width >= 18rem) {
+    --tile-cols: 2;
+    grid-auto-rows: max(var(--tile-min), calc((100cqw - var(--tile-gap)) / 2));
+  }
+  @container (width >= 34rem) {
+    --tile-cols: 3;
+    --tile-gap: 1rem;
+    grid-auto-rows: max(var(--tile-min), calc((100cqw - 2 * var(--tile-gap)) / 3));
+  }
+  @container (width >= 46rem) {
+    --tile-cols: 4;
+    grid-auto-rows: max(var(--tile-min), calc((100cqw - 3 * var(--tile-gap)) / 4));
+  }
+  @container (width >= 68rem) {
+    --tile-cols: 6;
+    grid-auto-rows: max(var(--tile-min), calc((100cqw - 5 * var(--tile-gap)) / 6));
+  }
+}
+/* Los cuatro tamaños: chico 1 celda, ancho 2, grande 2×2 y panorámico 4×2 (con 2 por fila se ve como
+   grande y con 3, de lado a lado) */
+@utility tile-s { grid-column: span 1; }
+@utility tile-m {
+  grid-column: span 1;
+  @container (width >= 18rem) { grid-column: span 2; }
+}
+@utility tile-l {
+  grid-column: span 1;
+  grid-row: span 2;
+  @container (width >= 18rem) { grid-column: span 2; }
+}
+@utility tile-xl {
+  grid-column: span 1;
+  grid-row: span 2;
+  @container (width >= 18rem) { grid-column: span 2; }
+  @container (width >= 34rem) { grid-column: span 3; }
+  @container (width >= 46rem) { grid-column: span 4; }
+}
+/* Las filas que caben enteras en lo que queda del widget; la que no cabe entera no se ve (se va a una
+   segunda columna, fuera de la caja), en vez de quedar cortada por la mitad */
+@utility fit-rows {
+  position: relative;   /* lo absoluto de adentro (sr-only, hit-area) también se recorta */
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  & > * { width: 100%; }
+  /* Una primera «fila» de alto cero: así hasta la primera de verdad se va afuera si no cabe entera */
+  &::before { content: ""; width: 100%; }
+}
+
 /* La hoja: en el celular sube hasta el 85 % del alto; desde 768 px es una ventana al centro */
 @utility max-h-sheet { max-height: 85dvh; }
 @utility max-h-sheet-dialog { max-height: 76dvh; }

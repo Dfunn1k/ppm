@@ -11206,7 +11206,8 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "title": "Size",
             "type": "string"
@@ -11282,7 +11283,8 @@
             "enum": [
               "s",
               "m",
-              "l"
+              "l",
+              "xl"
             ],
             "title": "Size",
             "type": "string"

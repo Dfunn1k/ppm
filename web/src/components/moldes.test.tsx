@@ -7,6 +7,7 @@ import { Amount } from "./Amount";
 import { Avatar } from "./Avatar";
 import { Button, IconButton } from "./Button";
 import { Chip, FilterChip } from "./Chip";
+import { FitRows } from "./FitRows";
 import { PageHeader } from "./PageHeader";
 import { ProgressBar } from "./ProgressBar";
 import { Row } from "./Row";
@@ -130,4 +131,16 @@ test("SwitchRow: el interruptor lleva el texto como nombre y descripción, y el 
   expect(screen.getByText("Se repite").closest("[aria-hidden]")).toHaveAttribute("aria-hidden", "true");
   fireEvent.click(screen.getByText("Se repite"));   // tocar el texto también lo cambia
   expect(onChange).toHaveBeenCalledWith(true);
+});
+
+test("FitRows: la fila que no cabe (se fue a la columna de afuera) queda inerte; la que cabe, no", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const left = vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+    return this.textContent === "Afuera" ? 200 : 0;
+  });
+  render(<FitRows><a href="/a">Adentro</a><a href="/b">Afuera</a></FitRows>);
+  expect(screen.getByText("Adentro").inert).toBe(false);
+  expect(screen.getByText("Afuera").inert).toBe(true);
+  left.mockRestore();
+  vi.unstubAllGlobals();
 });

@@ -9,13 +9,14 @@ import {
   useNetWorthReport, usePeopleReport, useTagReport, useTags,
 } from "@/api/hooks";
 import { CategoryChip } from "@/components/CategorySheet";
+import { FitRows } from "@/components/FitRows";
 import { Chip } from "@/components/Chip";
 import { Avatar } from "@/components/MoveBits";
 import { ProgressBar } from "@/components/ProgressBar";
 import { Facts, Icon, LoanProgress } from "@/components/ui";
 import { daysUntil } from "@/lib/cards";
 import { shortDate, todayISO } from "@/lib/dates";
-import { type Size, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
+import { type BodySize as Size, bodySize, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
 import { CURRENCY_NAME, fromCents, isNegative, isZero, multiply, rateText, subtract } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -64,7 +65,7 @@ export function useCatalogData(list: readonly Widget[], month: string, all: bool
   const tagYear = useTagReport(month.slice(0, 4), period("year"));
   const near = upcomingRange();
   const upcoming = useHomeUpcoming(near.from, near.to, want("upcoming"));
-  const calendar = (size: Size) => all || list.some((w) => w.id === "calendar" && w.size === size);
+  const calendar = (size: Size) => all || list.some((w) => w.id === "calendar" && bodySize(w.size) === size);
   const weeks = calendarRange("m", month);
   const whole = calendarRange("l", month);
   const calendarWeeks = useHomeUpcoming(weeks.from, weeks.to, calendar("m"));
@@ -183,7 +184,7 @@ function Cards({ ctx, size }: { ctx: Ctx; size: Size }) {
       <Link to={`/tarjetas/${c.id}`} className={SMALL}>
         <span className={LABEL}>Mis tarjetas</span>
         <span className="truncate text-caption text-muted-foreground">{c.name}</span>
-        <span className="text-amount-xl">{first ? amount(first.amount, first.currency) : "Nada por pagar"}</span>
+        <span className="text-amount-xl">{first ? ctx.big(first.amount, first.currency) : "Nada por pagar"}</span>
         {first && <span className="self-start"><Due iso={c.card?.date_due} noticeDays={noticeDays} /></span>}
       </Link>
     );
@@ -191,8 +192,8 @@ function Cards({ ctx, size }: { ctx: Ctx; size: Size }) {
   return (
     <section aria-label="Mis tarjetas" className={cn(CARD, "flex-1")}>
       <Heading label="Mis tarjetas" to="/cuentas" link="Ver cuentas" />
-      {cards.slice(0, size === "l" ? 6 : 3).map((c) => (
-        <Link key={c.id} to={`/tarjetas/${c.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+      <FitRows>{cards.slice(0, size === "l" ? 6 : 3).map((c) => (
+        <Link key={c.id} to={`/tarjetas/${c.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <span className="max-w-full truncate font-semibold">{c.name}</span>
             {toPay(c).length > 0 ? <Due iso={c.card?.date_due} noticeDays={noticeDays} /> : <span className="text-caption text-muted-foreground">Nada por pagar</span>}
@@ -204,7 +205,7 @@ function Cards({ ctx, size }: { ctx: Ctx; size: Size }) {
             {toPay(c).map((p) => <span key={p.currency} className="text-amount whitespace-nowrap">{amount(p.amount, p.currency)}</span>)}
           </span>
         </Link>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
@@ -217,7 +218,6 @@ function Unclassified({ ctx: { h } }: { ctx: Ctx }) {
       <span className="text-caption text-muted-foreground">
         {h.unclassified === 1 ? "Un movimiento del banco espera" : "Movimientos del banco esperan"} que digas en qué fue{h.unclassified === 1 ? "" : "ron"}.
       </span>
-      <span className="mt-auto text-caption font-semibold text-primary-strong underline">Clasificar</span>
     </Link>
   );
 }
@@ -239,8 +239,8 @@ function People({ ctx, size }: { ctx: Ctx; size: Size }) {
     <section aria-label="Quién me debe y a quién debo" className={cn(CARD, "flex-1")}>
       <Heading label="Personas" to="/personas" link="Ver todas" />
       {size === "l" && <div className="pb-2">{totals}</div>}
-      {rows.map((r) => (
-        <Link key={`${r.owes}${r.id}`} to={`/personas/${r.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+      <FitRows>{rows.map((r) => (
+        <Link key={`${r.owes}${r.id}`} to={`/personas/${r.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <Avatar name={r.name} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{r.name}</span>
@@ -253,7 +253,7 @@ function People({ ctx, size }: { ctx: Ctx; size: Size }) {
             <span className={cn("text-amount whitespace-nowrap", r.owes && "text-income")}>{money(r.amount)}</span>
           </span>
         </Link>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
@@ -286,7 +286,7 @@ function Loans({ ctx, size }: { ctx: Ctx; size: Size }) {
     return (
       <Link to={`/prestamos/${l.account_id}`} className={SMALL}>
         <span className={cn(LABEL, "truncate")}>{l.name}</span>
-        <span className="text-amount-xl">{ctx.amount(l.debt, l.currency)}</span>
+        <span className="text-amount-xl">{ctx.big(l.debt, l.currency)}</span>
         <span className="text-caption text-muted-foreground">Te falta</span>
         <LoanProgress paid={l.paid_count} total={total} progress={progress} label={`${l.paid_count} de ${total} cuotas`} />
         <span className="text-caption text-muted-foreground">{l.paid_count} de {total} cuotas</span>
@@ -296,7 +296,7 @@ function Loans({ ctx, size }: { ctx: Ctx; size: Size }) {
   return (
     <section aria-label="Mis préstamos" className={cn(CARD, "flex-1")}>
       <Heading label="Mis préstamos" to="/cuentas" link="Ver cuentas" />
-      {loans.slice(0, size === "l" ? 3 : 1).map((l) => <LoanBlock key={l.account_id} ctx={ctx} loan={l} />)}
+      <FitRows>{loans.slice(0, size === "l" ? 3 : 1).map((l) => <LoanBlock key={l.account_id} ctx={ctx} loan={l} />)}</FitRows>
     </section>
   );
 }
@@ -311,7 +311,7 @@ function previousName(month: string, through: string | null | undefined) {
   return through ? `${name} al día ${Number(through.slice(8))}` : name;
 }
 
-function Compare({ ctx: { d, month, money }, small }: { ctx: Ctx; small: boolean }) {
+function Compare({ ctx: { d, month, money, big }, small }: { ctx: Ctx; small: boolean }) {
   const s = d.spending!;
   const to = `/mas/reportes/gastos?p=${month}`;
   const versus = <Versus now={s.expense} before={s.previous} against={previousName(month, s.through)} />;
@@ -319,7 +319,7 @@ function Compare({ ctx: { d, month, money }, small }: { ctx: Ctx; small: boolean
     return (
       <Link to={to} className={SMALL}>
         <span className={LABEL}>Gastaste</span>
-        <span className="text-amount-xl">{money(s.expense)}</span>
+        <span className="text-amount-xl">{big(s.expense)}</span>
         {versus}
       </Link>
     );
@@ -329,12 +329,12 @@ function Compare({ ctx: { d, month, money }, small }: { ctx: Ctx; small: boolean
       <Heading label="Este mes y el pasado" to={to} link="Ver gastos" />
       <span className="text-amount-xl">{money(s.expense)}</span>
       {versus}
-      <div className="mt-2 flex flex-col">
-        {s.groups.slice(0, 3).map((g) => {
+      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+        <FitRows>{s.groups.slice(0, 3).map((g) => {
           const diff = subtract(g.amount, g.previous);
           const up = !isNegative(diff);
           return (
-            <span key={g.id} className="flex min-h-row items-center gap-3 border-b border-border last:border-b-0">
+            <span key={g.id} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
               <CategoryChip category={g} />
               <span className="min-w-0 flex-1 truncate font-semibold">{g.name}</span>
               <span className={cn("flex flex-none items-center gap-0.5 text-amount whitespace-nowrap", up ? "text-expense" : "text-income")}>
@@ -342,20 +342,20 @@ function Compare({ ctx: { d, month, money }, small }: { ctx: Ctx; small: boolean
               </span>
             </span>
           );
-        })}
+        })}</FitRows>
       </div>
     </section>
   );
 }
 
-function Flow({ ctx: { h, hidden, month, money }, small }: { ctx: Ctx; small: boolean }) {
+function Flow({ ctx: { h, hidden, month, money, big }, small }: { ctx: Ctx; small: boolean }) {
   const to = `/mas/reportes/flujo?p=${month}`;
   const short = isNegative(h.saved);
   if (small) {
     return (
       <Link to={to} className={SMALL}>
         <span className={LABEL}>{short ? "Te faltó" : "Te quedó"}</span>
-        <span className={cn("text-amount-xl", short ? "text-expense" : "text-income")}>{money(h.saved.replace("-", ""))}</span>
+        <span className={cn("text-amount-xl", short ? "text-expense" : "text-income")}>{big(h.saved.replace("-", ""))}</span>
         <span className="text-caption text-muted-foreground">
           {short ? "Salió más de lo que entró." : h.saved_percent === null ? "Este mes no entró nada." : `${hidden ? "••" : h.saved_percent} % de lo que entró.`}
         </span>
@@ -371,13 +371,13 @@ function Flow({ ctx: { h, hidden, month, money }, small }: { ctx: Ctx; small: bo
   return (
     <section aria-label="Entró y salió" className={cn(CARD, "flex-1 gap-2")}>
       <Heading label="Entró y salió" to={to} link="Ver flujo" />
-      {rows.map((r) => (
+      <FitRows>{rows.map((r) => (
         <span key={r.label} className="grid grid-cols-3 items-center gap-3">
           <span className="font-semibold">{r.label}</span>
           <ProgressBar value={hidden ? 0 : Number(r.value)} max={max} tone={r.tone} size="md" />
           <span className="text-right text-amount whitespace-nowrap">{money(r.value)}</span>
         </span>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
@@ -390,7 +390,7 @@ function PerDay({ ctx, small }: { ctx: Ctx; small: boolean }) {
   const head = (
     <>
       <span className={LABEL}>Puedes gastar por día</span>
-      <span className={cn("text-amount-xl", over && "text-expense")}>{over ? money(b.left.replace("-", "")) : money(each)}</span>
+      <span className={cn("text-amount-xl", over && "text-expense")}>{(small ? ctx.big : money)(over ? b.left.replace("-", "") : each!)}</span>
       <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>
         {over ? "Te pasaste del tope del mes." : <>Te quedan <span className="whitespace-nowrap">{money(b.left)}</span> para {days}.</>}
       </span>
@@ -481,12 +481,12 @@ function NetWorth({ ctx: { d, money, hidden }, large }: { ctx: Ctx; large: boole
         {up ? "Creció" : "Bajó"} {money(grew.replace("-", ""))} desde {shortDate(first.date)}
       </span>
       {large && (
-        <div className="mt-1 flex flex-col">
-          {n.have.filter((p) => !isZero(p.amount)).map((p) => (
+        <div className="mt-1 flex min-h-0 flex-1 flex-col">
+          <FitRows>{n.have.filter((p) => !isZero(p.amount)).map((p) => (
             <span key={p.key} className="flex min-h-row-sm items-center justify-between gap-2 border-b border-border">
               <span className="truncate">{NET_PARTS[p.key]?.label ?? p.key}</span><span className="text-amount whitespace-nowrap">{money(p.amount)}</span>
             </span>
-          ))}
+          ))}</FitRows>
           {!isZero(n.owe) && (
             <span className="flex min-h-row-sm items-center justify-between gap-2">
               <span>Debes</span><span className="text-amount whitespace-nowrap text-expense">− {money(n.owe.replace("-", ""))}</span>
@@ -515,11 +515,11 @@ function Dollar({ ctx: { d, h, amount, money }, small }: { ctx: Ctx; small: bool
         {r.date === todayISO() ? "De hoy" : `Del ${shortDate(r.date)}`}
       </span>
       {!small && held && (
-        <Facts className="border-t border-border pt-2" items={[
+        <FitRows><Facts className="border-t border-border pt-2" items={[
           [`Tus ${CURRENCY_NAME[held.currency] ?? held.currency}`, amount(held.amount, held.currency)],
           ["Son", money(multiply(held.amount, held.rate))],
           diff !== null && !isZero(diff) && ["Por el cambio", `${isNegative(diff) ? "−" : "+"} ${money(diff.replace("-", ""))}`],
-        ]} />
+        ]} /></FitRows>
       )}
     </Link>
   );
@@ -555,15 +555,15 @@ function Where({ ctx: { d, hidden } }: { ctx: Ctx }) {
         className="flex h-3.5 gap-0.5 overflow-hidden rounded-full">
         {parts.map((p, i) => <span key={p.key} className={SHADES[i]} style={{ width: `${hidden ? 100 / parts.length : pct(p.value)}%` }} />)}
       </div>
-      <div aria-hidden="true" className="flex flex-col">
+      <FitRows>
         {parts.map((p, i) => (
-          <span key={p.key} className="flex min-h-row-sm items-center gap-2 border-b border-border last:border-b-0">
+          <span key={p.key} aria-hidden="true" className="flex items-center gap-2 border-b border-border py-2 last:border-b-0">
             <span className={cn("size-2.5 flex-none rounded-full", SHADES[i])} />
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
             <span className="font-semibold tabular-nums">{hidden ? "••" : pct(p.value)} %</span>
           </span>
         ))}
-      </div>
+      </FitRows>
     </section>
   );
 }
