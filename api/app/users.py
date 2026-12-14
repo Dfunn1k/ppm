@@ -348,6 +348,7 @@ def my_currencies(user_id: int) -> list[MyCurrency]:
                               WHERE a.currency_id = c.id AND a.active AND a.system_role IS NULL
                                 AND a.account_type IN ('asset', 'liability')), '{}'),   -- las tuyas, no las de la app
                    (SELECT r.source FROM res_currency_rate r WHERE r.currency_id = c.id
+                       AND r.name <= user_today()                       -- el de hoy o el último anterior
                      ORDER BY r.name DESC LIMIT 1)
               FROM res_users_currency uc
               JOIN res_currency c ON c.id = uc.currency_id

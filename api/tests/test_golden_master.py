@@ -34,7 +34,6 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 
 import app.db
-import app.export
 from app.main import app as api
 from tests.conftest import owner_url
 
@@ -86,7 +85,6 @@ def gabi() -> Iterator["Gabi"]:
         conn.execute("SELECT set_config('ppm.today', %s, true)", (HOY.isoformat(),))
 
     mp.setattr(app.db, "act_as_user", con_reloj)
-    mp.setattr(app.export, "_today", lambda tz=None: HOY)
     try:
         g = Gabi(inicio)
         g.sembrar()
@@ -335,11 +333,8 @@ LECTURAS: list[tuple[str, str, dict | None]] = [
 
 
 # Lo que depende de datos de todos y no del reloj de pruebas: se deja fuera de la foto, con su motivo.
-# Cada uno es algo que conviene ordenar en el backend (ver la bitácora del 13-dic).
-FUERA: dict[str, tuple[str, str]] = {
-    # De dónde sale el tipo de cambio: el último de toda la base, aunque sea de después de «hoy»
-    "me-currencies": ("rate", "usa el último tipo de cambio cargado, sin mirar user_today()"),
-}
+# Desde la fase 4 del orden del backend (un solo reloj) no queda nada fuera.
+FUERA: dict[str, tuple[str, str]] = {}
 
 
 def leer(g: Gabi, nombre: str, ruta: str, params: dict | None):

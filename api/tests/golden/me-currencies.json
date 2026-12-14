@@ -9,7 +9,7 @@
     "code": "PEN",
     "decimals": 2,
     "name": "Sol",
-    "rate": "<fuera de la foto>",
+    "rate": null,
     "symbol": "S/"
   },
   {
@@ -20,7 +20,7 @@
     "code": "USD",
     "decimals": 2,
     "name": "Dólar estadounidense",
-    "rate": "<fuera de la foto>",
+    "rate": "manual",
     "symbol": "US$"
   }
 ]

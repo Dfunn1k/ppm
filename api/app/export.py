@@ -23,7 +23,6 @@ import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import IO, Any, LiteralString
-from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg import sql
@@ -78,15 +77,9 @@ def summary(user_id: int) -> Summary:
 
 
 def today(user_id: int) -> dt.date:
+    """El día de la persona, el mismo reloj que el resto de PPM: `user_today()` de la base."""
     with user_transaction(user_id) as conn:
-        return _today(scalar(conn, "SELECT tz FROM res_users"))
-
-
-def _today(tz: str | None) -> dt.date:
-    try:
-        return dt.datetime.now(ZoneInfo(tz or "America/Lima")).date()
-    except (KeyError, ValueError):
-        return dt.datetime.now(ZoneInfo("America/Lima")).date()
+        return scalar(conn, "SELECT user_today()")
 
 
 def build(user_id: int, with_attachments: bool) -> IO[bytes]:
@@ -94,7 +87,7 @@ def build(user_id: int, with_attachments: bool) -> IO[bytes]:
     out = tempfile.SpooledTemporaryFile(max_size=SPOOL)  # noqa: SIM115 — se devuelve abierto: lo cierra quien lo descarga
     with user_transaction(user_id) as c, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         conn = c.cursor(row_factory=dict_row)       # filas como dict solo aquí: la conexión vuelve al pool igual
-        on = _today(scalar(c, "SELECT tz FROM res_users"))
+        on = scalar(c, "SELECT user_today()")
         tables = _tables(conn)
         z.writestr("LEEME.txt", README.format(date=on.isoformat()))
         z.writestr("datos.json", json.dumps({
@@ -242,7 +235,7 @@ def _sheets(conn: psycopg.Cursor) -> dict[str, tuple[list[str], list[tuple[Any, 
             SELECT r.name, trim(c.name), r.rate_buy, r.rate_sell, r.source
             FROM res_currency_rate r JOIN res_currency c ON c.id = r.currency_id
             WHERE r.currency_id IN (SELECT currency_id FROM res_users_currency)
-              AND r.name >= coalesce((SELECT min(date) FROM account_move), current_date)
+              AND r.name >= coalesce((SELECT min(date) FROM account_move), user_today())
             ORDER BY r.name, c.name""")),
         "adjuntos": (["id", "nombre", "tipo", "bytes", "movimiento", "subido"], q("""
             SELECT id, name, mimetype, file_size, CASE WHEN res_model = 'account.move' THEN res_id END, create_date
