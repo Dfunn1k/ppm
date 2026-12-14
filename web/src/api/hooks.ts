@@ -737,11 +737,21 @@ export function useSetCardOpening(id: number) {
 export function useCard(id: number) {
   return useQuery({
     queryKey: [...CARDS, id],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/cards/{card_id}", { params: { path: { card_id: id } } });
-      if (!data) fail(response, error);
-      return data;
-    },
+    queryFn: () => getCard(id),
+  });
+}
+
+async function getCard(id: number) {
+  const { data, error, response } = await api.GET("/cards/{card_id}", { params: { path: { card_id: id } } });
+  if (!data) fail(response, error);
+  return data;
+}
+
+/** Varias tarjetas con su línea (Mis tarjetas del Inicio): comparten la caché de useCard. */
+export function useCards(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: [...CARDS, id], queryFn: () => getCard(id) })),
+    combine: (rs) => ({ data: rs.flatMap((r) => (r.data ? [r.data] : [])), isPending: rs.some((r) => r.isPending) }),
   });
 }
 
@@ -1027,8 +1037,9 @@ export function useUndoStatement(id: number) {
 }
 
 /** La bandeja: lo traído del banco que falta clasificar (de una cuenta o de todas). */
-export function useUnclassified(accountId?: number) {
+export function useUnclassified(accountId?: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...UNCLASSIFIED, accountId ?? "all"],
     queryFn: async () => {
       const { data, error, response } = await api.GET("/unclassified", {

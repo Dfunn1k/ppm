@@ -5,12 +5,11 @@ import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import type { HomeUpcoming, UpcomingItem } from "@/api/hooks";
-import { Avatar as Circle } from "@/components/Avatar";
-import { FitRows } from "@/components/FitRows";
+import { DateTile } from "@/components/DateTile";
+import { FitRows, Grouped } from "@/components/FitRows";
 import { CategoryChip } from "@/components/CategorySheet";
-import { Avatar } from "@/components/MoveBits";
 import { Sheet } from "@/components/Sheet";
-import { Facts, Icon } from "@/components/ui";
+import { Facts } from "@/components/ui";
 import { MONTHS, shortDate, todayISO } from "@/lib/dates";
 import type { BodySize as Size, WidgetId } from "@/lib/homeLayout";
 import { add, formatNumber, isNegative, isZero } from "@/lib/money";
@@ -75,8 +74,6 @@ export function QueryBody({ id, size, ctx }: { id: QueryId; size: Size; ctx: Ctx
 
 // --- Lo que viene --------------------------------------------------------------------------------
 
-const ICON: Record<Exclude<UpcomingItem["kind"], "partner">, string> = { recurring: "event_repeat", loan: "real_estate_agent", card: "credit_card" };
-
 /** Adónde lleva cada cosa que viene. */
 function linkOf(i: UpcomingItem) {
   switch (i.kind) {
@@ -101,36 +98,55 @@ function Signed({ ctx, value, currency }: { ctx: Ctx; value: string; currency: s
   return <span className={cn("flex-none text-amount whitespace-nowrap", !out && "text-income")}>{out ? "−" : "+"} {text}</span>;
 }
 
+/** «Mañana», «En 8 días». */
+function inDays(iso: string) {
+  const n = Math.round((toDate(iso).getTime() - toDate(todayISO()).getTime()) / DAY);
+  return n <= 0 ? "Hoy" : n === 1 ? "Mañana" : `En ${n} días`;
+}
+
 function UpcomingRow({ ctx, item: i }: { ctx: Ctx; item: UpcomingItem }) {
   return (
-    <Link to={linkOf(i)} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
-      {i.kind === "partner" ? <Avatar name={i.name} /> : <Circle icon={ICON[i.kind]} />}
+    <Link to={linkOf(i)} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+      <DateTile iso={i.date} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-semibold">{nameOf(i)}</span>
-        <span className="text-caption text-muted-foreground">{dayLabel(i.date)}</span>
+        <span className="text-caption text-muted-foreground">{inDays(i.date)}<span className="sr-only">, {dayLabel(i.date)}</span></span>
       </span>
       <Signed ctx={ctx} value={i.amount} currency={i.currency} />
     </Link>
   );
 }
 
-/** Lo neto de una lista, en moneda base (lo que no tiene tipo de cambio no suma). */
-const net = (items: UpcomingItem[]) => items.reduce((s, i) => (i.base ? add(s, i.base) : s), "0");
+/** Lo neto de una lista por moneda (en la moneda de cada uno). */
+function netBy(items: UpcomingItem[]) {
+  const out = new Map<string, string>();
+  for (const i of items) out.set(i.currency, add(out.get(i.currency) ?? "0", i.amount));
+  return [...out].filter(([, v]) => !isZero(v));
+}
 
+/** Lo que viene (boceto Caso39, 2A): los próximos 30 días, cada fila con su hojita de calendario. En grande
+ *  se agrupa en «Esta semana» y «Más adelante», y abajo va lo neto de todo hasta el día 30, por moneda. */
 function Upcoming({ ctx, large }: { ctx: Ctx; large: boolean }) {
-  const items = ctx.d.upcoming!.items;
-  const week = items.filter((i) => i.date <= plusDays(todayISO(), 7));
-  const total = net(week);
+  const base = ctx.h.currency;
+  const items = [...ctx.d.upcoming!.items].sort((a, b) => a.date.localeCompare(b.date) || Number(b.currency === base) - Number(a.currency === base));
+  const week = plusDays(todayISO(), 7);
+  const shown = items.slice(0, large ? 6 : 3);
+  const group = (i: UpcomingItem) => (i.date <= week ? "Esta semana" : "Más adelante");
+  const totals = netBy(items);
+  const total = (cur: string, v: string) => `${isNegative(v) ? "−" : "+"} ${ctx.amount(v.replace("-", ""), cur)}`;
   return (
     <section aria-label="Lo que viene" className={cn(CARD, "flex-1")}>
       <Heading label="Lo que viene" to="/recurrentes" link="Ver recurrentes" />
-      <FitRows>{items.slice(0, large ? 6 : 3).map((i) => <UpcomingRow key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}${i.date}`} ctx={ctx} item={i} />)}</FitRows>
-      {week.length > 0 && !isZero(total) && (
-        <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-caption text-muted-foreground tabular-nums">
-          En los próximos 7 días
-          <span className={cn("font-semibold", isNegative(total) ? "text-foreground" : "text-income")}>
-            {isNegative(total) ? "−" : "+"} {ctx.money(total.replace("-", ""))}
-          </span>
+      <FitRows>{shown.map((i, k) => (
+        <Grouped key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}${i.date}${i.currency}`}
+          label={large && (k === 0 || group(shown[k - 1]!) !== group(i)) ? group(i) : null}>
+          <UpcomingRow ctx={ctx} item={i} />
+        </Grouped>
+      ))}</FitRows>
+      {large && totals.length > 0 && (
+        <span className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border pt-3 text-caption text-muted-foreground tabular-nums">
+          Todo hasta el {shortDate(upcomingRange().to)}
+          <span className="font-semibold text-foreground">{totals.map(([cur, v]) => total(cur, v)).join(" y ")}</span>
         </span>
       )}
     </section>
@@ -215,41 +231,46 @@ function Calendar({ ctx, large }: { ctx: Ctx; large: boolean }) {
 
 // --- Registrar rápido ----------------------------------------------------------------------------
 
-/** Cada fila abre Registrar ya lleno. Es un botón y no un enlace: en el celular la transición entre
- *  pantallas navega por los enlaces sin su estado (lib/transitions.tsx), y aquí el estado es el gasto. */
+/** Registrar rápido (boceto Caso39, 3A): botones en mosaico, como las apps del celular, 2 en chico, 3 en
+ *  ancho y 6 en grande. Cada uno abre Registrar ya lleno. Es un botón y no un enlace: en el celular la
+ *  transición entre pantallas navega por los enlaces sin su estado (lib/transitions.tsx), y aquí el estado es el gasto. */
 function Quick({ ctx, size }: { ctx: Ctx; size: Size }) {
   const navigate = useNavigate();
-  const list = ctx.d.frequent!.slice(0, size === "s" ? 2 : size === "m" ? 4 : 8);
+  const list = ctx.d.frequent!.slice(0, size === "s" ? 2 : size === "m" ? 3 : 6);
   const open = (f: (typeof list)[number]) => navigate("/registrar", { state: { quick: f } });
   const price = (f: (typeof list)[number]) => (f.amount ? ctx.amount(f.amount, f.currency) : null);
-  if (size === "s") {
+  const small = size === "s";
+  const tiles = (
+    <div className={cn("grid min-h-0 flex-1 auto-rows-fr gap-2", small ? "grid-cols-2" : "grid-cols-3")}>
+      {list.map((f) => (
+        <button key={`${f.ref}${f.category_id}${f.account_id}`} type="button" onClick={() => open(f)}
+          className={cn("flex min-h-control min-w-0 flex-col gap-1 overflow-hidden rounded-lg bg-muted p-2 text-left hover:bg-secondary",
+            small ? "items-center justify-center text-center" : "items-start justify-between")}>
+          <CategoryChip category={f} size={28} />
+          <span className={cn("flex w-full min-w-0 flex-col", small && "items-center")}>
+            <span className="sr-only">Registrar </span>
+            <span className={cn("line-clamp-2 text-caption font-semibold text-foreground", small && "text-caption-sm")}>{f.ref}</span>
+            {/* En chico y en ancho no cabe la segunda línea: la oye solo el lector */}
+            {size === "l"
+              ? <span className="truncate text-caption-sm text-muted-foreground">{price(f) ?? f.account}{price(f) && <span className="sr-only">, {f.account}</span>}</span>
+              : <span className="sr-only">, {price(f) ? `${price(f)}, ${f.account}` : f.account}</span>}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+  if (small) {
     return (
       <section aria-label="Registrar rápido" className={SMALL}>
         <h2 className={LABEL}>Registrar rápido</h2>
-        {list.map((f) => (
-          <button key={`${f.ref}${f.category_id}${f.account_id}`} type="button" onClick={() => open(f)}
-            className="flex min-h-control items-center justify-between gap-2 border-t border-border text-left">
-            <span className="truncate font-semibold">{f.ref}</span>
-            {price(f) && <span className="flex-none text-caption tabular-nums">{price(f)}</span>}
-          </button>
-        ))}
+        {tiles}
       </section>
     );
   }
   return (
     <section aria-label="Registrar rápido" className={cn(CARD, "flex-1")}>
       <Heading label="Registrar rápido" to="/registrar" link="Otro gasto" />
-      <FitRows>{list.map((f) => (
-        <button key={`${f.ref}${f.category_id}${f.account_id}`} type="button" onClick={() => open(f)}
-          className="flex min-h-row-sm items-center gap-3 border-b border-border text-left last:border-b-0">
-          <CategoryChip category={f} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold">{f.ref}</span>
-            <span className="truncate text-caption text-muted-foreground">{price(f) ? `${price(f)}, ${f.account}` : f.account}</span>
-          </span>
-          <Icon name="add" className="text-muted-foreground" />
-        </button>
-      ))}</FitRows>
+      <div className="flex min-h-0 flex-1 flex-col pt-2">{tiles}</div>
     </section>
   );
 }

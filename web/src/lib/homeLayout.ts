@@ -27,7 +27,7 @@ export type Aisle = keyof typeof AISLES;
 /** Cada widget: su nombre, su ícono, los tamaños que ofrece (como WIDGETS en api/app/users.py), su
  *  pasillo y una línea que dice qué muestra. */
 export const WIDGETS: Record<WidgetId, { name: string; icon: string; sizes: Size[]; aisle: Aisle; blurb: string }> = {
-  pending: { name: "Pendientes", icon: "notifications", sizes: ["m", "l", "xl"], aisle: "day", blurb: "Lo que te toca hoy y lo vencido" },
+  pending: { name: "Pendientes", icon: "notifications", sizes: ["s", "m", "l", "xl"], aisle: "day", blurb: "Lo que te toca hoy y lo vencido" },
   recent: { name: "Últimos movimientos", icon: "receipt_long", sizes: ["m", "l", "xl"], aisle: "day", blurb: "Lo último que registraste" },
   cards: { name: "Mis tarjetas", icon: "credit_card", sizes: ["s", "m", "l", "xl"], aisle: "day", blurb: "Cuánto y cuándo pagas cada una" },
   upcoming: { name: "Lo que viene", icon: "event_upcoming", sizes: ["m", "l", "xl"], aisle: "day", blurb: "Pagos y cobros de los próximos días" },

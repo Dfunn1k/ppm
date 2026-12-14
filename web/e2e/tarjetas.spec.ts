@@ -67,6 +67,15 @@ test("crear una tarjeta con lo que toca pagar y escribir después la fecha de pa
 
   await page.goto("/cuentas");
   await expect(page.getByRole("link", { name: /Visa BBVA/ })).toContainText("Pagar S/ 1,284.90 antes del");
+
+  // En el Inicio (boceto Caso39): lo que pagas, cuándo y cuánto de la línea usas
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "cards", size: "l" }] } });
+  await page.goto("/inicio");
+  const tarjetas = page.getByRole("region", { name: "Mis tarjetas" });
+  await expect(tarjetas.getByRole("link", { name: /Visa BBVA/ })).toContainText("S/ 1,284.90");
+  await expect(tarjetas).toContainText("Usas 26 %");
+  await expect(tarjetas.getByRole("meter", { name: "Visa BBVA usa el 26 % de su línea" })).toBeVisible();
+  await expect(tarjetas).toContainText("Te quedan S/ 3,715.10 de línea.");
 });
 
 test("un gasto con tarjeta en 6 cuotas: cada cuota se factura en su corte", async ({ page }) => {

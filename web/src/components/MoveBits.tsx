@@ -108,15 +108,16 @@ export const appBit = (name: string): Bit => ({ icon: "hub", text: name });
 export const pendingBit = pending;
 export const clipBit = clip;
 
-export function MoveAmount({ move: x, base, lang }: { move: MoveSummary; base: string; lang: string }) {
+/** `plain`: sin la flecha y en tinta, salvo lo que entra en verde (los widgets del Inicio, boceto Caso39). */
+export function MoveAmount({ move: x, base, lang, plain = false }: { move: MoveSummary; base: string; lang: string; plain?: boolean }) {
   const f = flow(x.kind, x.incoming);
   const value = x.currency === base && f !== "none" ? formatNumber(x.amount, lang) : formatAmount(x.amount, symbolOf(x.currency), lang);
   // En la fila se ve «− 412.30» (la moneda de siempre no se repite); el lector dice «Salió S/ 412.30»
   const full = formatAmount(x.amount.replace("-", ""), symbolOf(x.currency), lang);
   return (
-    <span className={`flex items-center gap-0.5 text-amount whitespace-nowrap ${tone(x.kind)}`}>
+    <span className={cn("flex items-center gap-0.5 text-amount whitespace-nowrap", plain ? f === "in" && "text-income" : tone(x.kind))}>
       <span aria-hidden="true" className="flex items-center gap-0.5">
-        {f !== "none" && <Icon name={f === "in" ? "south_west" : "north_east"} size="sm" />}
+        {f !== "none" && !plain && <Icon name={f === "in" ? "south_west" : "north_east"} size="sm" />}
         {f === "in" ? "+ " : f === "out" ? "− " : ""}{value}
       </span>
       <span className="sr-only">{f === "in" ? `Entró ${full}` : f === "out" ? `Salió ${full}` : full}</span>
