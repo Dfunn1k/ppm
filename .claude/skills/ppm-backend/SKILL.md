@@ -13,7 +13,7 @@ PPM es un libro contable de doble partida por dentro. El backend tiene que decir
 2. `docs/modelo-contable.md`: las decisiones con fecha. Busca las de lo que vas a tocar (por su nombre, su tabla o su función SQL). Si el código y el documento no coinciden, manda el documento.
 3. `api/db/migrations/`: la forma de la base y la lógica que vive en ella (funciones, disparadores, restricciones y la seguridad por fila). Mucho de lo contable está ahí y no en Python.
 4. `api/app/db.py`: cómo se piden las conexiones (`user_transaction`, `anon_transaction`, `admin_transaction`) y cómo se leen las filas (`scalar`, `one`, `rows_as`, `row_as`, `one_as`, `rows_with`).
-5. El módulo que vas a tocar y su prueba en `api/tests/`.
+5. El módulo que vas a tocar y su prueba en `api/tests/`. Los movimientos son el paquete `app/moves/`, partido por tema: su `__init__.py` dice qué hay en cada archivo y en qué orden se apoyan (cada uno usa solo los de antes, sin círculos). Desde fuera se sigue usando `moves.create(...)`; lo nuevo va en el archivo de su tema y, si otro módulo lo usa, se exporta en el `__init__.py`.
 
 Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: propón 2 o 3 opciones a Dany, con pros y contras y una analogía, y espera que elija.
 
@@ -62,7 +62,7 @@ Todo corre en Docker, contra PostgreSQL real; Node no está en la máquina de Da
 - **El contrato** (`tests/test_contrato.py`): la foto de la forma de la API. Si la cambiaste a propósito, `PPM_CONTRATO=actualizar` y el cambio queda en el diff del PR.
 - **El golden master** (`tests/test_golden_master.py`, fotos en `tests/golden/`): las respuestas de Gabi tienen que salir idénticas. Se actualiza solo a propósito (`PPM_GOLDEN=actualizar`), explicando en el PR qué foto cambió y por qué.
 - **Los cálculos puros** (repartos, cuotas, redondeos) se prueban con Hypothesis (`tests/test_invariantes_calculos.py`). **El libro** se prueba con la máquina de estados de `tests/test_invariantes_libro.py`, que compara PPM con un cuaderno de lápiz después de cada paso; si cambias una regla contable, cambia el cuaderno igual. Para buscar más a fondo: `PPM_HYPOTHESIS=largo`.
-- **Mutation testing** (mutmut, a mano y no en el CI) sobre `moves.py`, `partners.py` y `loans.py`. Con 3 procesos (`--max-children 3`) y un tope de memoria al contenedor; con 4 se agota la máquina. Antes de creerle a un «muerto», mira que la prueba falle por el mutante y no por otra cosa.
+- **Mutation testing** (mutmut, a mano y no en el CI) sobre `app/moves/`, `partners.py` y `loans.py`. Con 3 procesos (`--max-children 3`) y un tope de memoria al contenedor; con 4 se agota la máquina. Antes de creerle a un «muerto», mira que la prueba falle por el mutante y no por otra cosa.
 
 ## 4. Qué revisar antes del PR
 
