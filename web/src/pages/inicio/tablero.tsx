@@ -10,10 +10,10 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { type PointerEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/ui";
-import { type Size, SIZE_NAME, TILE, type Widget, widgetKey, WIDGETS } from "@/lib/homeLayout";
+import { letSwap, type Size, SIZE_NAME, type Swap, TILE, type Widget, widgetKey, WIDGETS } from "@/lib/homeLayout";
 import { cn } from "@/lib/utils";
 
 /** El resorte de todo el tablero: corto y casi sin rebote (unos 220 ms). */
@@ -70,7 +70,17 @@ export function Board({ layout, editing, has, body, nameOf, onEnterEdit, onSave,
   const [order, setOrder] = useState<Widget[] | null>(null);              // el orden mientras arrastras
   const [resizing, setResizing] = useState<{ key: string; size: Size } | null>(null);
   const [active, setActive] = useState<string | null>(null);
-  const lastSwap = useRef({ id: "", at: 0 });
+  // Al entrar a Editar manteniendo presionado, arriba aparece la barra y todo baja: la página se
+  // desplaza lo mismo, para que el widget no se corra bajo el dedo (lo que alcance a desplazarse)
+  const anchor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!editing || anchor.current === null || !grid.current) return;
+    const moved = grid.current.getBoundingClientRect().top - anchor.current;
+    anchor.current = null;
+    if (moved) window.scrollBy(0, moved);
+  }, [editing]);
+  // Los últimos cambios de lugar, para que no reboten sin fin (ver letSwap)
+  const swaps = useRef<Swap[]>([]);
   const items = (order ?? layout).map((w) => (resizing && widgetKey(w) === resizing.key ? { ...w, size: resizing.size } : w));
   const shown = editing ? items : items.filter(has);
   const ids = shown.map(widgetKey);
@@ -85,23 +95,26 @@ export function Board({ layout, editing, has, body, nameOf, onEnterEdit, onSave,
   );
 
   const start = ({ active: a }: DragStartEvent) => {
-    if (!editing) onEnterEdit();
+    if (!editing) {
+      anchor.current = grid.current?.getBoundingClientRect().top ?? null;
+      onEnterEdit();
+    }
+    swaps.current = [];
     setActive(String(a.id));
     setOrder(layout);
     navigator.vibrate?.(10);
   };
-  const over = ({ active: a, over: o }: DragOverEvent) => {
+  const over = ({ active: a, over: o, delta }: DragOverEvent) => {
     if (!o || o.id === a.id) return;
-    // Mientras los demás se deslizan, el que pasa por debajo cambia; se espera un instante para no rebotar
-    const now = performance.now();
-    if (lastSwap.current.id === o.id && now - lastSwap.current.at < 250) return;
-    lastSwap.current = { id: String(o.id), at: now };
-    setOrder((list) => {
-      const l = list ?? layout;
-      const from = l.findIndex((w) => widgetKey(w) === a.id);
-      const to = l.findIndex((w) => widgetKey(w) === o.id);
-      return from < 0 || to < 0 ? l : arrayMove(l, from, to);
-    });
+    const l = order ?? layout;
+    const from = l.findIndex((w) => widgetKey(w) === a.id);
+    const to = l.findIndex((w) => widgetKey(w) === o.id);
+    if (from < 0 || to < 0) return;
+    const next = arrayMove(l, from, to);
+    const history = letSwap(swaps.current, l.map(widgetKey).join(), next.map(widgetKey).join(), performance.now(), delta.x, delta.y);
+    if (!history) return;
+    swaps.current = history;
+    setOrder(next);
   };
   const end = (_e: DragEndEvent) => {
     if (order && order.some((w, i) => widgetKey(w) !== widgetKey(layout[i]!))) onSave(order);
@@ -109,6 +122,7 @@ export function Board({ layout, editing, has, body, nameOf, onEnterEdit, onSave,
     setActive(null);
   };
   const cancel = () => {
+    swaps.current = [];
     setOrder(null);
     setActive(null);
   };
