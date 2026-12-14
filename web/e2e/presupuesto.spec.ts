@@ -94,9 +94,11 @@ test("armar el presupuesto, gastar, Sin plan, la tarjeta no cuenta y una línea"
 
   // El widget del Inicio: chico, al lado de Para mayo, dice qué línea se pasó
   await page.goto("/inicio");
-  const home = page.getByRole("link", { name: /Presupuesto de/ });
-  await expect(home).toContainText("S/ 255.00");
+  const home = page.getByRole("link", { name: /^Presupuesto/ });
+  await expect(home).toContainText("S/ 745.00");                                           // lo que queda
+  await expect(home).toContainText("quedan de S/ 1,000");
   await expect(home).toContainText("Transporte se pasó.");
+  await expect(home.getByRole("meter")).toHaveAccessibleName(/^Gastaste el 26 % del tope; a tu ritmo irías en el \d+ %$/);
   await home.click();
   await expect(page).toHaveURL("/presupuesto");
 });
@@ -105,13 +107,13 @@ test("el widget del presupuesto se quita desde Editar el Inicio", async ({ page 
   await readyUser(page);
   await page.request.put("/api/budget", { data: { date_from: ym(), amount: "1000", lines: [] } });
   await page.goto("/inicio");
-  await expect(page.getByRole("link", { name: /Presupuesto de/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Presupuesto/ })).toBeVisible();
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
   await page.getByRole("button", { name: "Quitar Presupuesto" }).click();
   await expect(page.getByRole("button", { name: /^En qué se va la plata, lugar/ })).toBeFocused();   // el que quedó en su lugar
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(page.getByText("Lo que realmente tengo hoy")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Presupuesto de/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Presupuesto/ })).toHaveCount(0);
 });
 
 test("cambiarlo desde el mes que viene y borrarlo", async ({ page }) => {

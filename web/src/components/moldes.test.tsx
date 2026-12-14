@@ -11,7 +11,7 @@ import { DateTile } from "./DateTile";
 import { FitRows, Grouped } from "./FitRows";
 import { MoveAmount } from "./MoveBits";
 import { PageHeader } from "./PageHeader";
-import { ProgressBar } from "./ProgressBar";
+import { ProgressBar, SplitBar } from "./ProgressBar";
 import { Row } from "./Row";
 import { SearchField } from "./SearchField";
 import { SectionAction, SectionHeading } from "./SectionHeading";
@@ -174,4 +174,17 @@ test("Grouped: con nombre, el grupo es un h3 en el mismo bloque que su fila; sin
   rerender(<Grouped label={null}><a href="/x">Taxi</a></Grouped>);
   expect(container.querySelector("h3")).toBeNull();
   expect(container.firstElementChild!.tagName).toBe("A");
+});
+
+test("ProgressBar con mark: la rayita en su lugar, dentro del mismo medidor", () => {
+  const { container } = render(<ProgressBar value={60} max={100} mark={45} label="Gastaste 60 %; a tu ritmo irías en 45 %" />);
+  expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "60");
+  expect((container.querySelector("[data-mark]") as HTMLElement).style.left).toBe("45%");
+});
+
+test("SplitBar: una parte por categoría con algo, en proporción; decorativa", () => {
+  const { container } = render(<SplitBar parts={[{ key: 1, value: 300, color: 1 }, { key: 2, value: 100, color: 2 }, { key: 3, value: 0, color: 3 }]} />);
+  const bar = container.firstElementChild as HTMLElement;
+  expect(bar.getAttribute("aria-hidden")).toBe("true");
+  expect([...bar.children].map((c) => (c as HTMLElement).style.width)).toEqual(["75%", "25%"]);
 });

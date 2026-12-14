@@ -19,7 +19,7 @@ import { clipBit, MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/c
 import { activityCaption, NoticeAmounts, noticeView, sectionOf } from "@/components/Pending";
 import { Pill } from "@/components/Pill";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
-import { ProgressBar } from "@/components/ProgressBar";
+import { ProgressBar, SplitBar } from "@/components/ProgressBar";
 import { OptionList, Sheet } from "@/components/Sheet";
 import { HomeSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
@@ -32,12 +32,12 @@ import { CURRENCY_NAME, formatAmount, formatWhole, isNegative, isZero, multiply,
 import { monthName, monthOptions } from "@/lib/months";
 import { cn } from "@/lib/utils";
 import { CatalogBody, catalogHas, inCatalog, useCatalogData } from "@/pages/inicio/catalogo";
-import { CARD, type Ctx, Heading, LABEL, type PendingItem, SMALL } from "@/pages/inicio/common";
+import { CARD, type Ctx, Heading, LABEL, monthPace, type PendingItem, SMALL } from "@/pages/inicio/common";
 import { isQuery, QueryBody, queryHas } from "@/pages/inicio/consultas";
 import { ChosenBody, chosenHas, chosenName, chosenOptions, NOTHING, PICK } from "@/pages/inicio/eliges";
 import { Gallery } from "@/pages/inicio/Galeria";
 import { Board } from "@/pages/inicio/tablero";
-import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
+import { abs, budgetLines } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
 
@@ -261,11 +261,11 @@ function SavedCard({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
       <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 tabular-nums">
         <span className="flex flex-col">
           <span className="text-caption text-muted-foreground">Entró</span>
-          <span className="flex items-center gap-0.5 font-semibold text-income"><Icon name="south_west" />+ {money(h.income_total)}</span>
+          <span className="font-semibold text-income">+ {money(h.income_total)}</span>
         </span>
         <span className="flex flex-col">
           <span className="text-caption text-muted-foreground">Salió</span>
-          <span className="flex items-center gap-0.5 font-semibold text-expense"><Icon name="north_east" />− {money(h.expense_total)}</span>
+          <span className="font-semibold">− {money(h.expense_total)}</span>
         </span>
       </div>
     </section>
@@ -298,66 +298,82 @@ function SavedSmall({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
   );
 }
 
-/** El presupuesto en una mirada (boceto Caso30, sección 4): lo gastado de tu tope, lo que te queda y
- *  las líneas que se pasaron. En chico, solo lo gastado y lo que queda. Solo si el mes tiene plan. */
+/** El presupuesto en una mirada (boceto Caso40): la barra con la rayita de tu ritmo. En chico, lo que te
+ *  queda; en ancho, lo gastado de tu tope y las dos líneas más cerca de su tope. Solo si el mes tiene plan. */
 function BudgetCard({ month, money, big, small }: { month: string; money: (v: string) => string; big: (v: string) => string; small: boolean }) {
   const b = useBudget(month).data;
   if (!b?.started || b.plan_from === null) return null;
   const over = isNegative(b.left);
-  const reds = budgetLines(b).filter((l) => isNegative(l.left));
   const to = month === todayISO().slice(0, 7) ? "/presupuesto" : `/presupuesto?mes=${month}`;
+  const total = Number(b.amount);
+  const pace = monthPace(month, todayISO());
+  const spentPct = total > 0 ? Math.round((Number(b.spent) / total) * 100) : 0;
   const bar = (
-    <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : over ? 1 : 0}
-      tone={over ? "expense" : "foreground"} />
+    <ProgressBar value={total > 0 ? Math.min(Math.max(Number(b.spent) / total, 0), 1) : over ? 1 : 0} tone={over ? "expense" : "foreground"}
+      mark={pace} label={`Gastaste el ${spentPct} % del tope${pace === null ? "" : `; a tu ritmo irías en el ${Math.round(pace * 100)} %`}`} />
   );
-  const left = over
-    ? <>Te pasaste <span className="whitespace-nowrap">{money(b.left.replace("-", ""))}</span> del tope.</>
-    : <>Te quedan <span className="whitespace-nowrap">{money(b.left)}</span>.</>;
+  const reds = budgetLines(b).filter((l) => isNegative(l.left));
   if (small) {
     return (
-      <Link to={to} className={cn(CARD, "flex-1 gap-2")}>
-        <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
-        <span className={cn("text-amount-xl", over && "text-expense")}>{big(b.spent)}</span>
-        {bar}
-        <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>{left}</span>
+      <Link to={to} className={SMALL}>
+        <span className={LABEL}>Presupuesto</span>
+        <span className={cn("text-amount-xl", over && "text-expense")}>{big(abs(b.left))}</span>
+        <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>
+          {over ? "te pasaste del tope" : <>quedan de <span className="whitespace-nowrap">{big(b.amount)}</span></>}
+        </span>
         {reds.length > 0 && (
           <span className="text-caption font-semibold text-expense">{reds.length === 1 ? `${reds[0]!.name} se pasó.` : `${reds.length} líneas se pasaron.`}</span>
         )}
+        <span className="mt-auto">{bar}</span>
       </Link>
     );
   }
+  // Las dos líneas más cerca de su tope (o pasadas): las que hay que mirar, en una frase cada una
+  const near = budgetLines(b).filter((l) => Number(l.planned) > 0)
+    .sort((x, y) => Number(y.spent) / Number(y.planned) - Number(x.spent) / Number(x.planned)).slice(0, 2);
   return (
-    <Link to={to} className={cn(CARD, "flex-1 gap-2")}>
-      <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
+    <Link to={to} className={SMALL}>
+      <span className={LABEL}>Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
       <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className={`text-amount-xl ${over ? "text-expense" : ""}`}>{money(b.spent)}</span>
+        <span className={cn("text-amount-xl", over && "text-expense")}>{money(b.spent)}</span>
         <span className="text-caption text-muted-foreground tabular-nums">de {money(b.amount)}</span>
       </span>
       {bar}
-      <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>{left}</span>
-      <FitRows>{reds.slice(0, 2).map((l) => (
-        <span key={l.id} className="flex items-center justify-between gap-2 border-t border-border pt-2 text-body-sm">
-          <span className="truncate">{l.name}</span><LeftPill value={l.left} money={money} />
+      <FitRows>{near.map((l) => (
+        <span key={l.id} className={cn("truncate pt-1 text-caption tabular-nums", isNegative(l.left) ? "font-semibold text-expense" : "text-muted-foreground")}>
+          {l.name}: {isNegative(l.left) ? `te pasaste ${money(abs(l.left))}` : `quedan ${money(l.left)}`}
         </span>
       ))}</FitRows>
-      {reds.length > 2 && <span className="text-caption text-expense">y {reds.length - 2} más se pasaron</span>}
-      <span className="mt-auto self-end text-caption font-semibold text-primary-strong underline">Ver presupuesto</span>
     </Link>
   );
 }
 
-function SpendingCard({ ctx: { h, month, money }, rows }: { ctx: Ctx; rows: number }) {
+function SpendingCard({ ctx: { h, month, money, hidden }, rows }: { ctx: Ctx; rows: number }) {
+  const large = rows > 3;
+  const shown = h.top.slice(0, rows);
   return (
     <section aria-label="En qué se va la plata" className={cn(CARD, "flex-1")}>
       <Heading label="En qué se va la plata" to={`/movimientos?mes=${month}&tipo=expense`} link="Ver todo" />
-      <FitRows>{h.top.slice(0, rows).map((t) => (
+      {large && (
+        <div className="flex flex-col gap-2 pb-2">
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-amount-xl">{money(h.expense_total)}</span>
+            <span className="text-caption text-muted-foreground">gastaste este mes</span>
+          </span>
+          {!hidden && <SplitBar parts={h.top.map((t) => ({ key: t.id, value: Number(t.amount), color: t.color }))} />}
+        </div>
+      )}
+      <FitRows>{shown.map((t) => (
         <Link key={t.id} to={`/movimientos?mes=${month}&categoria=${t.id}&categoria_nombre=${encodeURIComponent(t.name)}`}
           className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <CategoryChip category={t} />
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="flex justify-between gap-2">
+            <span className="flex items-baseline justify-between gap-2">
               <span className="truncate font-semibold">{t.name}</span>
-              <span className="flex-none text-amount whitespace-nowrap">{money(t.amount)}</span>
+              <span className="flex flex-none items-baseline gap-2">
+                {large && !hidden && <span className="text-caption text-muted-foreground tabular-nums">{Math.round(t.share)} %</span>}
+                <span className="text-amount whitespace-nowrap">{money(t.amount)}</span>
+              </span>
             </span>
             <ProgressBar value={t.share} max={100} tone="category" color={t.color} />
           </span>
