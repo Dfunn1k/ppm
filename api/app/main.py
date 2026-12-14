@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from starlette.routing import Route
 
-from app import conector, errors
+from app import conector, errors, registro
 from app import rates as rates_logic
 from app.config import get_settings
 from app.db import close_pool, get_pool, scalar
@@ -40,8 +40,10 @@ async def lifespan(_app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="PPM API", version="0.62.10", lifespan=lifespan)
+app = FastAPI(title="PPM API", version="0.62.11", lifespan=lifespan)
 errors.install(app)   # todo PPMError sale como {"detail": mensaje} con su código
+registro.configurar()   # los registros de PPM, una línea JSON cada uno
+app.add_middleware(registro.Registro)   # cada pedido, con su código; lo inesperado, con su traza
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(accounts.router)

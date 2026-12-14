@@ -120,7 +120,8 @@ def send_quietly(mailer: Mailer, mail: Mail) -> None:
     try:
         mailer.send(mail)
     except Exception:
-        logging.getLogger("ppm.mail").exception("No se pudo enviar el correo a %s", mail.to)
+        # Sin la dirección: el registro no guarda datos de la persona; el código del pedido basta para ubicarlo
+        logging.getLogger("ppm.mail").exception("No se pudo enviar el correo «%s»", mail.subject)
 
 
 # ── Entrar con Google ────────────────────────────────────────────────────────────────────────
