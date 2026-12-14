@@ -5,12 +5,11 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app import home as logic
 from app import home_catalog
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 from app.routes.moves import MoveSummaryOut
 
@@ -172,10 +171,7 @@ def spending(month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$")],
 @router.get("/home/upcoming", summary="Lo que viene: recurrentes, cuotas, pagos de tarjeta y cobros con personas, por fecha")
 def upcoming(start: Annotated[dt.date, Query(alias="from")], end: Annotated[dt.date, Query(alias="to")],
              session: CurrentSession = Depends(current_session)) -> UpcomingListOut:
-    try:
-        return UpcomingListOut.model_validate(asdict(home_catalog.upcoming(session.user_id, start, end)))
-    except AccountError as e:
-        raise HTTPException(e.status, str(e)) from None
+    return UpcomingListOut.model_validate(asdict(home_catalog.upcoming(session.user_id, start, end)))
 
 
 @router.get("/home/frequent", summary="Registrar rápido: tus gastos de siempre de los últimos 90 días")
@@ -196,7 +192,4 @@ def setup(session: CurrentSession = Depends(current_session)) -> HomeSetupOut:
 
 @router.put("/home/setup", summary="Guardar Más › Inicio")
 def save_setup(body: HomeSetupIn, session: CurrentSession = Depends(current_session)) -> HomeSetupOut:
-    try:
-        return HomeSetupOut.model_validate(asdict(logic.save_setup(session.user_id, body.order, body.hidden, body.account_id)))
-    except AccountError as e:
-        raise HTTPException(e.status, str(e)) from None
+    return HomeSetupOut.model_validate(asdict(logic.save_setup(session.user_id, body.order, body.hidden, body.account_id)))

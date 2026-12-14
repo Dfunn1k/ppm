@@ -6,11 +6,10 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app import card_statements, cards, recurring
-from app.accounts import AccountError
 from app.routes.accounts import AccountRowOut, Currency, Name, Rate, TagRefOut
 from app.routes.deps import CurrentSession, current_session
 
@@ -23,9 +22,6 @@ Limit = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 NonNegative = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Positive = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 # --- Salida -----------------------------------------------------------------------------------
@@ -187,20 +183,14 @@ class InstallmentsIn(BaseModel):
 # --- Rutas ------------------------------------------------------------------------------------
 
 def _detail(user_id: int, card_id: int) -> CardDetailOut:
-    try:
-        return CardDetailOut.model_validate(asdict(cards.detail(user_id, card_id)))
-    except AccountError as e:
-        raise _http(e) from None
+    return CardDetailOut.model_validate(asdict(cards.detail(user_id, card_id)))
 
 
 @router.post("/cards", status_code=status.HTTP_201_CREATED, summary="Nueva tarjeta de crédito")
 def create(body: CardIn, session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        card = cards.create(session.user_id, body.name, body.closing_day, body.credit_limit, body.bank_id,
-                            body.brand, body.last4,
-                            [cards.OpeningAmount(o.currency, o.amount, o.rate) for o in body.to_pay], body.date_due)
-    except AccountError as e:
-        raise _http(e) from None
+    card = cards.create(session.user_id, body.name, body.closing_day, body.credit_limit, body.bank_id,
+                        body.brand, body.last4,
+                        [cards.OpeningAmount(o.currency, o.amount, o.rate) for o in body.to_pay], body.date_due)
     return _detail(session.user_id, card)
 
 
@@ -211,31 +201,22 @@ def detail(card_id: int, session: CurrentSession = Depends(current_session)) -> 
 
 @router.patch("/cards/{card_id}", summary="Renombrar o editar corte, línea y datos")
 def update(card_id: int, body: CardPatch, session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        cards.update(session.user_id, card_id, body.name, body.closing_day, body.credit_limit, body.bank_id,
-                     body.brand, body.last4, set(body.clear))
-    except AccountError as e:
-        raise _http(e) from None
+    cards.update(session.user_id, card_id, body.name, body.closing_day, body.credit_limit, body.bank_id,
+                 body.brand, body.last4, set(body.clear))
     return _detail(session.user_id, card_id)
 
 
 @router.put("/cards/{card_id}/opening", summary="Corregir lo que tocaba pagar al empezar, en una moneda")
 def set_opening(card_id: int, body: CardOpeningIn,
                 session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        cards.set_opening(session.user_id, card_id, body.currency, body.amount, body.rate)
-    except AccountError as e:
-        raise _http(e) from None
+    cards.set_opening(session.user_id, card_id, body.currency, body.amount, body.rate)
     return _detail(session.user_id, card_id)
 
 
 @router.put("/cards/{card_id}/due-date", summary="La fecha de pago de un ciclo, del estado de cuenta")
 def set_due_date(card_id: int, body: DueDateIn,
                  session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        cards.set_due_date(session.user_id, card_id, body.closing_date, body.date_due)
-    except AccountError as e:
-        raise _http(e) from None
+    cards.set_due_date(session.user_id, card_id, body.closing_date, body.date_due)
     return _detail(session.user_id, card_id)
 
 
@@ -243,20 +224,14 @@ def set_due_date(card_id: int, body: DueDateIn,
              summary="Cuotas de antes de PPM")
 def add_installments(card_id: int, body: InstallmentsIn,
                      session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        cards.add_installments(session.user_id, card_id, body.currency, body.each, body.n, body.ref, body.rate, body.of)
-    except AccountError as e:
-        raise _http(e) from None
+    cards.add_installments(session.user_id, card_id, body.currency, body.each, body.n, body.ref, body.rate, body.of)
     return _detail(session.user_id, card_id)
 
 
 @router.post("/cards/{card_id}/charges", status_code=status.HTTP_201_CREATED,
              summary="Un cargo del banco que se repite: desgravamen, membresía")
 def add_charge(card_id: int, body: BankChargeIn, session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        recurring.create_bank_charge(session.user_id, card_id, body.kind, body.amount, body.date, body.name)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.create_bank_charge(session.user_id, card_id, body.kind, body.amount, body.date, body.name)
     return _detail(session.user_id, card_id)
 
 
@@ -269,10 +244,7 @@ class CardRateIn(BaseModel):
 @router.put("/cards/{card_id}/rates/{currency}", summary="El tipo de cambio del ciclo abierto, escrito a mano")
 def set_rate(card_id: int, currency: Currency, body: CardRateIn,
              session: CurrentSession = Depends(current_session)) -> CardDetailOut:
-    try:
-        card_statements.set_rate(session.user_id, card_id, currency, body.rate)
-    except AccountError as e:
-        raise _http(e) from None
+    card_statements.set_rate(session.user_id, card_id, currency, body.rate)
     return _detail(session.user_id, card_id)
 
 
@@ -388,10 +360,7 @@ class ReconciliationOut(BaseModel):
 
 
 def _reconciliation(user_id: int, card_id: int, closing: dt.date) -> ReconciliationOut:
-    try:
-        return ReconciliationOut.model_validate(asdict(card_statements.reconciliation(user_id, card_id, closing)))
-    except AccountError as e:
-        raise _http(e) from None
+    return ReconciliationOut.model_validate(asdict(card_statements.reconciliation(user_id, card_id, closing)))
 
 
 @router.post("/cards/{card_id}/statements", status_code=status.HTTP_201_CREATED,
@@ -399,10 +368,7 @@ def _reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliat
 def import_statement(card_id: int, file: Annotated[UploadFile, File()],
                      session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
     content = file.file.read(card_statements.MAX_BYTES + 1)
-    try:
-        closing = card_statements.import_pdf(session.user_id, card_id, content, file.filename)
-    except AccountError as e:
-        raise _http(e) from None
+    closing = card_statements.import_pdf(session.user_id, card_id, content, file.filename)
     return _reconciliation(session.user_id, card_id, closing)
 
 
@@ -416,10 +382,7 @@ def reconciliation(card_id: int, closing: dt.date,
              summary="Usar la cuota del banco: la compra pasa a esa cuota y esta se divide en capital e interés")
 def use_bank_installment(card_id: int, closing: dt.date, row_id: int,
                          session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
-    try:
-        card_statements.use_bank_installment(session.user_id, card_id, closing, row_id)
-    except AccountError as e:
-        raise _http(e) from None
+    card_statements.use_bank_installment(session.user_id, card_id, closing, row_id)
     return _reconciliation(session.user_id, card_id, closing)
 
 
@@ -427,10 +390,7 @@ def use_bank_installment(card_id: int, closing: dt.date, row_id: int,
              summary="Un cargo del banco con otro monto en PPM: cambiarlo al del banco o dejarlo así")
 def settle_fee(card_id: int, closing: dt.date, line_id: int, body: SettleFeeIn,
                session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
-    try:
-        card_statements.settle_fee(session.user_id, card_id, closing, line_id, body.use_bank)
-    except AccountError as e:
-        raise _http(e) from None
+    card_statements.settle_fee(session.user_id, card_id, closing, line_id, body.use_bank)
     return _reconciliation(session.user_id, card_id, closing)
 
 
@@ -438,8 +398,5 @@ def settle_fee(card_id: int, closing: dt.date, line_id: int, body: SettleFeeIn,
              summary="No es esta compra: no volver a proponerla para esa cuota del banco")
 def reject_installment_guess(card_id: int, closing: dt.date, row_id: int, body: RejectGuessIn,
                              session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
-    try:
-        card_statements.reject_installment_guess(session.user_id, card_id, closing, row_id, body.plan_id)
-    except AccountError as e:
-        raise _http(e) from None
+    card_statements.reject_installment_guess(session.user_id, card_id, closing, row_id, body.plan_id)
     return _reconciliation(session.user_id, card_id, closing)

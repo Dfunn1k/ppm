@@ -17,6 +17,7 @@ import psycopg
 
 from app.config import get_settings
 from app.db import admin_transaction, user_transaction
+from app.errors import PPMError
 
 log = logging.getLogger("ppm.rates")
 LIMA = ZoneInfo("America/Lima")       # SUNAT publica en hora de Perú
@@ -26,12 +27,8 @@ RETRY_WAIT = 30 * 60                  # …cada media hora
 STALE_DAYS = 3                        # desde cuándo se avisa que está desactualizado
 
 
-class RateError(Exception):
-    """Algo que no se puede cargar; `status` dice por qué (400 o 502)."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
+class RateError(PPMError):
+    """Un tipo de cambio que no se puede cargar: 400 si lo escribiste mal, 502 si SUNAT falló."""
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app import rates
@@ -15,9 +15,6 @@ router = APIRouter(tags=["tipo de cambio"])
 
 RateValue = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=6)]   # como res_currency_rate (0050)
 
-
-def _http(e: rates.RateError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 class UserRateOut(BaseModel):
@@ -69,15 +66,9 @@ def admin_rates(_: CurrentSession = Depends(current_admin)) -> AdminRatesOut:
 
 @router.post("/admin/rates", summary="Z1: cargar o corregir a mano el tipo de un día")
 def set_rate(body: RateIn, _: CurrentSession = Depends(current_admin)) -> RateDayOut:
-    try:
-        return RateDayOut.model_validate(asdict(rates.set_manual(body.currency, body.date, body.buy, body.sell)))
-    except rates.RateError as e:
-        raise _http(e) from None
+    return RateDayOut.model_validate(asdict(rates.set_manual(body.currency, body.date, body.buy, body.sell)))
 
 
 @router.post("/admin/rates/sunat", summary="Z1: traer de SUNAT ahora")
 def import_now(_: CurrentSession = Depends(current_admin)) -> RateDayOut:
-    try:
-        return RateDayOut.model_validate(asdict(rates.import_sunat()))
-    except rates.RateError as e:
-        raise _http(e) from None
+    return RateDayOut.model_validate(asdict(rates.import_sunat()))

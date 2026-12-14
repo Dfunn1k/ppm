@@ -8,9 +8,10 @@ from psycopg.types.json import Jsonb
 
 from app.config import get_settings
 from app.db import user_transaction
+from app.errors import PPMError
 
 
-class SetupError(Exception):
+class SetupError(PPMError):
     """setup_user rechazó los datos (país, moneda, idioma o zona desconocidos, o ya configurado)."""
 
 
@@ -26,8 +27,8 @@ class CurrencyFormat:
 SHORTCUTS = {"register": "n", "search": "/", "edit": "e", "help": "?"}
 
 
-class ShortcutError(Exception):
-    pass
+class ShortcutError(PPMError):
+    """Un atajo que no se puede guardar."""
 
 
 # Tu Inicio con widgets (0051): los widgets de debajo del saldo y los tamaños que ofrece cada uno
@@ -71,8 +72,8 @@ DEFAULT_LAYOUT = (Widget("pending", "m"), Widget("saved", "s"), Widget("budget",
                   Widget("accounts", "m"), Widget("recent", "m"))
 
 
-class LayoutError(Exception):
-    pass
+class LayoutError(PPMError):
+    """Un Inicio que no se puede guardar."""
 
 
 def home_layout(saved: list[dict] | None, refs: dict[str, set[int]] | None = None) -> list[Widget]:
@@ -189,17 +190,17 @@ def set_home_layout(user_id: int, layout: list[Widget] | None) -> None:
             seen: set[tuple] = set()
             for w in layout:
                 if w.id not in WIDGETS:
-                    raise LayoutError(f"No hay un widget «{w.id}»")
+                    raise LayoutError(400, f"No hay un widget «{w.id}»")
                 if w.size not in WIDGETS[w.id]:
-                    raise LayoutError(f"El widget «{w.id}» no viene en ese tamaño")
+                    raise LayoutError(400, f"El widget «{w.id}» no viene en ese tamaño")
                 if w.id in CHOSEN and w.ref not in refs[w.id]:
-                    raise LayoutError(f"El widget «{w.id}» necesita cuál mostrar, y que sea tuyo")
+                    raise LayoutError(400, f"El widget «{w.id}» necesita cuál mostrar, y que sea tuyo")
                 if w.id not in CHOSEN and w.ref is not None:
-                    raise LayoutError(f"El widget «{w.id}» no se elige")
+                    raise LayoutError(400, f"El widget «{w.id}» no se elige")
                 if (w.id == "tag") != (w.period is not None) or (w.period is not None and w.period not in PERIODS):
-                    raise LayoutError("Cuándo va solo en el de una etiqueta: el mes o el año")
+                    raise LayoutError(400, "Cuándo va solo en el de una etiqueta: el mes o el año")
                 if w.key in seen:
-                    raise LayoutError(f"El widget «{w.id}» está dos veces")
+                    raise LayoutError(400, f"El widget «{w.id}» está dos veces")
                 seen.add(w.key)
         value = None if layout is None else Jsonb([_saved(w) for w in layout])
         conn.execute("UPDATE res_users SET home_layout = %s", (value,))
@@ -223,12 +224,12 @@ def set_shortcuts(user_id: int, changes: dict[str, str] | None, hints: bool | No
             wanted = shortcut_map(saved) if changes else dict(SHORTCUTS)
             for action, key in changes.items():
                 if action not in SHORTCUTS:
-                    raise ShortcutError("Ese atajo no se puede cambiar")
+                    raise ShortcutError(400, "Ese atajo no se puede cambiar")
                 if len(key) != 1 or not key.isprintable() or key.isspace():
-                    raise ShortcutError("Elige una sola tecla: una letra, un número o un símbolo")
+                    raise ShortcutError(400, "Elige una sola tecla: una letra, un número o un símbolo")
                 wanted[action] = key.lower()
             if len(set(wanted.values())) != len(wanted):
-                raise ShortcutError("Esa tecla ya la usa otro atajo")
+                raise ShortcutError(400, "Esa tecla ya la usa otro atajo")
             own = {k: v for k, v in wanted.items() if SHORTCUTS[k] != v}
             conn.execute("UPDATE res_users SET ui_shortcuts = %s", (Jsonb(own),))
         if hints is not None:
@@ -241,7 +242,7 @@ def setup(user_id: int, country: str, other_currencies: list[str], lang: str | N
             with conn.transaction():
                 conn.execute("SELECT setup_user(%s, %s, %s, %s)", (country, other_currencies, lang, tz))
         except psycopg.errors.RaiseException as e:
-            raise SetupError(e.diag.message_primary) from None
+            raise SetupError(400, e.diag.message_primary or "No se pudo configurar tu cuenta") from None
     return get_me(user_id)
 
 
@@ -288,7 +289,7 @@ def get_catalog(user_id: int) -> Catalog:
         )
 
 
-class CurrencyError(Exception):
+class CurrencyError(PPMError):
     """No se puede agregar o quitar esa moneda (desconocida, la principal o con cuentas)."""
 
 
@@ -326,7 +327,7 @@ def add_currency(user_id: int, code: str) -> None:
     with user_transaction(user_id) as conn:
         found = conn.execute("SELECT id FROM res_currency WHERE name = upper(%s)", (code,)).fetchone()
         if not found:
-            raise CurrencyError(f"No conozco la moneda {code}")
+            raise CurrencyError(400, f"No conozco la moneda {code}")
         conn.execute("INSERT INTO res_users_currency (currency_id) VALUES (%s) ON CONFLICT DO NOTHING", found)
 
 
@@ -344,15 +345,15 @@ def remove_currency(user_id: int, code: str) -> None:
             return
         cid, base, accounts, moved = row
         if base:
-            raise CurrencyError("La moneda principal no se quita: todo tu historial está en ella")
+            raise CurrencyError(409, "La moneda principal no se quita: todo tu historial está en ella")
         if accounts:
-            raise CurrencyError(f"No se puede quitar: la usan {', '.join(accounts)}")
+            raise CurrencyError(409, f"No se puede quitar: la usan {', '.join(accounts)}")
         if moved:
-            raise CurrencyError("No se puede quitar: hay movimientos en esa moneda")
+            raise CurrencyError(409, "No se puede quitar: hay movimientos en esa moneda")
         conn.execute("DELETE FROM res_users_currency WHERE currency_id = %s", (cid,))
 
 
 def set_lang(user_id: int, code: str) -> None:
     with user_transaction(user_id) as conn:
         if conn.execute("UPDATE res_users SET lang_id = l.id FROM res_lang l WHERE l.code = %s", (code,)).rowcount == 0:
-            raise CurrencyError(f"No conozco el formato {code}")
+            raise CurrencyError(400, f"No conozco el formato {code}")

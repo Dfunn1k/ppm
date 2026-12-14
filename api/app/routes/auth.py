@@ -52,10 +52,7 @@ class ResetConfirmIn(BaseModel):
 @router.post("/signup", status_code=status.HTTP_201_CREATED, summary="Crear cuenta")
 def signup(body: SignupIn, response: Response,
            user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    try:
-        session = auth.signup(body.name, body.email, body.password, user_agent)
-    except auth.EmailTaken:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya tiene una cuenta") from None
+    session = auth.signup(body.name, body.email, body.password, user_agent)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))
 
@@ -63,10 +60,7 @@ def signup(body: SignupIn, response: Response,
 @router.post("/login", summary="Iniciar sesión")
 def login(body: LoginIn, response: Response,
           user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    try:
-        session = auth.login(body.email, body.password, user_agent)
-    except auth.BadCredentials:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Correo o contraseña incorrectos") from None
+    session = auth.login(body.email, body.password, user_agent)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))
 
@@ -87,10 +81,7 @@ def logout_all(response: Response, session: CurrentSession = Depends(current_ses
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT,
              summary="Cambiar contraseña (o crearla, si entraste con Google y aún no tienes)")
 def change_password(body: PasswordChangeIn, session: CurrentSession = Depends(current_session)) -> None:
-    try:
-        auth.change_password(session.user_id, session.token, body.current_password, body.new_password)
-    except auth.BadCredentials:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "La contraseña actual no es correcta") from None
+    auth.change_password(session.user_id, session.token, body.current_password, body.new_password)
 
 
 @router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED,
@@ -241,14 +232,7 @@ def google_pending(ppm_google_pending: str | None = Cookie(default=None)) -> Pen
 def google_pending_confirm(body: PendingIn, response: Response,
                            ppm_google_pending: str | None = Cookie(default=None),
                            user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    try:
-        session = auth.google_pending_confirm(ppm_google_pending or "", body.password, user_agent)
-    except auth.BadCredentials:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No es la contraseña de esa cuenta") from None
-    except auth.PendingExpired:
-        raise HTTPException(status.HTTP_410_GONE, "Pasaron más de 15 minutos. Vuelve a entrar con Google.") from None
-    except auth.GoogleInUse:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Esa cuenta de Google ya entra a otra cuenta de PPM") from None
+    session = auth.google_pending_confirm(ppm_google_pending or "", body.password, user_agent)
     _clear(response, PENDING_COOKIE)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))
@@ -257,8 +241,4 @@ def google_pending_confirm(body: PendingIn, response: Response,
 @router.delete("/google", status_code=status.HTTP_204_NO_CONTENT, summary="Desvincular Google",
                responses={409: {"description": "Sin contraseña: te quedarías sin forma de entrar"}})
 def google_unlink(session: CurrentSession = Depends(current_session)) -> None:
-    try:
-        auth.google_unlink(session.user_id)
-    except auth.NoOtherKey:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Primero crea una contraseña: sin ella no tendrías cómo entrar") from None
+    auth.google_unlink(session.user_id)

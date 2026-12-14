@@ -7,19 +7,15 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, Field
 
 from app import partners
-from app.accounts import AccountError
 from app.routes.accounts import MoneyOut
 from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["personas"])
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 class PartnerRowOut(BaseModel):
@@ -97,56 +93,38 @@ def overview(session: CurrentSession = Depends(current_session)) -> PartnersOver
 
 @router.get("/partners/{partner_id}", summary="Una persona y sus deudas abiertas")
 def detail(partner_id: int, session: CurrentSession = Depends(current_session)) -> PartnerDetailOut:
-    try:
-        return PartnerDetailOut.model_validate(asdict(partners.detail(session.user_id, partner_id)))
-    except AccountError as e:
-        raise _http(e) from None
+    return PartnerDetailOut.model_validate(asdict(partners.detail(session.user_id, partner_id)))
 
 
 @router.patch("/partners/{partner_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Editar una persona")
 def update(partner_id: int, body: PartnerPatch, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        partners.update(session.user_id, partner_id, body.name, body.phone, body.email)
-    except AccountError as e:
-        raise _http(e) from None
+    partners.update(session.user_id, partner_id, body.name, body.phone, body.email)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/partners/{partner_id}/offset", status_code=status.HTTP_201_CREATED,
              summary="Compensar lo que se deben")
 def offset(partner_id: int, session: CurrentSession = Depends(current_session)) -> MovedOut:
-    try:
-        return MovedOut(move_id=partners.offset(session.user_id, partner_id))
-    except AccountError as e:
-        raise _http(e) from None
+    return MovedOut(move_id=partners.offset(session.user_id, partner_id))
 
 
 @router.post("/partners/{partner_id}/write-off", status_code=status.HTTP_201_CREATED,
              summary="Dar por perdido lo que te debe")
 def write_off(partner_id: int, session: CurrentSession = Depends(current_session)) -> MovedOut:
-    try:
-        return MovedOut(move_id=partners.write_off(session.user_id, partner_id))
-    except AccountError as e:
-        raise _http(e) from None
+    return MovedOut(move_id=partners.write_off(session.user_id, partner_id))
 
 
 @router.post("/partners/{partner_id}/opening", status_code=status.HTTP_201_CREATED,
              summary="Saldo inicial: lo que ya te debía o ya le debías")
 def add_opening(partner_id: int, body: PartnerOpeningIn, session: CurrentSession = Depends(current_session)) -> MovedOut:
-    try:
-        return MovedOut(move_id=partners.add_opening(session.user_id, partner_id, body.side, body.currency,
-                                                     body.amount, body.date, body.rate, body.ref))
-    except AccountError as e:
-        raise _http(e) from None
+    return MovedOut(move_id=partners.add_opening(session.user_id, partner_id, body.side, body.currency,
+                                                 body.amount, body.date, body.rate, body.ref))
 
 
 @router.put("/moves/{move_id}/opening", status_code=status.HTTP_204_NO_CONTENT,
             summary="Corregir lo que había con una persona antes de PPM")
 def update_opening(move_id: int, body: PartnerOpeningEditIn,
                    session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        partners.update_opening(session.user_id, move_id, body.partner_id, body.side, body.currency,
-                                body.amount, body.date, body.rate, body.ref)
-    except AccountError as e:
-        raise _http(e) from None
+    partners.update_opening(session.user_id, move_id, body.partner_id, body.side, body.currency,
+                            body.amount, body.date, body.rate, body.ref)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -12,16 +12,18 @@ import psycopg
 from app import filestore, google
 from app.config import get_settings
 from app.db import anon_transaction, one, user_transaction
+from app.errors import PPMError
 from app.mail import Mail, Mailer
 from app.security import hash_password, new_token, token_hash, verify_password
 
 
-class EmailTaken(Exception):
-    """Ese correo ya tiene una cuenta."""
+class EmailTaken(PPMError):
+    def __init__(self) -> None:
+        super().__init__(409, "Ese correo ya tiene una cuenta")
 
 
-class BadCredentials(Exception):
-    """Correo o contraseña incorrectos (no decimos cuál de los dos)."""
+class BadCredentials(PPMError):
+    """Una contraseña que no es; al entrar no decimos si falló el correo o la contraseña."""
 
 
 @dataclass(frozen=True)
@@ -53,7 +55,7 @@ def login(email: str, password: str, user_agent: str | None = None) -> NewSessio
         row = conn.execute("SELECT user_id, password_hash FROM auth_login_lookup(%s)", (email,)).fetchone()
         user_id, password_hash = row if row else (None, None)
         if not verify_password(password_hash, password) or user_id is None:   # tarda lo mismo si el correo no existe
-            raise BadCredentials
+            raise BadCredentials(401, "Correo o contraseña incorrectos")
         return _open_session(conn, user_id, user_agent)
 
 
@@ -79,7 +81,7 @@ def change_password(user_id: int, current_token: str, current: str | None, new: 
     with user_transaction(user_id) as conn:
         stored = conn.execute("SELECT password FROM res_users").fetchone()[0]
         if stored is not None and not verify_password(stored, current or ""):
-            raise BadCredentials
+            raise BadCredentials(400, "La contraseña actual no es correcta")
         conn.execute("SELECT auth_password_set(%s, %s)", (hash_password(new), token_hash(current_token)))
 
 
@@ -126,20 +128,27 @@ def send_quietly(mailer: Mailer, mail: Mail) -> None:
 PENDING_MINUTES = 15
 
 
-class GoogleInUse(Exception):
-    """Esa cuenta de Google ya entra a otra cuenta de PPM."""
+class GoogleInUse(PPMError):
+    def __init__(self) -> None:
+        super().__init__(409, "Esa cuenta de Google ya entra a otra cuenta de PPM")
 
 
 class GoogleLinkedOther(Exception):
     """El correo tiene cuenta, pero unida a otra cuenta de Google."""
 
 
-class PendingExpired(Exception):
+class PendingExpired(PPMError):
     """La unión pendiente venció o ya se usó."""
 
+    def __init__(self) -> None:
+        super().__init__(410, "Pasaron más de 15 minutos. Vuelve a entrar con Google.")
 
-class NoOtherKey(Exception):
+
+class NoOtherKey(PPMError):
     """Sin contraseña, desvincular Google la dejaría sin forma de entrar."""
+
+    def __init__(self) -> None:
+        super().__init__(409, "Primero crea una contraseña: sin ella no tendrías cómo entrar")
 
 
 @dataclass(frozen=True)
@@ -190,7 +199,7 @@ def google_pending_confirm(token: str, password: str, user_agent: str | None = N
         if row is None:
             raise PendingExpired
         if not verify_password(row[1], password):
-            raise BadCredentials
+            raise BadCredentials(401, "No es la contraseña de esa cuenta")
         try:
             with conn.transaction():
                 user_id = conn.execute("SELECT auth_oauth_pending_confirm(%s)", (token_hash(token),)).fetchone()[0]
@@ -221,7 +230,7 @@ def google_unlink(user_id: int) -> None:
 
 # ── Eliminar mi cuenta ──────────────────────────────────────────────────────────────────────────
 
-class WrongConfirmation(Exception):
+class WrongConfirmation(PPMError):
     """No es su contraseña (o, sin contraseña, no es su correo)."""
 
 
@@ -252,7 +261,7 @@ def delete_account(user_id: int, password: str | None, email: str | None) -> Non
         ok = (verify_password(stored, password or "") if stored is not None
               else (email or "").strip().lower() == login.lower())
         if not ok:
-            raise WrongConfirmation
+            raise WrongConfirmation(400, "No es tu contraseña" if password is not None else "No es tu correo")
         conn.execute("SELECT auth_account_delete()")
     filestore.remove_all(user_id)
     logging.getLogger("ppm.auth").info("Cuenta %s eliminada", user_id)

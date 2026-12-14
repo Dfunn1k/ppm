@@ -5,11 +5,10 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 
 from app import moves, statements
-from app.accounts import AccountError
 from app.routes.accounts import TagRefOut
 from app.routes.deps import CurrentSession, current_session
 
@@ -18,9 +17,6 @@ router = APIRouter(tags=["movimientos"])
 Positive = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 Rate = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=6)]
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 # --- Entrada ----------------------------------------------------------------------------------
@@ -328,10 +324,7 @@ class CategoriesOut(BaseModel):
 # --- Rutas ------------------------------------------------------------------------------------
 
 def _detail(user_id: int, move_id: int) -> MoveDetailOut:
-    try:
-        return MoveDetailOut.model_validate(asdict(moves.detail(user_id, move_id)))
-    except AccountError as e:
-        raise _http(e) from None
+    return MoveDetailOut.model_validate(asdict(moves.detail(user_id, move_id)))
 
 
 @router.get("/categories", summary="Categorías para elegir al registrar")
@@ -342,11 +335,8 @@ def categories(kind: Literal["expense", "income"],
 
 @router.post("/categories", status_code=status.HTTP_201_CREATED, summary="Crear una categoría")
 def create_category(body: CategoryIn, session: CurrentSession = Depends(current_session)) -> CategoryOut:
-    try:
-        c = moves.create_category(session.user_id, body.kind, body.name, body.parent_id, body.group,
-                                  body.icon, body.color)
-    except AccountError as e:
-        raise _http(e) from None
+    c = moves.create_category(session.user_id, body.kind, body.name, body.parent_id, body.group,
+                              body.icon, body.color)
     return CategoryOut.model_validate(asdict(c))
 
 
@@ -362,10 +352,7 @@ def month(month: Annotated[str, Query(pattern=r"^\d{4}-\d{2}$")],
           q: Annotated[str | None, Query(max_length=80)] = None, pending: bool = False,
           tag_id: int | None = None, app: bool = False,
           session: CurrentSession = Depends(current_session)) -> MonthOut:
-    try:
-        m = moves.month(session.user_id, month, account_id, category_id, kind, q, pending, tag_id, app)
-    except AccountError as e:
-        raise _http(e) from None
+    m = moves.month(session.user_id, month, account_id, category_id, kind, q, pending, tag_id, app)
     return MonthOut.model_validate(asdict(m))
 
 
@@ -376,19 +363,13 @@ def detail(move_id: int, session: CurrentSession = Depends(current_session)) -> 
 
 @router.post("/moves", status_code=status.HTTP_201_CREATED, summary="Registrar un movimiento")
 def create(body: MoveIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        move_id = moves.create(session.user_id, body.logic())
-    except AccountError as e:
-        raise _http(e) from None
+    move_id = moves.create(session.user_id, body.logic())
     return _detail(session.user_id, move_id)
 
 
 @router.put("/moves/{move_id}", summary="Editar un movimiento")
 def update(move_id: int, body: MoveIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        moves.update(session.user_id, move_id, body.logic())
-    except AccountError as e:
-        raise _http(e) from None
+    moves.update(session.user_id, move_id, body.logic())
     return _detail(session.user_id, move_id)
 
 
@@ -398,29 +379,20 @@ class WithPartnerIn(BaseModel):
 
 @router.put("/moves/{move_id}/with-partner", summary="Cambiar o quitar con quién fue (solo informativo)")
 def set_with_partner(move_id: int, body: WithPartnerIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        moves.set_with_partner(session.user_id, move_id, body.partner_id)
-    except AccountError as e:
-        raise _http(e) from None
+    moves.set_with_partner(session.user_id, move_id, body.partner_id)
     return _detail(session.user_id, move_id)
 
 
 @router.post("/moves/{move_id}/state", summary="Confirmar o pasar a por confirmar")
 def set_state(move_id: int, body: PendingIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        moves.set_pending(session.user_id, move_id, body.pending)
-    except AccountError as e:
-        raise _http(e) from None
+    moves.set_pending(session.user_id, move_id, body.pending)
     return _detail(session.user_id, move_id)
 
 
 @router.put("/move-lines/{line_id}/maturity", status_code=status.HTTP_204_NO_CONTENT,
             summary="Poner o quitar la fecha de vencimiento de una deuda")
 def set_maturity(line_id: int, body: MaturityIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        moves.set_maturity(session.user_id, line_id, body.date)
-    except AccountError as e:
-        raise _http(e) from None
+    moves.set_maturity(session.user_id, line_id, body.date)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -436,10 +408,7 @@ class CancelPlanIn(BaseModel):
 
 @router.post("/plans/{plan_id}/cancel", summary="Cancelar las cuotas que faltan: lo devolví o pagué lo que faltaba")
 def cancel_plan(plan_id: int, body: CancelPlanIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        purchase = moves.cancel_plan(session.user_id, plan_id, body.kind, body.date, body.charged, body.account_id)
-    except AccountError as e:
-        raise _http(e) from None
+    purchase = moves.cancel_plan(session.user_id, plan_id, body.kind, body.date, body.charged, body.account_id)
     return _detail(session.user_id, purchase)
 
 
@@ -453,18 +422,12 @@ class CancelDeferralIn(BaseModel):
 @router.post("/moves/{move_id}/deferral/cancel", summary="Cancelar lo que falta de un movimiento repartido en el tiempo")
 def cancel_deferral(move_id: int, body: CancelDeferralIn,
                     session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    try:
-        moves.cancel_deferral(session.user_id, move_id, body.date, body.refund, body.account_id, body.rate)
-    except AccountError as e:
-        raise _http(e) from None
+    moves.cancel_deferral(session.user_id, move_id, body.date, body.refund, body.account_id, body.rate)
     return _detail(session.user_id, move_id)
 
 
 @router.delete("/moves/{move_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Borrar un movimiento")
 def delete(move_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        moves.delete(session.user_id, move_id)
-    except AccountError as e:
-        raise _http(e) from None
+    moves.delete(session.user_id, move_id)
     statements.collect(session.user_id)   # sus adjuntos ya no tienen ficha: sus archivos se van si nadie más los usa
     return Response(status_code=status.HTTP_204_NO_CONTENT)
