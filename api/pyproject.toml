@@ -1,6 +1,6 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.62.7"
+version = "0.62.8"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -45,7 +45,7 @@ package = false
 # porque cada copia del proceso usaba las conexiones de la base del padre (lo arregla tests/conftest.py).
 [tool.mutmut]
 source_paths = ["app"]
-only_mutate = ["app/moves.py", "app/partners.py", "app/loans.py"]
+only_mutate = ["app/moves/*.py", "app/partners.py", "app/loans.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
 
 # Revisores del CI (fase 1 del orden del backend; las reglas, en .claude/skills/ppm-backend/SKILL.md).
