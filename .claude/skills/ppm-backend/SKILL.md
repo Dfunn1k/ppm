@@ -22,7 +22,7 @@ Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: 
 **La plata**
 - Montos siempre con `Decimal`, nunca `float`; se redondean con la regla del documento (al céntimo, la última parte cierra el redondeo).
 - Cada asiento cuadra: debe = haber en moneda base. Lo cuida la base; el código no lo esquiva.
-- Un solo reloj: «hoy» es `user_today()` de la base (la zona de la persona, y `ppm.today` en las pruebas). Nunca `date.today()` ni `datetime.now()` para decidir algo de la persona; ruff marca los relojes sin zona (DTZ).
+- Un solo reloj: «hoy» es `user_today()` de la base (la zona de la persona, y `ppm.today` en las pruebas), también en la exportación y al elegir un tipo de cambio (el de hoy o el último anterior: `name <= user_today()`). Nunca `date.today()` ni `datetime.now()` para decidir algo de la persona. En Python solo se toma la hora para un instante (cuándo vence una sesión o un código), y en UTC: `datetime.now(UTC)`. La excepción es la carga del tipo de cambio en `rates.py`, que sigue el día de Perú de SUNAT. Lo vigila `tests/test_reloj.py`, y ruff marca los relojes sin zona (DTZ).
 
 **La base**
 - La seguridad por fila decide qué ve cada persona: toda consulta de datos de una persona va dentro de `user_transaction(user_id)`.

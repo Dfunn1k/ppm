@@ -7,6 +7,10 @@ import io
 import json
 import zipfile
 
+import psycopg
+import pytest
+
+import app.db
 from tests.test_adjuntos_api import JPG, subir
 from tests.test_movimientos_api import HOY, Ana, borrar_usuarios_de_prueba  # noqa: F401
 
@@ -85,3 +89,19 @@ def test_sin_sesion_no_se_exporta():
     c = TestClient(app)
     assert c.get("/me/export").status_code == 401
     assert c.get("/me/export/zip").status_code == 401
+
+
+def test_la_fecha_del_zip_es_el_dia_de_la_persona(monkeypatch: pytest.MonkeyPatch):
+    """Un solo reloj: el nombre del ZIP y el LEEME usan user_today(), que respeta ppm.today."""
+    original = app.db.act_as_user
+
+    def con_reloj(conn: psycopg.Connection, user_id: int) -> None:
+        original(conn, user_id)
+        conn.execute("SELECT set_config('ppm.today', '2025-02-03', true)")
+
+    monkeypatch.setattr(app.db, "act_as_user", con_reloj)
+    r = Ana().c.get("/me/export/zip", params={"attachments": False})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-disposition"] == 'attachment; filename="ppm-2025-02-03.zip"'
+    leeme = zipfile.ZipFile(io.BytesIO(r.content)).read("LEEME.txt").decode()
+    assert "Exportados el 2025-02-03" in leeme
