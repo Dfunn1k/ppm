@@ -548,6 +548,14 @@
   @container (width >= 34rem) { grid-column: span 3; }
   @container (width >= 46rem) { grid-column: span 4; }
 }
+/* Lo fijo de arriba (la barra de Editar el Inicio) deja libre el notch */
+@utility pt-safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
+/* Mantener presionado un widget entra a Editar: sin el menú del enlace ni la selección de texto del celular */
+@utility no-callout {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
 /* Las filas que caben enteras en lo que queda del widget; la que no cabe entera no se ve (se va a una
    segunda columna, fuera de la caja), en vez de quedar cortada por la mitad */
 @utility fit-rows {

@@ -461,7 +461,9 @@ test("el Inicio en la computadora: 6 celdas cuadradas por fila y Editar al lado 
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await expect(page).toHaveURL(/editar=1/);
   await expect(page.getByRole("heading", { name: "Editar el Inicio" })).toBeVisible();
+  await page.getByRole("button", { name: "Tamaño y más de Para mayo" }).click();
   await page.getByRole("radiogroup", { name: "Tamaño de Para mayo" }).getByRole("radio", { name: "Ancho" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(page).toHaveURL("/inicio");
   await expect(page.getByRole("region", { name: "Para mayo" })).toContainText("Todavía no hay movimientos este mes.");   // ancho: la frase entera
