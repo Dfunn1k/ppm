@@ -208,7 +208,7 @@ test("los que eliges: una etiqueta y una categoría, con cuál y cuándo, y vari
   // En el Inicio: lo gastado con la etiqueta en el año, y al tocarlo, el reporte con ella abierta
   const año = page.getByRole("link", { name: /^Viaje Cusco/ });
   await expect(año).toContainText("S/ 410.00");
-  await expect(año).toContainText("Este año, 1 movimiento");
+  await expect(año).toContainText("este año, 1 movimiento");
   await expect(page.getByRole("link", { name: /^Restaurantes y delivery/ })).toContainText("S/ 410.00");
   await año.click();
   await expect(page.getByRole("button", { name: /Viaje Cusco/ })).toHaveAttribute("aria-expanded", "true");
@@ -375,4 +375,22 @@ test("el mes en grande: lo gastado, qué parte es cada categoría y el gasto de 
   await expect(diario).toContainText("El día que más");
   // Este mes y el pasado, en chico: sin mes pasado no hay con qué comparar
   await expect(page.getByRole("link", { name: /^Gastaste/ })).toContainText("Sin datos de");
+});
+
+test("tu plata y personas: lo que te deben en grande y una categoría con sus últimos gastos", async ({ page }) => {
+  await readyUser(page);
+  await record(page, { kind: "expense", ref: "Plaza Vea" }, "Supermercado y mercado", "80");
+  const efectivo = (await (await page.request.get("/api/accounts")).json()).have[0].id;
+  const luis = (await (await page.request.post("/api/partners", { data: { name: "Luis Pérez" } })).json()).id;
+  await page.request.post("/api/moves", { data: { kind: "lend", account_id: efectivo, amount: "50", partner_id: luis, splits: [], lines: [] } });
+  const comida = (await (await page.request.get("/api/categories?kind=expense")).json()).groups.find((g: { name: string }) => g.name === "Comida y bebida").id;
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "people", size: "s" }, { id: "category", size: "m", ref: comida }] } });
+  await page.goto("/inicio");
+  const personas = page.getByRole("link", { name: /^Personas/ });
+  await expect(personas).toContainText("S/ 50");
+  await expect(personas).toContainText("te deben");
+  // La categoría en ancho: la frase al lado del número y debajo el gasto, en una fila corta
+  const categoria = page.getByRole("link", { name: /^Comida y bebida/ });
+  await expect(categoria).toContainText("S/ 80.00en ");
+  await expect(categoria).toContainText("Plaza Vea");
 });
