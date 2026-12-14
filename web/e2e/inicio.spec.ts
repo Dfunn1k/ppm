@@ -358,3 +358,21 @@ test("en el celular, mantener presionado un widget entra a Editar y lo toma; un 
   await page.getByRole("region", { name: "Últimos movimientos" }).getByRole("link", { name: "Ver todos" }).tap();
   await expect(page).toHaveURL("/movimientos");
 });
+
+test("el mes en grande: lo gastado, qué parte es cada categoría y el gasto de cada día hasta hoy", async ({ page }) => {
+  await readyUser(page);
+  await record(page, { kind: "expense", ref: "Luz" }, "Servicios", "80");
+  await record(page, { kind: "expense", ref: "Menú" }, "Restaurantes y delivery", "20");
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "spending", size: "l" }, { id: "daily", size: "l" }, { id: "compare", size: "s" }] } });
+  await page.goto("/inicio");
+  const plata = page.getByRole("region", { name: "En qué se va la plata" });
+  await expect(plata).toContainText("S/ 100.00gastaste este mes");
+  await expect(plata).toContainText("80 %");
+  await expect(plata).toContainText("20 %");
+  // Gasto día a día: el primer día del mes, hoy y el último, para ubicarse
+  const diario = page.getByRole("link", { name: /^Gasto día a día/ });
+  await expect(diario).toContainText(/^Gasto día a día1 \w+/);
+  await expect(diario).toContainText("El día que más");
+  // Este mes y el pasado, en chico: sin mes pasado no hay con qué comparar
+  await expect(page.getByRole("link", { name: /^Gastaste/ })).toContainText("Sin datos de");
+});

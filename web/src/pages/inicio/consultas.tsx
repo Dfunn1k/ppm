@@ -175,6 +175,8 @@ function Calendar({ ctx, large }: { ctx: Ctx; large: boolean }) {
   const lead = (toDate(range.from).getUTCDay() + 6) % 7;            // el mes no siempre empieza en lunes
   const cells = [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, k) => plusDays(range.from, k))];
   const title = large ? monthName(ctx.month) : "Las próximas dos semanas";
+  // En grande, lo neto que falta en el mes desde hoy, por moneda (boceto Caso40)
+  const left = large ? netBy((ctx.d.calendarMonth?.items ?? []).filter((i) => i.date >= today)) : [];
   // Lo del día: al lado del mes si el widget es bien ancho (el panorámico); si no, en una hoja (boceto Caso38)
   const pick = (iso: string) => {
     setPicked(iso);
@@ -222,6 +224,12 @@ function Calendar({ ctx, large }: { ctx: Ctx; large: boolean }) {
           <FitRows>{detail(shown)}</FitRows>
         </div>
       </div>
+      {large && left.length > 0 && (
+        <span className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border pt-3 text-caption text-muted-foreground tabular-nums">
+          Lo que falta en {monthName(ctx.month).split(" ")[0]!.toLowerCase()}
+          <span className="font-semibold text-foreground">{left.map(([cur, v]) => `${isNegative(v) ? "−" : "+"} ${ctx.amount(v.replace("-", ""), cur)}`).join(" y ")}</span>
+        </span>
+      )}
       <Sheet title={picked ? dayLabel(picked) : title} open={sheet} onClose={() => setSheet(false)}>
         <div className="flex flex-col pb-2">{detail(picked)}</div>
       </Sheet>

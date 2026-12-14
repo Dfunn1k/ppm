@@ -44,3 +44,11 @@ export type Ctx = {
   big: (v: string, cur?: string) => string;
   pending: PendingItem[]; lateCount: number; d: CatalogData;
 };
+
+/** Cuánto del mes pasó, de 0 a 1, contando hoy (boceto Caso40): para la rayita de tu ritmo. Solo el mes
+ *  de hoy; otro mes no tiene ritmo. */
+export function monthPace(month: string, today: string): number | null {
+  if (month !== today.slice(0, 7)) return null;
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  return d / new Date(y, m, 0).getDate();
+}

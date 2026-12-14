@@ -15,14 +15,14 @@ import { Avatar } from "@/components/MoveBits";
 import { ProgressBar } from "@/components/ProgressBar";
 import { Facts, Icon, LoanProgress } from "@/components/ui";
 import { daysUntil } from "@/lib/cards";
-import { shortDate, todayISO } from "@/lib/dates";
+import { MONTHS, shortDate, todayISO } from "@/lib/dates";
 import { type BodySize as Size, bodySize, type Widget, type WidgetId, WIDGETS } from "@/lib/homeLayout";
 import { CURRENCY_NAME, fromCents, isNegative, isZero, multiply, rateText, subtract } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
-import { NET_PARTS, Versus } from "@/pages/reportes/common";
+import { NET_PARTS } from "@/pages/reportes/common";
 
-import { CARD, type CatalogData, type Ctx, Heading, LABEL, SMALL } from "./common";
+import { CARD, type CatalogData, type Ctx, Heading, LABEL, monthPace, SMALL } from "./common";
 import { calendarRange, upcomingRange } from "./consultas";
 
 /** Los widgets de este archivo. */
@@ -352,36 +352,54 @@ function previousName(month: string, through: string | null | undefined) {
   return through ? `${name} al día ${Number(through.slice(8))}` : name;
 }
 
+/** Cuánto cambió el gasto contra el mes pasado (boceto Caso40): «17 % menos», en verde si bajó y en ámbar
+ *  si subió, y contra qué. */
+function Change({ now, before, against }: { now: string; before: string; against: string }) {
+  const a = Number(now), b = Number(before);
+  if (!b) return <span className="text-caption text-muted-foreground">Sin datos de {against} para comparar</span>;
+  const pct = Math.round(((a - b) / Math.abs(b)) * 100);
+  if (pct === 0) return <span className="text-caption text-muted-foreground">Igual que {against}</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
+      <Chip tone={pct < 0 ? "income" : "attention"}>{Math.abs(pct)} % {pct < 0 ? "menos" : "más"}</Chip>
+      <span>que {against}</span>
+    </span>
+  );
+}
+
 function Compare({ ctx: { d, month, money, big }, small }: { ctx: Ctx; small: boolean }) {
   const s = d.spending!;
   const to = `/mas/reportes/gastos?p=${month}`;
-  const versus = <Versus now={s.expense} before={s.previous} against={previousName(month, s.through)} />;
+  const change = <Change now={s.expense} before={s.previous} against={previousName(month, s.through)} />;
   if (small) {
     return (
       <Link to={to} className={SMALL}>
         <span className={LABEL}>Gastaste</span>
         <span className="text-amount-xl">{big(s.expense)}</span>
-        {versus}
+        {change}
       </Link>
     );
   }
+  // Lo que más cambió, en palabras: «S/ 424.17 menos»
+  const moved = [...s.groups].sort((x, y) => Math.abs(Number(subtract(y.amount, y.previous))) - Math.abs(Number(subtract(x.amount, x.previous))))
+    .filter((g) => !isZero(subtract(g.amount, g.previous))).slice(0, 3);
   return (
     <section aria-label="Este mes y el pasado" className={cn(CARD, "flex-1")}>
       <Heading label="Este mes y el pasado" to={to} link="Ver gastos" />
       <span className="text-amount-xl">{money(s.expense)}</span>
-      {versus}
+      {change}
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <FitRows>{s.groups.slice(0, 3).map((g) => {
+        <FitRows>{moved.map((g) => {
           const diff = subtract(g.amount, g.previous);
           const up = !isNegative(diff);
           return (
-            <span key={g.id} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
-              <CategoryChip category={g} />
-              <span className="min-w-0 flex-1 truncate font-semibold">{g.name}</span>
-              <span className={cn("flex flex-none items-center gap-0.5 text-amount whitespace-nowrap", up ? "text-expense" : "text-income")}>
-                <Icon name={up ? "north_east" : "south_east"} size="sm" />{up ? "+" : "−"} {money(diff.replace("-", ""))}
+              <span key={g.id} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+                <CategoryChip category={g} />
+                <span className="min-w-0 flex-1 truncate font-semibold">{g.name}</span>
+                <span className={cn("flex-none text-amount whitespace-nowrap", !up && "text-income")}>
+                  {money(diff.replace("-", ""))} {up ? "más" : "menos"}
+                </span>
               </span>
-            </span>
           );
         })}</FitRows>
       </div>
@@ -423,36 +441,44 @@ function Flow({ ctx: { h, hidden, month, money, big }, small }: { ctx: Ctx; smal
   );
 }
 
+/** Puedes gastar por día (boceto Caso40): en chico, el número y cuántos días; en ancho, además la barra
+ *  con la rayita de tu ritmo y si vas por encima o por debajo. */
 function PerDay({ ctx, small }: { ctx: Ctx; small: boolean }) {
   const { money } = ctx;
   const { b, each, leftDays, ahead } = perDay(ctx)!;
   const over = each === null;
-  const days = leftDays === 1 ? "hoy" : `${leftDays} días`;
   const head = (
     <>
-      <span className={LABEL}>Puedes gastar por día</span>
+      <span className={LABEL}>Puedes gastar</span>
       <span className={cn("text-amount-xl", over && "text-expense")}>{(small ? ctx.big : money)(over ? b.left.replace("-", "") : each!)}</span>
       <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>
-        {over ? "Te pasaste del tope del mes." : <>Te quedan <span className="whitespace-nowrap">{money(b.left)}</span> para {days}.</>}
+        {over ? "Te pasaste del tope del mes." : leftDays === 1 ? "por día, solo hoy" : small ? `por día, ${leftDays} días más` : <>por día: te quedan <span className="whitespace-nowrap">{money(b.left)}</span> para {leftDays} días.</>}
       </span>
     </>
   );
   if (small) return <Link to="/presupuesto" className={SMALL}>{head}</Link>;
   const behind = isNegative(ahead);
+  const total = Number(b.amount);
+  const pace = monthPace(ctx.month, todayISO());
   return (
     <Link to="/presupuesto" className={SMALL}>
       {head}
-      <ProgressBar value={Number(b.amount) > 0 ? Math.min(Math.max(Number(b.spent) / Number(b.amount), 0), 1) : 1} tone={over ? "expense" : "foreground"} />
-      <span className="text-caption text-muted-foreground tabular-nums">Gastaste {money(b.spent)} de {money(b.amount)}</span>
-      {!over && !isZero(ahead) && (
-        <span className="self-start">
-          <Chip tone={behind ? "income" : "attention"}>Vas {money(ahead.replace("-", ""))} {behind ? "por debajo" : "por encima"} de tu ritmo</Chip>
-        </span>
-      )}
+      <span className="mt-auto flex flex-col gap-2">
+        <ProgressBar value={total > 0 ? Math.min(Math.max(Number(b.spent) / total, 0), 1) : 1} tone={over ? "expense" : "foreground"} mark={pace}
+          label={`Gastaste el ${total > 0 ? Math.round((Number(b.spent) / total) * 100) : 100} % del tope${pace === null ? "" : `; a tu ritmo irías en el ${Math.round(pace * 100)} %`}`} />
+        {!over && !isZero(ahead) && (
+          <span className="self-start">
+            <Chip tone={behind ? "income" : "attention"}>Vas {money(ahead.replace("-", ""))} {behind ? "por debajo" : "por encima"} de tu ritmo</Chip>
+          </span>
+        )}
+      </span>
     </Link>
   );
 }
 
+/** Gasto día a día (boceto Caso40): la escala llega hasta 3 veces tu promedio, para que un día grande (el
+ *  alquiler) no aplaste a los demás; el que pasa de ahí se dibuja cortado y su monto va en «El día que más».
+ *  Debajo, el primer día, hoy y el último, para ubicarse. */
 function Daily({ ctx: { d, month, money, hidden }, large }: { ctx: Ctx; large: boolean }) {
   const s = d.spending!;
   const [y, m] = month.split("-").map(Number) as [number, number];
@@ -465,29 +491,47 @@ function Daily({ ctx: { d, month, money, hidden }, large }: { ctx: Ctx; large: b
   const avg = Number(s.expense) / Math.max(s.days.length, 1);
   const pace = d.budget?.started && d.budget.plan_from !== null ? Number(d.budget.amount) / inMonth : null;
   const line = large && pace !== null ? pace : avg;
-  const top = Math.max(...values, line, 1);
+  const top = Math.max(Math.min(Math.max(...values, 1), avg * 3), line * 1.15, 1);
   const peak = shown.reduce((a, x) => (Number(x.amount) > Number(a.amount) ? x : a), shown[0]!);
   const avgText = money(fromCents(Math.round(avg * 100)));
+  const dayMonth = (iso: string) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+  const day = (iso: string) => (iso === today ? "hoy" : dayMonth(iso));
+  const todayAt = shown.findIndex((x) => x.date === today);
+  const at = todayAt < 0 ? -1 : (todayAt + 0.5) / (shown.length + future);
+  const last = large ? dayMonth(`${month}-${String(inMonth).padStart(2, "0")}`) : day(shown.at(-1)!.date);
   return (
     <Link to={`/movimientos?mes=${month}&tipo=expense`} className={cn(CARD, "flex-1 gap-2")}>
       <span className={LABEL}>Gasto día a día</span>
-      <div role="img" aria-label={`Una barra por día. Promedio: ${avgText} por día. El día que más: ${shortDate(peak.date)}, ${money(peak.amount)}.`}
-        className={cn("relative flex items-end gap-0.5 border-b border-border", large ? "min-h-28 flex-1" : "h-16")}>
-        {!hidden && (
-          <span aria-hidden="true" className={cn("absolute inset-x-0 border-t-2 border-dashed", large && pace !== null ? "border-primary" : "border-expense")}
-            style={{ bottom: `${(line / top) * 100}%` }} />
-        )}
-        {shown.map((x, i) => (
-          <span key={x.date} aria-hidden="true" className={cn("flex-1 rounded-t-xs", x.date === today ? "bg-primary" : "bg-foreground")}
-            style={{ height: `${hidden ? 8 : Math.max((values[i]! / top) * 100, 2)}%` }} />
-        ))}
-        {Array.from({ length: future }, (_, i) => <span key={`f${i}`} aria-hidden="true" className="h-1 flex-1 rounded-t-xs bg-muted" />)}
+      <div className={cn("flex flex-col gap-1", large && "min-h-28 flex-1")}>
+        <div role="img" aria-label={`Una barra por día. Promedio: ${avgText} por día. El día que más: ${shortDate(peak.date)}, ${money(peak.amount)}.`}
+          className={cn("relative flex items-end gap-0.5 border-b border-border", large ? "flex-1" : "h-16")}>
+          {!hidden && (
+            <span aria-hidden="true" className={cn("absolute inset-x-0 border-t-2 border-dashed", large && pace !== null ? "border-primary" : "border-muted-foreground")}
+              style={{ bottom: `${(line / top) * 100}%` }} />
+          )}
+          {shown.map((x, i) => {
+            const cut = !hidden && values[i]! > top;
+            return (
+              <span key={x.date} aria-hidden="true" className="flex h-full flex-1 flex-col justify-end">
+                {cut && <span className={cn("mb-0.5 h-1.5 rounded-t-xs", x.date === today ? "bg-primary" : "bg-foreground")} />}
+                <span className={cn(cut ? "rounded-none" : "rounded-t-xs", x.date === today ? "bg-primary" : "bg-foreground")}
+                  style={{ height: `${hidden ? 8 : cut ? 90 : Math.max((values[i]! / top) * 100, 2)}%` }} />
+              </span>
+            );
+          })}
+          {Array.from({ length: future }, (_, i) => <span key={`f${i}`} aria-hidden="true" className="h-1 flex-1 rounded-t-xs bg-muted" />)}
+        </div>
+        <span aria-hidden="true" className="relative flex justify-between text-caption-sm text-muted-foreground tabular-nums">
+          <span>{dayMonth(shown[0]!.date)}</span>
+          {large && at > 0.2 && at < 0.8 && <span className="absolute -translate-x-1/2 font-semibold text-foreground" style={{ left: `${at * 100}%` }}>hoy</span>}
+          <span>{last}</span>
+        </span>
       </div>
       {large ? (
         <Facts items={[["El día que más", `${shortDate(peak.date)}, ${money(peak.amount)}`], ["Promedio", avgText],
           pace !== null && ["Tu ritmo", money(fromCents(Math.round(pace * 100)))]]} />
       ) : (
-        <span className="text-caption text-muted-foreground">Los últimos {shown.length} días. La raya es tu promedio: {avgText} por día.</span>
+        <span className="text-caption text-muted-foreground">La raya es tu promedio: {avgText} por día.</span>
       )}
     </Link>
   );
