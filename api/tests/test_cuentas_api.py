@@ -7,6 +7,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import scalar
 from app.main import app
 from tests.conftest import owner_url, usd_value_today
 
@@ -192,9 +193,9 @@ def test_las_cuentas_de_sistema_no_se_archivan():
     assert efectivo_y_sistema["have"][0]["name"] == "Efectivo"
     # Por clasificar no aparece con saldo cero, pero existe y es de sistema
     with psycopg.connect(owner_url()) as db:
-        suspense = db.execute(
+        suspense = scalar(db,
             "SELECT a.id FROM account_account a JOIN res_users u ON u.id = a.user_id"
-            " WHERE a.system_role = 'suspense' ORDER BY a.id DESC LIMIT 1").fetchone()[0]
+            " WHERE a.system_role = 'suspense' ORDER BY a.id DESC LIMIT 1")
     r = c.post(f"/accounts/{suspense}/archive")
     assert r.status_code == 400 and "la usa la app" in r.json()["detail"]
 

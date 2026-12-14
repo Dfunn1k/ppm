@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 
 from app.config import get_settings
-from app.db import admin_transaction, user_transaction
+from app.db import admin_transaction, rows_as, scalar, user_transaction
 from app.errors import PPMError
 
 log = logging.getLogger("ppm.rates")
@@ -102,10 +102,10 @@ def import_sunat(fetch: Callable[[], str] = fetch_sunat) -> RateDay:
 
 def _loaded_today() -> bool:
     with admin_transaction() as conn:
-        return conn.execute(
+        return scalar(conn,
             "SELECT EXISTS (SELECT 1 FROM res_currency_rate"
             " WHERE (create_date AT TIME ZONE 'America/Lima')::date = (now() AT TIME ZONE 'America/Lima')::date)"
-        ).fetchone()[0]
+        )
 
 
 def import_with_retries(stop: threading.Event, fetch: Callable[[], str] = fetch_sunat,
@@ -157,17 +157,17 @@ def admin_overview(history_days: int = 10) -> AdminRates:
               LEFT JOIN res_currency c ON c.name = s.currency
               LEFT JOIN res_currency_rate r ON r.currency_id = c.id AND r.name = s.ultima_fecha
              ORDER BY s.personas DESC, s.currency""").fetchall()
-        history = conn.execute("""
-            SELECT trim(c.name), r.name, r.rate_buy, r.rate_sell, r.source
+        history = rows_as(conn, RateDay, """
+            SELECT trim(c.name) AS currency, r.name AS date, r.rate_buy AS buy, r.rate_sell AS sell, r.source
               FROM (SELECT *, row_number() OVER (PARTITION BY currency_id ORDER BY name DESC) AS n
                       FROM res_currency_rate) r
               JOIN res_currency c ON c.id = r.currency_id
              WHERE r.n <= %s
-             ORDER BY c.name, r.name DESC""", (history_days,)).fetchall()
+             ORDER BY c.name, r.name DESC""", (history_days,))
     return AdminRates(
         [CurrencyStatus(cur, users, RateDay(cur, on, buy, sell, src) if on else None, at, days, stale)
          for cur, users, on, buy, sell, src, at, days, stale in rows],
-        [RateDay(*h) for h in history],
+        history,
     )
 
 
@@ -192,8 +192,9 @@ def user_rates(user_id: int, on: dt.date | None = None) -> list[UserRate]:
     el de ese día o el último anterior. Las que no tienen ninguno no aparecen. Antes de configurar
     (los 3 pasos), todas las que tienen tipo: todavía no se sabe cuáles va a usar."""
     with user_transaction(user_id) as conn:
-        return [UserRate(*r) for r in conn.execute("""
-            SELECT trim(c.name), r.name, r.rate_buy, r.rate_sell, user_today() - r.name > %s
+        return rows_as(conn, UserRate, """
+            SELECT trim(c.name) AS currency, r.name AS date, r.rate_buy AS buy, r.rate_sell AS sell,
+                   user_today() - r.name > %s AS stale
               FROM res_currency c
               JOIN res_users u ON c.id IS DISTINCT FROM u.currency_id
                               AND (u.currency_id IS NULL
@@ -201,4 +202,4 @@ def user_rates(user_id: int, on: dt.date | None = None) -> list[UserRate]:
               JOIN LATERAL (SELECT name, rate_buy, rate_sell FROM res_currency_rate
                              WHERE currency_id = c.id AND name <= coalesce(%s, user_today())
                              ORDER BY name DESC LIMIT 1) r ON true
-             ORDER BY c.name""", (STALE_DAYS, on))]
+             ORDER BY c.name""", (STALE_DAYS, on))

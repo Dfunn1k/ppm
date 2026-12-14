@@ -3,6 +3,7 @@
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.conftest import owner_url
 from tests.test_movimientos_api import Ana, borrar_usuarios_de_prueba  # noqa: F401
 
@@ -81,10 +82,10 @@ def test_lo_que_no_se_puede(ana: Ana):
 def test_un_grupo_con_movimientos_propios_no_tiene_hijas(ana: Ana):
     # una categoría de gasto suelta (la plantilla no trae ninguna) y usada
     with psycopg.connect(owner_url()) as c:
-        suelta = c.execute("""
+        suelta = scalar(c, """
             INSERT INTO account_account (user_id, name, account_type, currency_id, icon, color)
             SELECT user_id, 'Varios', 'expense', currency_id, 'category', 0 FROM account_account WHERE id = %s
-            RETURNING id""", (ana.bcp,)).fetchone()[0]
+            RETURNING id""", (ana.bcp,))
     ana.register(kind="expense", account_id=ana.bcp, amount="3",
                  splits=[{"category_id": suelta, "amount": "3"}])
     r = ana.c.post("/categories", json={"kind": "expense", "name": "Hija", "parent_id": suelta})

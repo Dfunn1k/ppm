@@ -12,7 +12,7 @@ import pytest
 
 from app import db
 from app.config import get_settings
-from app.db import act_as_user
+from app.db import act_as_user, scalar
 
 # mutmut corre cada mutante en una copia del proceso (fork). Si la copia usara las conexiones que heredó,
 # PostgreSQL rechazaría sus consultas preparadas («already exists») y la prueba fallaría por eso, no por
@@ -50,10 +50,10 @@ def new_user(conn) -> Callable[..., int]:
 
     def make(login: str, name: str = "Prueba") -> int:
         conn.execute("RESET ROLE")
-        return conn.execute(
+        return scalar(conn,
             "INSERT INTO res_users (name, login, password) VALUES (%s, %s, 'x') RETURNING id",
             (name, login),
-        ).fetchone()[0]
+        )
 
     return make
 

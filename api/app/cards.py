@@ -19,6 +19,7 @@ from app.accounts import (
     ZERO,
     AccountError,
     AccountRow,
+    AccountSqlRow,
     _balances,
     _bank,
     _currency_id,
@@ -29,7 +30,7 @@ from app.accounts import (
     is_money,
     money_icon,
 )
-from app.db import one, user_transaction
+from app.db import one_as, rows_as, rows_with, scalar, user_transaction
 
 PAST_CYCLES = 6   # cuántos ciclos ya cerrados se muestran, además del que toca pagar
 
@@ -166,16 +167,17 @@ def _card(conn: psycopg.Connection, card_id: int) -> tuple:
 
 def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
     """Las compras en cuotas que todavía tienen cuotas por facturar."""
-    return [Plan(*r[:7], remaining=_cents(r[7]), next_installment=r[8], next_closing=r[9], opening=r[10])
-            for r in conn.execute("""
-        SELECT p.id, p.move_id, m.ref, trim(c.name), p.n_installments + p.prior_installments,
-               count(*) FILTER (WHERE pl.closing_date <= %(last)s) + p.prior_installments,
+    return rows_with(conn, lambda remaining, **plan: Plan(remaining=_cents(remaining), **plan), """
+        SELECT p.id, p.move_id, m.ref AS name, trim(c.name) AS currency,
+               p.n_installments + p.prior_installments AS n_installments,
+               count(*) FILTER (WHERE pl.closing_date <= %(last)s) + p.prior_installments AS billed,
                p.principal,
-               coalesce(sum(pl.principal) FILTER (WHERE pl.closing_date > %(last)s), 0),
-               (array_agg(pl.principal ORDER BY pl.sequence) FILTER (WHERE pl.closing_date > %(last)s))[1],
-               min(pl.closing_date) FILTER (WHERE pl.closing_date > %(last)s),
+               coalesce(sum(pl.principal) FILTER (WHERE pl.closing_date > %(last)s), 0) AS remaining,
+               (array_agg(pl.principal ORDER BY pl.sequence) FILTER (WHERE pl.closing_date > %(last)s))[1]
+                 AS next_installment,
+               min(pl.closing_date) FILTER (WHERE pl.closing_date > %(last)s) AS next_closing,
                EXISTS (SELECT 1 FROM account_move_line x WHERE x.move_id = p.move_id
-                                                         AND x.account_id = system_account('opening'))
+                                                         AND x.account_id = system_account('opening')) AS opening
           FROM account_installment_plan p
           JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
           JOIN res_currency c ON c.id = p.currency_id
@@ -183,23 +185,28 @@ def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
          WHERE p.card_account_id = %(card)s
          GROUP BY p.id, m.ref, c.name, m.date
         HAVING max(pl.closing_date) > %(last)s
-         ORDER BY m.date, p.id""", {"card": card_id, "last": last})]
+         ORDER BY m.date, p.id""", {"card": card_id, "last": last})
 
 
 def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
             due: dict[dt.date, dt.date]) -> list[Cycle]:
     """Los movimientos de la tarjeta agrupados por el corte en que se facturan, como en el estado de
     cuenta: cada compra en su ciclo y, de una compra en cuotas, cada cuota en el suyo."""
-    oldest = conn.execute("SELECT (%s::date - make_interval(months => %s))::date", (last, PAST_CYCLES)).fetchone()[0]
+    oldest = scalar(conn, "SELECT (%s::date - make_interval(months => %s))::date", (last, PAST_CYCLES))
     items: dict[dt.date, list[CycleItem]] = defaultdict(list)
-    for closing, *item in conn.execute(f"""
-        SELECT card_closing_for(%(card)s, m.date), m.id, m.date, m.ref, m.state = 'posted',
+    def by_closing(closing: dt.date, **item) -> tuple[dt.date, CycleItem]:
+        return closing, CycleItem(**item)
+
+    for closing, item in rows_with(conn, by_closing, f"""
+        SELECT card_closing_for(%(card)s, m.date) AS closing, m.id AS move_id, m.date, m.ref,
+               m.state = 'posted' AS posted,
                CASE WHEN o.role = 'opening' THEN 'opening'
                     WHEN l.credit > 0 THEN 'charge'
                     WHEN o.type IN ('income', 'expense') THEN 'refund'
-                    ELSE 'payment' END,
-               trim(c.name), -l.amount_currency, o.name, o.icon, o.color,
-               o.bank OR EXISTS (SELECT 1 FROM account_recurring r WHERE r.id = m.recurring_id AND r.bank_charge)
+                    ELSE 'payment' END AS kind,
+               trim(c.name) AS currency, -l.amount_currency AS amount, o.name AS counterpart,
+               o.icon AS counterpart_icon, o.color AS counterpart_color,
+               o.bank OR EXISTS (SELECT 1 FROM account_recurring r WHERE r.id = m.recurring_id AND r.bank_charge) AS bank
           FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id
           JOIN res_currency c ON c.id = l.currency_id
@@ -223,19 +230,20 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
            AND m.installment_plan_id IS NULL          -- el interés de una cuota va con su cuota
            AND m.date > %(oldest)s
          ORDER BY m.date DESC, m.id DESC""", {"card": card_id, "oldest": oldest}):
-        items[closing].append(CycleItem(*item[:-1], bank=item[-1]))
-    for closing, *item in conn.execute("""
+        items[closing].append(item)
+    for closing, item in rows_with(conn, by_closing, """
         -- La fecha de cada cuota: la 1, la de la compra; las demás, el día después del corte anterior
         -- (el primer día del ciclo que la cobra), para no ver en el ciclo de hoy una compra de hace meses
-        SELECT pl.closing_date, m.id,
+        SELECT pl.closing_date AS closing, m.id AS move_id,
                CASE WHEN pl.sequence = 1 THEN m.date
                     ELSE greatest(m.date, coalesce((SELECT prev.closing_date + 1 FROM account_installment_plan_line prev
                                                      WHERE prev.plan_id = pl.plan_id AND prev.sequence = pl.sequence - 1),
-                                                    m.date)) END,
-               m.ref, true,
-               CASE WHEN o.role = 'opening' THEN 'opening' ELSE 'installment' END,
-               trim(c.name), pl.principal, o.name, o.icon, o.color,
-               pl.sequence + p.prior_installments, p.n_installments + p.prior_installments, pl.interest
+                                                    m.date)) END AS date,
+               m.ref, true AS posted,
+               CASE WHEN o.role = 'opening' THEN 'opening' ELSE 'installment' END AS kind,
+               trim(c.name) AS currency, pl.principal AS amount, o.name AS counterpart, o.icon AS counterpart_icon,
+               o.color AS counterpart_color, pl.sequence + p.prior_installments AS sequence,
+               p.n_installments + p.prior_installments AS n_installments, pl.interest
           FROM account_installment_plan_line pl
           JOIN account_installment_plan p ON p.id = pl.plan_id
           JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
@@ -253,13 +261,13 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
                                   WHERE x.move_id = m.id AND x.account_id <> p.card_account_id))) o
          WHERE p.card_account_id = %(card)s AND pl.closing_date > %(oldest)s AND pl.closing_date <= %(next)s
          ORDER BY pl.closing_date DESC, m.date DESC""", {"card": card_id, "oldest": oldest, "next": nxt}):
-        items[closing].append(CycleItem(*item))
+        items[closing].append(item)
 
     ids = list({i.move_id for rows in items.values() for i in rows})
     tags, files = move_marks.tags(conn, ids), move_marks.attachments(conn, ids)
     for closing in items:
         items[closing] = [replace(i, tags=tags.get(i.move_id, []), attachments=files.get(i.move_id, 0)) for i in items[closing]]
-    imported = {r[0] for r in conn.execute(
+    imported = {closing for (closing,) in conn.execute(
         "SELECT closing_date FROM account_credit_card_statement WHERE card_account_id = %s", (card_id,))}
     cycles = []
     for closing in sorted(set(items) | {d for d in imported if d > oldest}, reverse=True):
@@ -277,7 +285,7 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
 def detail(user_id: int, card_id: int) -> CardDetail:
     with user_transaction(user_id) as conn:
         bank_id, bank_name, brand, last4, closing_day, limit, limit_cur = _card(conn, card_id)
-        r = one(conn, _ACCOUNTS_SQL + " WHERE a.id = %s", (card_id,))   # _card ya vio que existe
+        r = one_as(conn, AccountSqlRow, _ACCOUNTS_SQL + " WHERE a.id = %s", (card_id,))   # _card ya vio que existe
         rates = _today_rates(conn)
         balances = _balances(conn, [card_id], rates).get(card_id, [])
         account = _row(r, balances)
@@ -308,7 +316,7 @@ def detail(user_id: int, card_id: int) -> CardDetail:
         plans = _plans(conn, card_id, last)
         cycles = _cycles(conn, card_id, last, nxt, due)
         charges = _charges(conn, card_id)
-        openings = [CardOpening(*r) for r in conn.execute(_OPENINGS_SQL, (card_id,))]
+        openings = rows_as(conn, CardOpening, _OPENINGS_SQL, (card_id,))
     return CardDetail(replace(account, card=brief), bank_id, bank_name, brand, last4, closing_day, limit, limit_cur,
                       last, nxt, date_due, status, ln.used, limit - ln.used, plans, cycles, charges,
                       list(open_rates.values()), ln.matched, ln.statement, openings)
@@ -316,9 +324,9 @@ def detail(user_id: int, card_id: int) -> CardDetail:
 
 # Lo que tocaba pagar al empezar: el saldo inicial de la tarjeta en cada moneda (no las cuotas de antes de PPM)
 _OPENINGS_SQL = """
-    SELECT trim(c.name), abs(l.amount_currency), m.date,
+    SELECT trim(c.name) AS currency, abs(l.amount_currency) AS amount, m.date,
            CASE WHEN l.currency_id <> u.currency_id AND l.amount_currency <> 0
-                THEN round(abs(l.balance / l.amount_currency), 6) END, m.id
+                THEN round(abs(l.balance / l.amount_currency), 6) END AS rate, m.id AS move_id
       FROM account_move m
       JOIN account_move_line l ON l.move_id = m.id AND l.account_id = %s
       JOIN res_currency c ON c.id = l.currency_id
@@ -329,20 +337,20 @@ _OPENINGS_SQL = """
 
 
 def _charges(conn: psycopg.Connection, card_id: int) -> list[BankCharge]:
-    return [BankCharge(*r) for r in conn.execute("""
+    return rows_as(conn, BankCharge, """
         SELECT r.id, r.name,
                (SELECT abs(t.amount) FROM account_recurring_line t WHERE t.recurring_id = r.id AND t.account_id = %(card)s
-                 LIMIT 1),
+                 LIMIT 1) AS amount,
                CASE WHEN r.state <> 'done' THEN
                  (SELECT min(d.occurrence_date) FROM account_recurring_dates(r.id, user_today() + 800) d
-                   WHERE d.occurrence_date > coalesce(r.generated_until, '-infinity')) END,
+                   WHERE d.occurrence_date > coalesce(r.generated_until, '-infinity')) END AS next_date,
                r.state,
-               (SELECT count(*) FROM account_move m WHERE m.recurring_id = r.id AND m.state = 'draft')::int,
-               r.interval_type = 'year'
+               (SELECT count(*) FROM account_move m WHERE m.recurring_id = r.id AND m.state = 'draft')::int AS drafts,
+               r.interval_type = 'year' AS yearly
           FROM account_recurring r
          WHERE r.bank_charge
            AND EXISTS (SELECT 1 FROM account_recurring_line t WHERE t.recurring_id = r.id AND t.account_id = %(card)s)
-         ORDER BY r.state = 'done', r.id""", {"card": card_id})]
+         ORDER BY r.state = 'done', r.id""", {"card": card_id})
 
 
 # --- Alta y cambios ---------------------------------------------------------------------------
@@ -359,14 +367,14 @@ def _sell_rate(conn: psycopg.Connection, currency_id: int, rate: Decimal | None,
         return rate
     try:
         with conn.transaction():
-            return conn.execute("SELECT get_rate(%s, user_today(), 'sell')", (currency_id,)).fetchone()[0]
+            return scalar(conn, "SELECT get_rate(%s, user_today(), 'sell')", (currency_id,))
     except psycopg.errors.NoDataFound:
         raise AccountError(400, f"Falta el tipo de cambio de {code}: escríbelo") from None
 
 
 def _post_openings(conn: psycopg.Connection, card_id: int, openings: list[OpeningAmount],
                    on: dt.date | None = None) -> None:
-    base = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+    base = scalar(conn, "SELECT currency_id FROM res_users")
     seen = set()
     for o in openings:
         if o.amount < 0:
@@ -393,8 +401,8 @@ def create(user_id: int, name: str, closing_day: int, credit_limit: Decimal, ban
             _bank(conn, bank_id)
         try:
             with conn.transaction():
-                card = conn.execute("SELECT create_credit_card(%s, %s, %s, %s, %s, %s)",
-                                    (name, closing_day, credit_limit, bank_id, brand, last4)).fetchone()[0]
+                card = scalar(conn, "SELECT create_credit_card(%s, %s, %s, %s, %s, %s)",
+                                    (name, closing_day, credit_limit, bank_id, brand, last4))
                 _post_openings(conn, card, openings)
                 if date_due is not None:
                     conn.execute("SELECT set_card_due_date(%s, card_last_closing(%s, user_today()), %s)",
@@ -480,11 +488,11 @@ def add_installments(user_id: int, card_id: int, currency: str, each: Decimal, n
         _card(conn, card_id)
         try:
             with conn.transaction():
-                base = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+                base = scalar(conn, "SELECT currency_id FROM res_users")
                 cid = _currency_id(conn, currency)
                 r = Decimal(1) if cid == base else _sell_rate(conn, cid, rate, currency.upper())
-                move = conn.execute("SELECT post_card_installments_opening(%s, %s, %s, %s, %s, %s, user_today(), %s)",
-                                    (card_id, cid, each, n, ref.strip(), r, of)).fetchone()[0]
+                move = scalar(conn, "SELECT post_card_installments_opening(%s, %s, %s, %s, %s, %s, user_today(), %s)",
+                                    (card_id, cid, each, n, ref.strip(), r, of))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
                 return move
         except psycopg.Error as e:

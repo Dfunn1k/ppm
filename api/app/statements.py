@@ -15,7 +15,7 @@ import psycopg
 
 from app import filestore, moves
 from app.accounts import AccountError, _translate
-from app.db import one, user_transaction
+from app.db import one, row_as, rows_as, scalar, user_transaction
 from app.statement_file import FileError, Mapping, Row, chronological, end_balance, find_header, guess, headers, parse, read_table
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -178,9 +178,9 @@ def _run(conn: psycopg.Connection, account_id: int, name: str, rows: list[Row],
     bank, source = (file_balance, "file") if file_balance is not None else \
                    (balance_end, "typed") if balance_end is not None else (None, None)
     first, last = (dates[0], dates[-1]) if dates else (None, None)
-    st = conn.execute("INSERT INTO account_bank_statement (account_id, name, date_from, date_to, balance_end_real)"
-                      " VALUES (%s, %s, %s, %s, %s) RETURNING id", (account_id, name, first, last, bank)).fetchone()[0]
-    currency_id = conn.execute("SELECT currency_id FROM account_account WHERE id = %s", (account_id,)).fetchone()[0]
+    st = scalar(conn, "INSERT INTO account_bank_statement (account_id, name, date_from, date_to, balance_end_real)"
+                      " VALUES (%s, %s, %s, %s, %s) RETURNING id", (account_id, name, first, last, bank))
+    currency_id = scalar(conn, "SELECT currency_id FROM account_account WHERE id = %s", (account_id,))
 
     counts: Counter = Counter()
     problems = [Problem(r.n, r.problem) for r in rows if r.problem]
@@ -188,8 +188,8 @@ def _run(conn: psycopg.Connection, account_id: int, name: str, rows: list[Row],
     for r in good:
         key = (r.date, r.amount, r.payment_ref)
         seen[key] += 1
-        how = conn.execute("SELECT import_statement_line(%s, %s, %s, %s, %s, %s, %s::smallint)",
-                           (st, r.date, r.payment_ref, r.operation_number, r.amount, currency_id, seen[key])).fetchone()[0]
+        how = scalar(conn, "SELECT import_statement_line(%s, %s, %s, %s, %s, %s, %s::smallint)",
+                           (st, r.date, r.payment_ref, r.operation_number, r.amount, currency_id, seen[key]))
         if how in PROBLEMS:
             problems.append(Problem(r.n, PROBLEMS[how]))
         else:
@@ -198,10 +198,10 @@ def _run(conn: psycopg.Connection, account_id: int, name: str, rows: list[Row],
 
     book = Decimal("0.00")
     if last is not None:
-        book = conn.execute("""
+        book = scalar(conn, """
             SELECT coalesce(sum(l.amount_currency), 0) FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date <= %s
-             WHERE l.account_id = %s""", (last, account_id)).fetchone()[0]
+             WHERE l.account_id = %s""", (last, account_id))
     check = Check(source, bank, book, None if bank is None else bank - book)
     problems.sort(key=lambda p: p.row)
     return st, counts, problems, check, first, last
@@ -272,8 +272,8 @@ def run(user_id: int, account_id: int, name: str, content: bytes, given: Mapping
 
 _STATEMENTS_SQL = """
 SELECT s.id, s.name, s.date_from, s.date_to, s.create_date,
-       (SELECT count(*) FROM account_bank_statement_line l WHERE l.statement_id = s.id),
-       s.balance_end_real, ch.difference
+       (SELECT count(*) FROM account_bank_statement_line l WHERE l.statement_id = s.id) AS lines,
+       s.balance_end_real AS balance_end, ch.difference
   FROM account_bank_statement s
   LEFT JOIN account_bank_statement_check ch ON ch.id = s.id
 """
@@ -282,13 +282,13 @@ SELECT s.id, s.name, s.date_from, s.date_to, s.create_date,
 def statements(user_id: int, account_id: int) -> list[StatementRow]:
     with user_transaction(user_id) as conn:
         _bank_account(conn, account_id)
-        return [StatementRow(*r) for r in conn.execute(
-            _STATEMENTS_SQL + " WHERE s.account_id = %s ORDER BY s.date_to DESC NULLS LAST, s.id DESC", (account_id,))]
+        return rows_as(conn, StatementRow,
+            _STATEMENTS_SQL + " WHERE s.account_id = %s ORDER BY s.date_to DESC NULLS LAST, s.id DESC", (account_id,))
 
 
 def statement(user_id: int, statement_id: int) -> StatementDetail:
     with user_transaction(user_id) as conn:
-        r = conn.execute(_STATEMENTS_SQL + " WHERE s.id = %s", (statement_id,)).fetchone()
+        r = row_as(conn, StatementRow, _STATEMENTS_SQL + " WHERE s.id = %s", (statement_id,))
         if r is None:
             raise AccountError(404, "No encontramos ese extracto")
         acc_id, acc, cur, book = one(conn, """
@@ -307,14 +307,14 @@ def statement(user_id: int, statement_id: int) -> StatementDetail:
              WHERE l.statement_id = %s""", (statement_id,))
         has_file = conn.execute("SELECT 1 FROM ir_attachment WHERE res_model = 'account.bank.statement'"
                                 " AND res_id = %s", (statement_id,)).fetchone() is not None
-    return StatementDetail(StatementRow(*r), acc_id, acc, cur, book, pending, classified, matched, has_file)
+    return StatementDetail(r, acc_id, acc, cur, book, pending, classified, matched, has_file)
 
 
 def undo(user_id: int, statement_id: int) -> int:
     """Deshacer: borra lo que el extracto creó y sigue por clasificar, y el extracto con su archivo."""
     with user_transaction(user_id) as conn:
         try:
-            n = conn.execute("SELECT undo_bank_statement(%s)", (statement_id,)).fetchone()[0]
+            n = scalar(conn, "SELECT undo_bank_statement(%s)", (statement_id,))
         except psycopg.errors.NoDataFound:
             raise AccountError(404, "No encontramos ese extracto") from None
         except psycopg.errors.CheckViolation as e:   # p. ej. el periodo está cerrado
@@ -326,7 +326,7 @@ def undo(user_id: int, statement_id: int) -> int:
 def collect(user_id: int) -> int:
     """Borra del almacén los archivos de la persona que ya ninguna ficha usa."""
     with user_transaction(user_id) as conn:
-        in_use = {r[0] for r in conn.execute("SELECT store_fname FROM ir_attachment")}
+        in_use = {fname for (fname,) in conn.execute("SELECT store_fname FROM ir_attachment")}
     return filestore.collect(user_id, in_use)
 
 
@@ -335,19 +335,22 @@ def statement_file(user_id: int, statement_id: int) -> tuple[str, str, bytes]:
         row = conn.execute("SELECT name, mimetype, store_fname FROM ir_attachment"
                            " WHERE res_model = 'account.bank.statement' AND res_id = %s"
                            " ORDER BY id DESC LIMIT 1", (statement_id,)).fetchone()
-    content = filestore.read(user_id, row[2]) if row else None
+    if row is None:
+        raise AccountError(404, "No encontramos el archivo de ese extracto")
+    name, mime, fname = row
+    content = filestore.read(user_id, fname)
     if content is None:
         raise AccountError(404, "No encontramos el archivo de ese extracto")
-    return row[0], row[1], content   # type: ignore[index]
+    return name, mime, content
 
 
 # --- Por clasificar -----------------------------------------------------------------------------
 
 def unclassified(user_id: int, account_id: int | None = None) -> list[Unclassified]:
     with user_transaction(user_id) as conn:
-        return [Unclassified(*r) for r in conn.execute("""
-            SELECT m.id, m.date, m.ref, sl.payment_ref, sl.operation_number, a.id, a.name, trim(c.name),
-                   l.amount_currency, m.state = 'posted'
+        return rows_as(conn, Unclassified, """
+            SELECT m.id AS move_id, m.date, m.ref, sl.payment_ref, sl.operation_number, a.id AS account_id,
+                   a.name AS account, trim(c.name) AS currency, l.amount_currency AS amount, m.state = 'posted' AS posted
               FROM account_move m
               JOIN account_move_line s ON s.move_id = m.id AND s.account_id = system_account('suspense')
               JOIN LATERAL (SELECT * FROM account_move_line x WHERE x.move_id = m.id AND x.id <> s.id
@@ -357,7 +360,7 @@ def unclassified(user_id: int, account_id: int | None = None) -> list[Unclassifi
               LEFT JOIN LATERAL (SELECT payment_ref, operation_number FROM account_bank_statement_line b
                                   WHERE b.move_id = m.id ORDER BY b.id LIMIT 1) sl ON true
              WHERE %s::bigint IS NULL OR a.id = %s
-             ORDER BY m.date DESC, m.id DESC""", (account_id, account_id))]
+             ORDER BY m.date DESC, m.id DESC""", (account_id, account_id))
 
 
 def classify(user_id: int, move_ids: list[int], account_id: int | None, role: str | None,
@@ -373,7 +376,7 @@ def classify(user_id: int, move_ids: list[int], account_id: int | None, role: st
         try:
             with conn.transaction():
                 if role is not None:
-                    account_id = conn.execute("SELECT system_account(%s)", (role,)).fetchone()[0]
+                    account_id = scalar(conn, "SELECT system_account(%s)", (role,))
                     if account_id is None:
                         raise AccountError(400, "No encontramos esa cuenta")
                 else:
@@ -410,7 +413,7 @@ def _check_owed(conn: psycopg.Connection, role: str, partner_id: int, account_id
             by_cur[(cur_id, cur)] += abs(amount)
     if not by_cur:
         return
-    name = conn.execute("SELECT name FROM res_partner WHERE id = %s", (partner_id,)).fetchone()[0]
+    name = scalar(conn, "SELECT name FROM res_partner WHERE id = %s", (partner_id,))
     for (cur_id, cur), reduced in by_cur.items():
         left = moves.owed(conn, role, partner_id, cur_id)
         if left < 0:

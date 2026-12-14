@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from app import card_statements
+from app.db import scalar
 from tests.test_asientos import cur
 from tests.test_cuotas_correcciones import ana  # noqa: F401
 from tests.test_tarjetas import visa
@@ -13,7 +14,7 @@ from tests.test_tarjetas import visa
 def test_el_tc_escrito_el_dia_del_corte_cuenta(ana):
     ana.execute("SELECT set_config('ppm.today', '2026-11-20', false)")   # corte 20: hoy cierra
     card = visa(ana, closing_day=20)
-    last = ana.execute("SELECT card_last_closing(%s, user_today())", (card,)).fetchone()[0]
+    last = scalar(ana, "SELECT card_last_closing(%s, user_today())", (card,))
     assert last == date(2026, 11, 20)
     ana.execute("INSERT INTO account_credit_card_rate (card_account_id, currency_id, rate, rate_date)"
                 " VALUES (%s, %s, 3.90, user_today())", (card, cur(ana, "USD")))

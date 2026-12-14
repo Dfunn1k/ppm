@@ -19,7 +19,7 @@ import psycopg
 from app import move_marks
 from app import tags as tags_
 from app.accounts import AccountError, _translate, is_money, money_icon
-from app.db import one, user_transaction
+from app.db import one, one_as, row_as, rows_as, scalar, user_transaction
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -117,13 +117,13 @@ class _Acc:
 
 
 def _accounts(conn: psycopg.Connection, ids: list[int]) -> dict[int, _Acc]:
-    rows = conn.execute("""
-        SELECT a.id, a.name, a.account_type, a.currency_id, trim(c.name), a.system_role, a.active,
-               EXISTS (SELECT 1 FROM account_account k WHERE k.parent_id = a.id), a.partner_required,
-               EXISTS (SELECT 1 FROM account_credit_card cc WHERE cc.account_id = a.id)
+    rows = rows_as(conn, _Acc, """
+        SELECT a.id, a.name, a.account_type AS type, a.currency_id, trim(c.name) AS currency, a.system_role AS role,
+               a.active, EXISTS (SELECT 1 FROM account_account k WHERE k.parent_id = a.id) AS has_children,
+               a.partner_required, EXISTS (SELECT 1 FROM account_credit_card cc WHERE cc.account_id = a.id) AS card
           FROM account_account a LEFT JOIN res_currency c ON c.id = a.currency_id
-         WHERE a.id = ANY(%s)""", (ids,)).fetchall()
-    return {r[0]: _Acc(*r) for r in rows}
+         WHERE a.id = ANY(%s)""", (ids,))
+    return {a.id: a for a in rows}
 
 
 def _money_account(accs: dict[int, _Acc], acc_id: int | None, what: str,
@@ -154,13 +154,22 @@ def _use_currency(conn: psycopg.Connection, code: str | None, base_id: int) -> t
     return row
 
 
+def _money_id(money: _Acc | None) -> int:
+    """La cuenta de dinero del movimiento. Solo falta cuando pagó o cobró otra persona, y por esas
+    ramas no se llega aquí: si se llega, es un error de PPM, no de quien registra."""
+    if money is None:
+        raise RuntimeError("Falta la cuenta de dinero")
+    return money.id
+
+
 def _partner(conn: psycopg.Connection, partner_id: int | None, what: str = "con quién") -> str:
     if partner_id is None:
         raise AccountError(400, f"Elige {what}")
     row = conn.execute("SELECT name FROM res_partner WHERE id = %s AND active", (partner_id,)).fetchone()
     if row is None:
         raise AccountError(404, "No encontramos a esa persona")
-    return row[0]
+    (name,) = row
+    return name
 
 
 def _first(name: str) -> str:
@@ -171,7 +180,7 @@ def _day_rate(conn: psycopg.Connection, acc: _Acc, on: dt.date) -> Decimal:
     """El tipo global de ese día (o el último anterior): compra para lo que tienes, venta para lo que debes."""
     try:
         with conn.transaction():
-            return conn.execute("SELECT get_rate(%s, %s, rate_side(%s))", (acc.currency_id, on, acc.type)).fetchone()[0]
+            return scalar(conn, "SELECT get_rate(%s, %s, rate_side(%s))", (acc.currency_id, on, acc.type))
     except psycopg.errors.NoDataFound:
         raise AccountError(400, f"Falta el tipo de cambio de {acc.currency}: escríbelo") from None
 
@@ -208,11 +217,11 @@ def owed(conn: psycopg.Connection, role: str, partner_id: int, currency_id: int,
          move_id: int | None = None) -> Decimal:
     """Lo confirmado con esa persona en esa cuenta y moneda, en positivo: lo que te debe (Por cobrar),
     lo que le debes (Por pagar) o lo que guardas suyo. Sin contar el movimiento que se está editando."""
-    s = conn.execute("""
+    s = scalar(conn, """
         SELECT coalesce(sum(l.amount_currency), 0)
           FROM account_move_line l JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
          WHERE l.account_id = system_account(%s) AND l.partner_id = %s AND l.currency_id = %s
-           AND m.id <> coalesce(%s, 0)""", (role, partner_id, currency_id, move_id)).fetchone()[0]
+           AND m.id <> coalesce(%s, 0)""", (role, partner_id, currency_id, move_id))
     return s if role == "receivable" else -s
 
 
@@ -270,7 +279,7 @@ def _build_person(conn: psycopg.Connection, m: MoveInput, on: dt.date, base_id: 
         have = owed(conn, role, m.partner_id, debt_id, move_id)  # type: ignore[arg-type]
         if debt_amount > have:
             raise AccountError(400, _limit_message(m.kind, name, debt_code, have))
-    person = conn.execute("SELECT system_account(%s)", (role,)).fetchone()[0]
+    person = scalar(conn, "SELECT system_account(%s)", (role,))
     n = _first(name)
     if cross:
         lines = _cross_person(conn, m, on, base_id, move_id, money, person, role, debt_id, debt_amount)  # type: ignore[arg-type]
@@ -322,7 +331,7 @@ def _cross_person(conn: psycopg.Connection, m: MoveInput, on: dt.date, base_id: 
                  _side(person, book, debt_id, debt_amount, m.partner_id, True)]
         diff = book - paid
     if diff:
-        fx = conn.execute("SELECT system_account(%s)", ("fx_gain" if diff > 0 else "fx_loss",)).fetchone()[0]
+        fx = scalar(conn, "SELECT system_account(%s)", ("fx_gain" if diff > 0 else "fx_loss",))
         lines.append((fx, Decimal(0), diff, base_id, -diff, None) if diff > 0
                      else (fx, -diff, Decimal(0), base_id, -diff, None))
     return lines
@@ -416,20 +425,20 @@ def _deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date)
     d = m.deferral
     if d is None:
         raise RuntimeError("_deferral sin reparto")   # no pasa: solo se llama si hay reparto
-    total = conn.execute("SELECT abs(balance) FROM account_move_line WHERE move_id = %s"
-                         " AND account_id = system_account(%s)", (move_id, DEFERRAL_ROLE[m.kind])).fetchone()[0]
+    total = scalar(conn, "SELECT abs(balance) FROM account_move_line WHERE move_id = %s"
+                         " AND account_id = system_account(%s)", (move_id, DEFERRAL_ROLE[m.kind]))
     category = m.splits[0].category_id
     start = d.start or on
-    lock = conn.execute("SELECT lock_date FROM res_users WHERE id = current_user_id()").fetchone()[0]
+    lock = scalar(conn, "SELECT lock_date FROM res_users WHERE id = current_user_id()")
     if lock is not None and start <= lock:     # lo cerrado no se toca: la parte quedaría colgada
         raise AccountError(400, f"El periodo está cerrado hasta el {lock:%d/%m/%Y}: que cubra desde el "
                                 f"{lock + dt.timedelta(days=1):%d/%m/%Y} o después")
     parts = deferral_schedule(total, d, start)
-    deferral_id = conn.execute("""
+    deferral_id = scalar(conn, """
         INSERT INTO account_deferral (move_id, kind, method, date_start, date_end, n_months, amount, category_account_id)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                                (move_id, m.kind, d.method, start, d.end if d.method == "days" else None,
-                                d.months if d.method == "months" else None, total, category)).fetchone()[0]
+                                d.months if d.method == "months" else None, total, category))
     with conn.cursor() as cur:
         cur.executemany("INSERT INTO account_deferral_line (deferral_id, sequence, date, days, amount)"
                         " VALUES (%s, %s, %s, %s, %s)",
@@ -441,7 +450,7 @@ def _build_manual(conn: psycopg.Connection, m: MoveInput, base_id: int) -> tuple
     if len(m.lines) < 2:
         raise AccountError(400, "Un asiento manual necesita al menos dos líneas")
     accs = _accounts(conn, [x.account_id for x in m.lines])
-    base = conn.execute("SELECT trim(name) FROM res_currency WHERE id = %s", (base_id,)).fetchone()[0]
+    base = scalar(conn, "SELECT trim(name) FROM res_currency WHERE id = %s", (base_id,))
     lines: list[Line] = []
     for x in m.lines:
         a = accs.get(x.account_id)
@@ -476,7 +485,7 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
         raise AccountError(400, "«Lo clasifico después» va solo en un gasto o un ingreso")
     if m.deferral is not None and m.kind not in ("expense", "income"):
         raise AccountError(400, "Repartir en el tiempo va solo en un gasto o un ingreso")
-    base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+    base_id = scalar(conn, "SELECT currency_id FROM res_users")
     if m.kind == "manual":
         return _build_manual(conn, m, base_id)
     if m.amount <= 0:
@@ -513,7 +522,7 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
         diff = received - cost
         if diff:
             role = "fx_gain" if diff > 0 else "fx_loss"
-            fx = conn.execute("SELECT system_account(%s)", (role,)).fetchone()[0]
+            fx = scalar(conn, "SELECT system_account(%s)", (role,))
             lines.append((fx, Decimal(0), diff, base_id, -diff, None) if diff > 0
                          else (fx, -diff, Decimal(0), base_id, -diff, None))
         return f"Transferencia a {dst.name}", lines
@@ -546,10 +555,10 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
                 or m.deferral is not None):
             raise AccountError(400, "«Lo clasifico después» va en un gasto o un ingreso entero: sin dividir, sin cuotas"
                                     " y pagado por ti")
-        suspense = conn.execute("SELECT system_account('suspense')").fetchone()[0]
+        suspense = scalar(conn, "SELECT system_account('suspense')")
         total_base = _round(m.amount * rate)
         out = m.kind == "expense"
-        return "Por clasificar", [_side(money.id, total_base, cur_id, m.amount, None, not out),
+        return "Por clasificar", [_side(_money_id(money), total_base, cur_id, m.amount, None, not out),
                                   _side(suspense, total_base, cur_id, m.amount, None, out)]
     if not m.splits:
         raise AccountError(400, "Elige de qué es el ingreso" if m.kind == "income" else "Elige en qué")
@@ -594,9 +603,9 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
         if len(m.splits) != 1 or m.splits[0].partner_id is not None:
             raise AccountError(400, "Al repartir en el tiempo va una sola categoría, sin dividir")
         deferral_schedule(total_base, m.deferral, m.deferral.start or on)   # que se pueda repartir
-        hold = conn.execute("SELECT system_account(%s)", (DEFERRAL_ROLE[m.kind],)).fetchone()[0]
+        hold = scalar(conn, "SELECT system_account(%s)", (DEFERRAL_ROLE[m.kind],))
         return accs[m.splits[0].category_id].name, [  # type: ignore[index]
-            _side(money.id, total_base, cur_id, m.amount, None, not out),
+            _side(_money_id(money), total_base, cur_id, m.amount, None, not out),
             _side(hold, total_base, base_id, total_base, None, out)]
     if m.installment_amount is not None and (
             m.kind != "expense" or paid_by is not None or not card or m.installments is None):
@@ -608,22 +617,22 @@ def _build(conn: psycopg.Connection, m: MoveInput, on: dt.date,
             raise AccountError(400, "En cuotas va una sola categoría; si es de otra persona, usa «Es de otra persona»")
         total = _installment_total(m)
         base = _round(total * rate)
-        deferred = conn.execute("SELECT system_account('installments')").fetchone()[0]
+        deferred = scalar(conn, "SELECT system_account('installments')")
         return accs[m.splits[0].category_id].name, [  # type: ignore[index]
-            _side(money.id, base, cur_id, total, None, False),
+            _side(_money_id(money), base, cur_id, total, None, False),
             _side(deferred, base, cur_id, total, None, True)]
     # La parte de otra persona: en un gasto que pagaste te la debe (Por cobrar); en un ingreso que
     # cobraste se la debes (Por pagar). Si pagó o cobró ella, tu parte queda al revés
     person_role = "receivable" if out else "payable"
     if paid_by is not None:
-        payer_acc = conn.execute("SELECT system_account(%s)", ("payable" if out else "receivable",)).fetchone()[0]
+        payer_acc = scalar(conn, "SELECT system_account(%s)", ("payable" if out else "receivable",))
         lines = [_side(payer_acc, total_base, base_id, m.amount, paid_by, not out)]
     else:
-        lines = [_side(money.id, total_base, cur_id, m.amount, None, not out)]
+        lines = [_side(_money_id(money), total_base, cur_id, m.amount, None, not out)]
     person_acc = None
     for s, b in zip(m.splits, parts, strict=True):
         if s.partner_id is not None:
-            person_acc = person_acc or conn.execute("SELECT system_account(%s)", (person_role,)).fetchone()[0]
+            person_acc = person_acc or scalar(conn, "SELECT system_account(%s)", (person_role,))
             lines.append(_side(person_acc, b, cur_id, s.amount, s.partner_id, out))
         else:
             lines.append(_side(s.category_id, b, base_id, b, m.with_partner_id, out))  # type: ignore[arg-type]
@@ -643,7 +652,7 @@ def _write(conn: psycopg.Connection, move_id: int, lines: list[Line]) -> None:
 
 
 def _state(conn: psycopg.Connection, m: MoveInput) -> tuple[dt.date, str]:
-    today = conn.execute("SELECT user_today()").fetchone()[0]
+    today = scalar(conn, "SELECT user_today()")
     on = m.date or today
     return on, "draft" if m.pending or on > today else "posted"
 
@@ -652,7 +661,7 @@ def _state(conn: psycopg.Connection, m: MoveInput) -> tuple[dt.date, str]:
 
 def _pairs(conn: psycopg.Connection, move_id: int) -> set[tuple[int, int]]:
     """Las (persona, cuenta) de Por cobrar y Por pagar que toca un movimiento."""
-    return {(r[0], r[1]) for r in conn.execute("""
+    return {(partner, account) for partner, account in conn.execute("""
         SELECT l.partner_id, l.account_id FROM account_move_line l
           JOIN account_account a ON a.id = l.account_id
          WHERE l.move_id = %s AND l.partner_id IS NOT NULL AND a.system_role = ANY(%s)""",
@@ -697,9 +706,9 @@ def create(user_id: int, m: MoveInput, app_id: int | None = None) -> int:
 def _create(conn: psycopg.Connection, m: MoveInput, app_id: int | None = None) -> int:
     on, state = _state(conn, m)
     default_ref, lines = _build(conn, m, on)
-    move_id = conn.execute(
+    move_id = scalar(conn,
         "INSERT INTO account_move (date, ref, state, oauth_client_id) VALUES (%s, %s, %s, %s) RETURNING id",
-        (on, (m.ref or "").strip() or default_ref, state, app_id)).fetchone()[0]
+        (on, (m.ref or "").strip() or default_ref, state, app_id))
     _write(conn, move_id, lines)
     if m.tag_ids:
         tags_.write_tags(conn, move_id, m.tag_ids)
@@ -720,8 +729,8 @@ def _installments(conn: psycopg.Connection, m: MoveInput, move_id: int) -> None:
     if m.kind not in ("expense", "lend") or m.paid_by_partner_id is not None or acc is None or not acc.card:
         raise AccountError(400, "En cuotas va solo un gasto o un préstamo con tarjeta")
     expense = m.splits[0].category_id if m.kind == "expense" else None
-    plan = conn.execute("SELECT create_installment_plan(%s, %s, %s, %s, %s)",
-                        (move_id, m.installments, m.installment_amount, m.amount, expense)).fetchone()[0]
+    plan = scalar(conn, "SELECT create_installment_plan(%s, %s, %s, %s, %s)",
+                        (move_id, m.installments, m.installment_amount, m.amount, expense))
     if m.kind == "lend":
         conn.execute("SELECT set_plan_maturities(%s)", (plan,))
     conn.execute("SELECT post_installment_billing()")   # de una compra vieja, las cuotas ya facturadas
@@ -741,12 +750,11 @@ DEFERRAL_NOT_EDITABLE = {
 def _deferral_link(conn: psycopg.Connection, move_id: int) -> str | None:
     """Qué es el movimiento en un reparto: 'original' (el pago o el cobro), 'part' (una parte que ya
     contó), 'cancel' (la cancelación de lo que faltaba) o None."""
-    row = conn.execute("""
+    return scalar(conn, """
         SELECT CASE WHEN EXISTS (SELECT 1 FROM account_deferral WHERE move_id = %(m)s) THEN 'original'
                     WHEN EXISTS (SELECT 1 FROM account_move WHERE id = %(m)s AND deferral_id IS NOT NULL) THEN 'part'
                     WHEN EXISTS (SELECT 1 FROM account_deferral WHERE cancel_move_id = %(m)s) THEN 'cancel' END""",
-                       {"m": move_id}).fetchone()
-    return row[0] if row else None
+                  {"m": move_id})
 CANCEL_NOT_EDITABLE = "Una cancelación de cuotas no se edita: bórrala para deshacerla y vuelve a cancelar"
 
 NOT_EDITABLE = {"opening": "Un saldo inicial no se edita aquí: corrígelo desde su cuenta o, si es con una persona, "
@@ -791,11 +799,10 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
 
 def _with_partner(conn: psycopg.Connection, move_id: int) -> int | None:
     """Con quién fue (lo informativo de las categorías): si el formulario no lo manda, se queda."""
-    row = conn.execute("""
-        SELECT l.partner_id FROM account_move_line l
-          JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')
-         WHERE l.move_id = %s AND l.partner_id IS NOT NULL ORDER BY l.id LIMIT 1""", (move_id,)).fetchone()
-    return row[0] if row else None
+    return scalar(conn, """
+        SELECT (SELECT l.partner_id FROM account_move_line l
+                  JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')
+                 WHERE l.move_id = %s AND l.partner_id IS NOT NULL ORDER BY l.id LIMIT 1)""", (move_id,))
 
 
 def set_with_partner(user_id: int, move_id: int, partner_id: int | None) -> None:
@@ -863,7 +870,8 @@ def set_maturity(user_id: int, line_id: int, on: dt.date | None) -> None:
         if row is None:
             raise AccountError(404, "No encontramos esa deuda")
         conn.execute("UPDATE account_move_line SET date_maturity = %s WHERE id = %s", (on, line_id))
-        reconcile(conn, {(row[0], row[1])})
+        partner, account = row
+        reconcile(conn, {(partner, account)})
 
 
 def delete(user_id: int, move_id: int) -> None:
@@ -1108,12 +1116,35 @@ class MoveDetail:
     app_at: dt.datetime | None = None                    # lo anotó una app (summary.app): cuándo
 
 
+@dataclass(frozen=True)
+class _LineRow:
+    """Un apunte de `_LINES_SQL`, con su cuenta y su persona."""
+    move_id: int
+    account_id: int
+    account: str                 # el nombre de la cuenta
+    type: str                    # 'asset', 'liability', 'income', 'expense', 'equity'
+    role: str | None             # el rol de sistema: 'receivable', 'suspense'…
+    icon: str | None
+    color: int | None
+    currency: str
+    amount: Decimal              # en su moneda, con signo
+    balance: Decimal             # en moneda base, con signo
+    partner_id: int | None
+    partner: str | None
+    id: int
+    debit: Decimal
+    credit: Decimal
+    due: dt.date | None          # vence: el de a mano o la fecha de pago del ciclo de su cuota
+    maturity_manual: dt.date | None
+    maturity_closing: dt.date | None   # el corte de su cuota
+
+
 _LINES_SQL: LiteralString = f"""
-SELECT l.move_id, l.account_id, a.name, a.account_type, a.system_role,
-       CASE WHEN {is_money("a")} THEN {money_icon("a")} ELSE coalesce(a.icon, p.icon) END, coalesce(a.color, p.color),
-       trim(c.name), l.amount_currency, l.balance,
-       l.partner_id, rp.name, l.id, l.debit, l.credit,
-       coalesce(l.date_maturity, cy.date_due), l.date_maturity, l.maturity_closing
+SELECT l.move_id, l.account_id, a.name AS account, a.account_type AS type, a.system_role AS role,
+       CASE WHEN {is_money("a")} THEN {money_icon("a")} ELSE coalesce(a.icon, p.icon) END AS icon,
+       coalesce(a.color, p.color) AS color, trim(c.name) AS currency, l.amount_currency AS amount, l.balance,
+       l.partner_id, rp.name AS partner, l.id, l.debit, l.credit,
+       coalesce(l.date_maturity, cy.date_due) AS due, l.date_maturity AS maturity_manual, l.maturity_closing
   FROM account_move_line l
   JOIN account_account a ON a.id = l.account_id
   LEFT JOIN account_account p ON p.id = a.parent_id
@@ -1125,124 +1156,128 @@ SELECT l.move_id, l.account_id, a.name, a.account_type, a.system_role,
  WHERE l.move_id = ANY(%s)
  ORDER BY l.move_id, l.id
 """
-# Columnas: 0 asiento, 1 cuenta, 2 nombre, 3 tipo, 4 rol, 5 ícono, 6 color, 7 moneda, 8 monto, 9 balance,
-#           10 persona, 11 nombre de la persona, 12 apunte, 13 debe, 14 haber, 15 vence, 16 vence (a mano),
-#           17 corte de su cuota
 
 PERSON_KIND_BY = {("receivable", True): "lend", ("receivable", False): "collect",
                   ("payable", False): "borrow", ("payable", True): "repay",
                   ("custody", False): "custody_in", ("custody", True): "custody_out"}
 
 
-def _kind(lines: list[tuple]) -> tuple[str, list[tuple], list[tuple], list[tuple], list[tuple]]:
+def _kind(lines: list[_LineRow]) -> tuple[str, list[_LineRow], list[_LineRow], list[_LineRow], list[_LineRow]]:
     """Qué tipo de movimiento es, y sus apuntes repartidos: dinero, personas, categorías y cambio."""
-    money = [x for x in lines if x[3] in ("asset", "liability")]
-    persons = [x for x in money if x[4] in PERSON_ROLES]
-    cash = [x for x in money if x[4] not in (*PERSON_ROLES, "suspense")]
-    cats = [x for x in lines if x[3] in ("income", "expense")]
+    money = [x for x in lines if x.type in ("asset", "liability")]
+    persons = [x for x in money if x.role in PERSON_ROLES]
+    cash = [x for x in money if x.role not in (*PERSON_ROLES, "suspense")]
+    cats = [x for x in lines if x.type in ("income", "expense")]
     # Entre dos cuentas de dinero, o al cobrar o pagar en otra moneda, la ganancia o el costo del cambio
     # no la vuelven gasto ni ingreso
-    fx = ([x for x in cats if x[4] in ("fx_gain", "fx_loss")]
+    fx = ([x for x in cats if x.role in ("fx_gain", "fx_loss")]
           if (len(cash) == 2 and not persons) or (len(cash) == 1 and persons) else [])
     cats = [x for x in cats if x not in fx]
-    expense = bool(cats) and all(x[3] == "expense" for x in cats)
-    if any(x[4] == "opening" for x in lines):
+    expense = bool(cats) and all(x.type == "expense" for x in cats)
+    if any(x.role == "opening" for x in lines):
         kind = "opening"
-    elif any(x[4] == "suspense" for x in lines):
+    elif any(x.role == "suspense" for x in lines):
         kind = "unclassified"                              # vino del banco y falta decir en qué fue
-    elif expense and len(cash) == 1 and cash[0][8] < 0 and all(x[4] == "receivable" and x[8] > 0 for x in persons):
+    elif expense and len(cash) == 1 and cash[0].amount < 0 and all(x.role == "receivable" and x.amount > 0 for x in persons):
         kind = "expense"
-    elif expense and not cash and len(persons) == 1 and persons[0][4] == "payable" and persons[0][8] < 0:
+    elif expense and not cash and len(persons) == 1 and persons[0].role == "payable" and persons[0].amount < 0:
         kind = "expense"                                   # lo pagó otra persona
-    elif expense and len(cash) == 1 and cash[0][8] > 0 and not persons and all(x[9] < 0 for x in cats):
+    elif expense and len(cash) == 1 and cash[0].amount > 0 and not persons and all(x.balance < 0 for x in cats):
         kind = "refund"
-    elif (len(cats) == 1 and cats[0][4] == "bad_debt" and not cash and persons
-          and all(x[4] == "receivable" and x[8] < 0 for x in persons)):
+    elif (len(cats) == 1 and cats[0].role == "bad_debt" and not cash and persons
+          and all(x.role == "receivable" and x.amount < 0 for x in persons)):
         kind = "write_off"
-    elif (cats and all(x[3] == "income" for x in cats) and len(cash) == 1 and cash[0][8] > 0
-          and all(x[4] == "payable" and x[8] < 0 for x in persons)):
+    elif (cats and all(x.type == "income" for x in cats) and len(cash) == 1 and cash[0].amount > 0
+          and all(x.role == "payable" and x.amount < 0 for x in persons)):
         kind = "income"                                    # también compartido: le debes su parte
-    elif (cats and all(x[3] == "income" for x in cats) and not cash and len(persons) == 1
-          and persons[0][4] == "receivable" and persons[0][8] > 0):
+    elif (cats and all(x.type == "income" for x in cats) and not cash and len(persons) == 1
+          and persons[0].role == "receivable" and persons[0].amount > 0):
         kind = "income"                                    # lo cobró otra persona: te debe tu parte
     elif not cats and len(cash) == 2 and not persons:
         kind = "transfer"
-    elif (not cats and len(cash) == 1 and persons and len({(x[4], x[10], x[8] > 0) for x in persons}) == 1
-          and (cash[0][8] > 0) != (persons[0][8] > 0)):                # también en partes (cuotas)
-        kind = PERSON_KIND_BY[(persons[0][4], persons[0][8] > 0)]
-    elif (not cats and not cash and len(persons) == 2 and {x[4] for x in persons} == {"receivable", "payable"}
-          and persons[0][10] == persons[1][10]):
+    elif (not cats and len(cash) == 1 and persons and len({(x.role, x.partner_id, x.amount > 0) for x in persons}) == 1
+          and (cash[0].amount > 0) != (persons[0].amount > 0)):                # también en partes (cuotas)
+        kind = PERSON_KIND_BY[(persons[0].role or "", persons[0].amount > 0)]
+    elif (not cats and not cash and len(persons) == 2 and {x.role for x in persons} == {"receivable", "payable"}
+          and persons[0].partner_id == persons[1].partner_id):
         kind = "offset"
     else:
         kind = "other"
     return kind, cash, persons, cats, fx
 
 
-def _classify(head: tuple, lines: list[tuple]) -> tuple[MoveSummary, list[tuple]]:
+def _classify(head: tuple, lines: list[_LineRow]) -> tuple[MoveSummary, list[_LineRow]]:
     move_id, on, ref, state = head
     posted = state == "posted"
     kind, cash, persons, cats, fx = _kind(lines)
-    categories = [Category(x[1], x[2], x[5], x[6]) for x in cats]
+    categories = [Category(x.account_id, x.account, x.icon, x.color) for x in cats]
     who = persons[0] if persons else None
-    pid, pname = (who[10], who[11]) if who else (None, None)
-    cat_base = sum((abs(x[9]) for x in cats), Decimal(0))
+    pid, pname = (who.partner_id, who.partner) if who else (None, None)
+    cat_base = sum((abs(x.balance) for x in cats), Decimal(0))
 
     if kind == "transfer":
-        src = next(x for x in cash if x[8] < 0)
-        dst = next(x for x in cash if x[8] > 0)
-        s = MoveSummary(move_id, on, ref, posted, kind, src[7], -src[8], dst[9],
-                        f"{src[2]} → {dst[2]}", [], dst[7], dst[8],
-                        -sum((x[9] for x in fx), Decimal(0)) if fx else None)
+        src = next(x for x in cash if x.amount < 0)
+        dst = next(x for x in cash if x.amount > 0)
+        s = MoveSummary(move_id, on, ref, posted, kind, src.currency, -src.amount, dst.balance,
+                        f"{src.account} → {dst.account}", [], dst.currency, dst.amount,
+                        -sum((x.balance for x in fx), Decimal(0)) if fx else None)
     elif kind in ("expense", "income", "refund") and cash:
         m = cash[0]
-        s = MoveSummary(move_id, on, ref, posted, kind, m[7], abs(m[8]), cat_base, m[2], categories,
+        s = MoveSummary(move_id, on, ref, posted, kind, m.currency, abs(m.amount), cat_base, m.account, categories,
                         partner_id=pid, partner=pname)
     elif kind in ("expense", "income"):   # lo pagó o lo cobró otra persona: no toca tus cuentas
-        s = MoveSummary(move_id, on, ref, posted, kind, who[7], abs(who[8]), cat_base,  # type: ignore[index]
+        s = MoveSummary(move_id, on, ref, posted, kind, persons[0].currency, abs(persons[0].amount), cat_base,
                         f"{'Pagó' if kind == 'expense' else 'Cobró'} {_first(pname or '')}", categories,
                         partner_id=pid, partner=pname)
     elif kind == "write_off":
-        s = MoveSummary(move_id, on, ref, posted, kind, who[7], sum((abs(x[8]) for x in persons), Decimal(0)),  # type: ignore[index]
+        s = MoveSummary(move_id, on, ref, posted, kind, persons[0].currency, sum((abs(x.amount) for x in persons), Decimal(0)),
                         cat_base, pname or "", categories, partner_id=pid, partner=pname)
     elif kind in PERSON_KINDS:
         m = cash[0]
-        other = who[7] != m[7]   # cobrado o pagado en otra moneda: cuánto de la deuda canceló
-        s = MoveSummary(move_id, on, ref, posted, kind, m[7], abs(m[8]), abs(m[9]), m[2], [],
-                        who[7] if other else None, sum((abs(x[8]) for x in persons), Decimal(0)) if other else None,  # type: ignore[index]
-                        -sum((x[9] for x in fx), Decimal(0)) if fx else None,
+        other = persons[0].currency != m.currency   # cobrado o pagado en otra moneda: cuánto de la deuda canceló
+        owed = sum((abs(x.amount) for x in persons), Decimal(0))
+        s = MoveSummary(move_id, on, ref, posted, kind, m.currency, abs(m.amount), abs(m.balance), m.account, [],
+                        persons[0].currency if other else None, owed if other else None,
+                        -sum((x.balance for x in fx), Decimal(0)) if fx else None,
                         partner_id=pid, partner=pname)
     elif kind == "opening" and persons:   # saldo inicial con una persona: ya te debía o ya le debías
-        s = MoveSummary(move_id, on, ref, posted, kind, who[7], abs(who[8]), abs(who[9]), pname or "", [],  # type: ignore[index]
+        p = persons[0]
+        s = MoveSummary(move_id, on, ref, posted, kind, p.currency, abs(p.amount), abs(p.balance), pname or "", [],
                         partner_id=pid, partner=pname)
     elif kind == "unclassified" and cash:
         m = cash[0]
-        s = MoveSummary(move_id, on, ref, posted, kind, m[7], abs(m[8]), abs(m[9]), m[2], [], incoming=m[8] > 0)
+        s = MoveSummary(move_id, on, ref, posted, kind, m.currency, abs(m.amount), abs(m.balance), m.account, [],
+                        incoming=m.amount > 0)
     elif kind == "offset":
-        r = next(x for x in persons if x[4] == "receivable")
-        s = MoveSummary(move_id, on, ref, posted, kind, r[7], abs(r[8]), abs(r[9]), pname or "", [],
+        r = next(x for x in persons if x.role == "receivable")
+        s = MoveSummary(move_id, on, ref, posted, kind, r.currency, abs(r.amount), abs(r.balance), pname or "", [],
                         partner_id=pid, partner=pname)
     elif cash:
         m = cash[0]
-        s = MoveSummary(move_id, on, ref, posted, kind, m[7], abs(m[8]), abs(m[9]), m[2], categories,
+        s = MoveSummary(move_id, on, ref, posted, kind, m.currency, abs(m.amount), abs(m.balance), m.account, categories,
                         partner_id=pid, partner=pname)
     else:
-        s = MoveSummary(move_id, on, ref, posted, kind, lines[0][7], abs(lines[0][8]),
-                        abs(lines[0][9]), lines[0][2], categories, partner_id=pid, partner=pname)
-    own = next((x for x in cash if x[8] < 0), cash[0]) if kind == "transfer" else cash[0] if cash else None
+        s = MoveSummary(move_id, on, ref, posted, kind, lines[0].currency, abs(lines[0].amount),
+                        abs(lines[0].balance), lines[0].account, categories, partner_id=pid, partner=pname)
+    own = next((x for x in cash if x.amount < 0), cash[0]) if kind == "transfer" else cash[0] if cash else None
     if own is not None and kind not in ("offset", "write_off", "opening"):
-        s = replace(s, account_icon=own[5])
+        s = replace(s, account_icon=own.icon)
     return s, cash
 
 
 def summaries(conn: psycopg.Connection, heads: list[tuple]) -> list[MoveSummary]:
     """Los resúmenes de varios asientos (id, fecha, glosa, estado) con una sola consulta de apuntes."""
-    by_move: dict[int, list[tuple]] = defaultdict(list)
-    for row in conn.execute(_LINES_SQL, ([h[0] for h in heads],)):
-        by_move[row[0]].append(row)
-    found = [_classify(h, by_move[h[0]])[0] for h in heads if by_move[h[0]]]
+    by_move: dict[int, list[_LineRow]] = defaultdict(list)
+    for line in rows_as(conn, _LineRow, _LINES_SQL, ([move_id for move_id, *_ in heads],)):
+        by_move[line.move_id].append(line)
+    found = []
+    for head in heads:            # (id, fecha, glosa, estado)
+        move_id, *_ = head
+        if by_move[move_id]:
+            found.append(_classify(head, by_move[move_id])[0])
     ids = [x.id for x in found]
     tags, files, apps = move_marks.tags(conn, ids), move_marks.attachments(conn, ids), move_marks.apps(conn, ids)
-    parts = {r[0]: (r[1], r[2]) for r in conn.execute(_PARTS_SQL, (ids,))}
+    parts = {move: (part, of) for move, part, of in conn.execute(_PARTS_SQL, (ids,))}
     return [replace(x, tags=tags.get(x.id, []), attachments=files.get(x.id, 0),
                     part=parts.get(x.id, (None, None))[0], parts=parts.get(x.id, (None, None))[1],
                     app=apps[x.id][0] if x.id in apps else None) for x in found]
@@ -1263,7 +1298,7 @@ def _kind_of(conn: psycopg.Connection, move_id: int) -> str:
     head = conn.execute("SELECT id, date, ref, state FROM account_move WHERE id = %s", (move_id,)).fetchone()
     if head is None:
         raise AccountError(404, "No encontramos ese movimiento")
-    lines = conn.execute(_LINES_SQL, ([move_id],)).fetchall()
+    lines = rows_as(conn, _LineRow, _LINES_SQL, ([move_id],))
     return _classify(head, lines)[0].kind if lines else "other"
 
 
@@ -1285,8 +1320,8 @@ def month(user_id: int, ym: str, account_id: int | None = None, category_id: int
         raise AccountError(400, "El mes va como 2026-10") from None
     nxt = dt.date(first.year + first.month // 12, first.month % 12 + 1, 1)
     with user_transaction(user_id) as conn:
-        base = conn.execute(
-            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        base = scalar(conn,
+            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
         heads = conn.execute("""
             SELECT m.id, m.date, m.ref, m.state FROM account_move m
              WHERE m.date >= %s AND m.date < %s
@@ -1335,17 +1370,17 @@ def month(user_id: int, ym: str, account_id: int | None = None, category_id: int
 def detail(user_id: int, move_id: int) -> MoveDetail:
     d = _detail(user_id, move_id)
     with user_transaction(user_id) as conn:
-        bank = [BankLine(*r) for r in conn.execute("""
-            SELECT s.id, s.name, s.account_id, b.payment_ref, b.operation_number
+        bank = rows_as(conn, BankLine, """
+            SELECT s.id AS statement_id, s.name AS statement, s.account_id, b.payment_ref, b.operation_number
               FROM account_bank_statement_line b JOIN account_bank_statement s ON s.id = b.statement_id
-             WHERE b.move_id = %s ORDER BY b.id""", (move_id,))]
+             WHERE b.move_id = %s ORDER BY b.id""", (move_id,))
         of = _canceled_plan_of(conn, move_id)
-        locked = conn.execute("SELECT m.date <= u.lock_date FROM account_move m JOIN res_users u ON u.id = m.user_id"
-                              " WHERE m.id = %s", (move_id,)).fetchone()
-    if locked and locked[0]:
+        locked = scalar(conn, "SELECT coalesce((SELECT m.date <= u.lock_date FROM account_move m"
+                              " JOIN res_users u ON u.id = m.user_id WHERE m.id = %s), false)", (move_id,))
+    if locked:
         d = replace(d, locked=True)
     if of is not None:
-        d = replace(d, cancels=CancelOf(*of))
+        d = replace(d, cancels=of)
     with user_transaction(user_id) as conn:
         d = replace(d, deferral=_deferral_detail(conn, move_id), deferral_of=_deferral_of(conn, move_id))
         tag_list, inherited = tags_.move_tags(conn, move_id)
@@ -1355,10 +1390,11 @@ def detail(user_id: int, move_id: int) -> MoveDetail:
               JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')
               JOIN res_partner p ON p.id = l.partner_id
              WHERE l.move_id = %s ORDER BY l.id LIMIT 1""", (move_id,)).fetchone()
-    d = replace(d, tags=tag_list, tags_inherited=inherited,
-                with_partner_id=who[0] if who else None, with_partner=who[1] if who else None)
+    with_id, with_name = who if who else (None, None)
+    d = replace(d, tags=tag_list, tags_inherited=inherited, with_partner_id=with_id, with_partner=with_name)
     if app:
-        d = replace(d, summary=replace(d.summary, app=app[0]), app_at=app[1])
+        app_name, app_at = app
+        d = replace(d, summary=replace(d.summary, app=app_name), app_at=app_at)
     return replace(d, bank=bank) if bank else d
 
 
@@ -1409,13 +1445,13 @@ def _deferral_detail(conn: psycopg.Connection, move_id: int) -> DeferralDetail |
 
 
 def _deferral_of(conn: psycopg.Connection, move_id: int) -> DeferralOf | None:
-    row = conn.execute("""
-        SELECT o.id, o.ref, x.deferral_sequence, (SELECT count(*) FROM account_deferral_line l WHERE l.deferral_id = d.id)
+    return row_as(conn, DeferralOf, """
+        SELECT o.id AS move_id, o.ref, x.deferral_sequence AS sequence,
+               (SELECT count(*) FROM account_deferral_line l WHERE l.deferral_id = d.id) AS parts
           FROM account_move x
           JOIN account_deferral d ON d.id = x.deferral_id OR d.cancel_move_id = x.id
           JOIN account_move o ON o.id = d.move_id
-         WHERE x.id = %s""", (move_id,)).fetchone()
-    return DeferralOf(*row) if row else None
+         WHERE x.id = %s""", (move_id,))
 
 
 def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Decimal, account_id: int | None,
@@ -1436,7 +1472,7 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
             raise AccountError(400, "Confírmalo primero: todavía no empezó a contar")
         try:
             with conn.transaction():
-                today = conn.execute("SELECT user_today()").fetchone()[0]
+                today = scalar(conn, "SELECT user_today()")
                 when = on or today
                 if when > today:
                     raise AccountError(400, "La fecha no puede ser futura")
@@ -1451,9 +1487,9 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
                     raise AccountError(400, "Ya contaron todas las partes: no queda nada que cancelar")
                 if last is not None and when < last:
                     raise AccountError(400, f"Ese día es antes de la parte del {last:%d/%m/%Y}, que ya contó")
-                base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+                base_id = scalar(conn, "SELECT currency_id FROM res_users")
                 into = kind == "expense"   # en un gasto lo devuelto entra a tu cuenta; en un ingreso sale
-                hold = conn.execute("SELECT system_account(%s)", (DEFERRAL_ROLE[kind],)).fetchone()[0]
+                hold = scalar(conn, "SELECT system_account(%s)", (DEFERRAL_ROLE[kind],))
                 lines: list[Line] = [_side(hold, remaining, base_id, remaining, None, not into)]
                 back = ZERO
                 if refund > 0:
@@ -1479,16 +1515,16 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
                     lines.append(_side(money.id, back, money.currency_id, refund, None, into))  # type: ignore[arg-type]
                     diff = (back - worth) if into else (worth - back)
                     if diff:
-                        fx = conn.execute("SELECT system_account(%s)", ("fx_gain" if diff > 0 else "fx_loss",)).fetchone()[0]
+                        fx = scalar(conn, "SELECT system_account(%s)", ("fx_gain" if diff > 0 else "fx_loss",))
                         lines.append((fx, ZERO, diff, base_id, -diff, None) if diff > 0
                                      else (fx, -diff, ZERO, base_id, -diff, None))
                     back = worth
                 rest = remaining - back
                 if rest > 0:
                     lines.append(_side(category, rest, base_id, rest, None, into))
-                cancel = conn.execute(
+                cancel = scalar(conn,
                     "INSERT INTO account_move (date, ref, state) VALUES (%s, %s, 'posted') RETURNING id",
-                    (when, f"Cancelación de {ref or 'lo repartido'}")).fetchone()[0]
+                    (when, f"Cancelación de {ref or 'lo repartido'}"))
                 _write(conn, cancel, lines)
                 conn.execute("UPDATE account_deferral SET cancel_move_id = %s WHERE id = %s", (cancel, did))
         except psycopg.Error as e:
@@ -1496,7 +1532,7 @@ def cancel_deferral(user_id: int, move_id: int, on: dt.date | None, refund: Deci
 
 
 def _base_code(conn: psycopg.Connection) -> str:
-    return conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+    return scalar(conn, "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
 
 
 def _detail(user_id: int, move_id: int) -> MoveDetail:
@@ -1504,16 +1540,16 @@ def _detail(user_id: int, move_id: int) -> MoveDetail:
         head = conn.execute("SELECT id, date, ref, state FROM account_move WHERE id = %s", (move_id,)).fetchone()
         if head is None:
             raise AccountError(404, "No encontramos ese movimiento")
-        lines = conn.execute(_LINES_SQL, ([move_id],)).fetchall()
-        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
-        settled = [Settled(*r) for r in conn.execute("""
-            SELECT o.id, o.move_id, m.date, m.ref, r.amount, l.id
+        lines = rows_as(conn, _LineRow, _LINES_SQL, ([move_id],))
+        base = scalar(conn, "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
+        settled = rows_as(conn, Settled, """
+            SELECT o.id AS line_id, o.move_id, m.date, m.ref, r.amount, l.id AS debt_line_id
               FROM account_move_line l
               JOIN account_partial_reconcile r ON l.id IN (r.debit_move_line_id, r.credit_move_line_id)
               JOIN account_move_line o ON o.id = CASE WHEN r.debit_move_line_id = l.id
                                                       THEN r.credit_move_line_id ELSE r.debit_move_line_id END
               JOIN account_move m ON m.id = o.move_id
-             WHERE l.move_id = %s ORDER BY m.date, o.id""", (move_id,))]
+             WHERE l.move_id = %s ORDER BY m.date, o.id""", (move_id,))
         # Lo que falta de cada deuda confirmada (en un gasto compartido, quién ya pagó su parte)
         residual = dict(conn.execute("""
             SELECT r.id, abs(r.amount_residual) FROM account_move_line_residual r
@@ -1522,39 +1558,43 @@ def _detail(user_id: int, move_id: int) -> MoveDetail:
         part = conn.execute(_PARTS_SQL, ([move_id],)).fetchone()
     summary, cash = _classify(head, lines)
     if part:
-        summary = replace(summary, part=part[1], parts=part[2])
-    all_lines = [LineOut(x[1], x[2], x[13], x[14], x[7], x[8], x[10], x[11], x[12], x[15], x[16], x[17], residual.get(x[12]))
+        _, part_no, of = part
+        summary = replace(summary, part=part_no, parts=of)
+    all_lines = [LineOut(x.account_id, x.account, x.debit, x.credit, x.currency, x.amount, x.partner_id, x.partner, x.id,
+                         x.due, x.maturity_manual, x.maturity_closing, residual.get(x.id))
                  for x in lines]
     kind, _cash, persons, cats, _fx = _kind(lines)
-    pid = persons[0][10] if persons else None
+    pid = persons[0].partner_id if persons else None
 
     if kind == "transfer":
-        src = next(x for x in cash if x[8] < 0)
-        dst = next(x for x in cash if x[8] > 0)
-        rate = None if base in (src[7], dst[7]) else _round6(abs(src[9] / src[8]))
+        src = next(x for x in cash if x.amount < 0)
+        dst = next(x for x in cash if x.amount > 0)
+        rate = None if base in (src.currency, dst.currency) else _round6(abs(src.balance / src.amount))
         if summary.fx is None:   # también una compra en cuotas: de la tarjeta a «Cuotas por venir»
-            return MoveDetail(summary, src[1], dst[1], rate, [], lines=all_lines, plan=plan)
-        return MoveDetail(summary, src[1], dst[1], rate, [], abs(src[9]), _round6(abs(src[9] / src[8])),
+            return MoveDetail(summary, src.account_id, dst.account_id, rate, [], lines=all_lines, plan=plan)
+        return MoveDetail(summary, src.account_id, dst.account_id, rate, [], abs(src.balance),
+                          _round6(abs(src.balance / src.amount)),
                           lines=all_lines)
 
     if kind in ("expense", "income", "refund"):
         paid_by = None if cash else pid
         m = cash[0] if cash else persons[0]
-        rate = _round6(abs(m[9] / m[8])) if m[7] != base and m[8] else None
-        parts = [x for x in lines if x[3] in ("income", "expense") or (x[4] in RECONCILED_ROLES and cash)]
-        amounts = [abs(x[8]) if x[3] not in ("income", "expense") else
-                   abs(x[9]) if rate is None else _round(abs(x[9]) / rate) for x in parts]
-        amounts[-1] = abs(m[8]) - sum(amounts[:-1], Decimal(0))   # que sumen exacto el total
-        splits = [SplitOut(Category(x[1], x[2], x[5], x[6]), a) if x[3] in ("income", "expense")
-                  else SplitOut(None, a, x[10], x[11]) for x, a in zip(parts, amounts, strict=True)]
-        return MoveDetail(summary, cash[0][1] if cash else None, None, rate, splits,
+        rate = _round6(abs(m.balance / m.amount)) if m.currency != base and m.amount else None
+        parts = [x for x in lines if x.type in ("income", "expense") or (x.role in RECONCILED_ROLES and cash)]
+        amounts = [abs(x.amount) if x.type not in ("income", "expense") else
+                   abs(x.balance) if rate is None else _round(abs(x.balance) / rate) for x in parts]
+        amounts[-1] = abs(m.amount) - sum(amounts[:-1], Decimal(0))   # que sumen exacto el total
+        splits = [SplitOut(Category(x.account_id, x.account, x.icon, x.color), a) if x.type in ("income", "expense")
+                  else SplitOut(None, a, x.partner_id, x.partner) for x, a in zip(parts, amounts, strict=True)]
+        return MoveDetail(summary, cash[0].account_id if cash else None, None, rate, splits,
                           paid_by_partner_id=paid_by, settled=settled, lines=all_lines, plan=plan)
 
     m = cash[0] if cash else None
-    rate = (_round6(abs(m[9] / m[8])) if m is not None and m[7] != base and m[8] and summary.to_currency is None
+    rate = (_round6(abs(m.balance / m.amount))
+            if m is not None and m.currency != base and m.amount and summary.to_currency is None
             else None)   # en otra moneda el tipo sale de los dos montos
-    splits = [SplitOut(Category(x[1], x[2], x[5], x[6]), abs(x[9])) for x in cats]
-    return MoveDetail(summary, m[1] if m else None, None, rate, splits, partner_id=pid,
+    splits = [SplitOut(Category(x.account_id, x.account, x.icon, x.color), abs(x.balance)) for x in cats]
+    return MoveDetail(summary, m.account_id if m else None, None, rate, splits, partner_id=pid,
                       settled=settled, lines=all_lines, plan=plan)
 
 
@@ -1594,10 +1634,10 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
     return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior)
 
 
-def _canceled_plan_of(conn: psycopg.Connection, move_id: int) -> tuple[int, str] | None:
+def _canceled_plan_of(conn: psycopg.Connection, move_id: int) -> CancelOf | None:
     """Si el movimiento es la cancelación de unas cuotas: la compra (su id y su nota)."""
-    return conn.execute("SELECT m.id, m.ref FROM account_installment_plan p JOIN account_move m ON m.id = p.move_id"
-                        " WHERE p.cancel_move_id = %s", (move_id,)).fetchone()
+    return row_as(conn, CancelOf, "SELECT m.id AS move_id, m.ref FROM account_installment_plan p"
+                                  " JOIN account_move m ON m.id = p.move_id WHERE p.cancel_move_id = %s", (move_id,))
 
 
 def cancel_plan(user_id: int, plan_id: int, kind: str, on: dt.date | None, charged: Decimal | None,
@@ -1614,7 +1654,7 @@ def cancel_plan(user_id: int, plan_id: int, kind: str, on: dt.date | None, charg
         purchase, card, currency = row
         try:
             with conn.transaction():
-                when = on or conn.execute("SELECT user_today()").fetchone()[0]
+                when = on or scalar(conn, "SELECT user_today()")
                 conn.execute("SELECT cancel_installment_plan(%s, %s, %s, %s)", (plan_id, kind, when, charged))
                 if account_id is not None:
                     pay = _create(conn, MoveInput("transfer", account_id, charged, when, None, to_account_id=card,  # type: ignore[arg-type]
@@ -1646,6 +1686,16 @@ class Categories:
     frequent: list[Category]     # las 4 más usadas en los últimos 90 días
 
 
+@dataclass(frozen=True)
+class _CategoryRow:
+    id: int
+    name: str
+    icon: str | None
+    color: int | None
+    parent_id: int | None
+    has_children: bool
+
+
 def categories(user_id: int, kind: str) -> Categories:
     """Las categorías que se pueden elegir al registrar: las hojas, agrupadas por su principal.
     Las de ingreso, sueltas, van en un solo grupo «Ingresos». Las del tipo de cambio y la de deudas
@@ -1653,30 +1703,31 @@ def categories(user_id: int, kind: str) -> Categories:
     if kind not in ("expense", "income"):
         raise AccountError(400, "Pide las de gasto o las de ingreso")
     with user_transaction(user_id) as conn:
-        rows = conn.execute("""
-            SELECT a.id, a.name, coalesce(a.icon, p.icon), coalesce(a.color, p.color), a.parent_id,
-                   EXISTS (SELECT 1 FROM account_account k WHERE k.parent_id = a.id AND k.active)
+        rows = rows_as(conn, _CategoryRow, """
+            SELECT a.id, a.name, coalesce(a.icon, p.icon) AS icon, coalesce(a.color, p.color) AS color,
+                   a.parent_id, EXISTS (SELECT 1 FROM account_account k WHERE k.parent_id = a.id AND k.active) AS has_children
               FROM account_account a LEFT JOIN account_account p ON p.id = a.parent_id
              WHERE a.active AND a.account_type = %s
                AND a.system_role IS DISTINCT FROM 'fx_gain' AND a.system_role IS DISTINCT FROM 'fx_loss'
                AND a.system_role IS DISTINCT FROM 'bad_debt'
-             ORDER BY a.id""", (kind,)).fetchall()
-        frequent_ids = [r[0] for r in conn.execute("""
+             ORDER BY a.id""", (kind,))
+        frequent_ids = [i for (i,) in conn.execute("""
             SELECT l.account_id FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id
               JOIN account_account a ON a.id = l.account_id
              WHERE a.account_type = %s AND m.date >= user_today() - 90
              GROUP BY l.account_id ORDER BY count(*) DESC, max(m.date) DESC LIMIT 4""", (kind,))]
 
-    by_id = {r[0]: r for r in rows}
-    leaves = {r[0]: Category(r[0], r[1], r[2], r[3]) for r in rows if not r[5]}
+    by_id = {r.id: r for r in rows}
+    leaves = {r.id: Category(r.id, r.name, r.icon, r.color) for r in rows if not r.has_children}
     groups: list[CategoryGroup] = []
     loose: list[Category] = []
     for r in rows:
-        if r[4] is None and r[5]:   # una principal con hijas
-            groups.append(CategoryGroup(r[0], r[1], r[2], r[3], [leaves[x[0]] for x in rows if x[4] == r[0] and x[0] in leaves]))
-        elif r[4] is None or r[4] not in by_id:
-            loose.append(leaves[r[0]])
+        if r.parent_id is None and r.has_children:   # una principal con hijas
+            groups.append(CategoryGroup(r.id, r.name, r.icon, r.color,
+                                        [leaves[x.id] for x in rows if x.parent_id == r.id and x.id in leaves]))
+        elif r.parent_id is None or r.parent_id not in by_id:
+            loose.append(leaves[r.id])
     if loose:
         groups.append(CategoryGroup(None, "Ingresos" if kind == "income" else "Otras", None, loose[0].color, loose))
     return Categories(groups, [leaves[i] for i in frequent_ids if i in leaves])
@@ -1698,40 +1749,42 @@ def create_category(user_id: int, kind: str, name: str, parent_id: int | None, g
     if (kind == "income" or group is not None) and (icon is None or color is None):
         raise AccountError(400, "Elige un ícono y un color")
     with user_transaction(user_id) as conn:
-        currency = conn.execute("SELECT currency_id FROM res_users WHERE id = current_user_id()").fetchone()[0]
+        currency = scalar(conn, "SELECT currency_id FROM res_users WHERE id = current_user_id()")
         if parent_id is not None:
             row = conn.execute("""
                 SELECT p.account_type, p.parent_id, p.system_role, p.active,
                        EXISTS (SELECT 1 FROM account_move_line l WHERE l.account_id = p.id)
                   FROM account_account p WHERE p.id = %s""", (parent_id,)).fetchone()
-            if row is None or not row[3] or row[0] != "expense":
+            if row is None:
                 raise AccountError(404, "No encontramos ese grupo")
-            if row[1] is not None or row[2] is not None:
+            p_type, p_parent, p_role, p_active, p_has_moves = row
+            if not p_active or p_type != "expense":
+                raise AccountError(404, "No encontramos ese grupo")
+            if p_parent is not None or p_role is not None:
                 raise AccountError(400, "Esa categoría no puede agrupar otras")
-            if row[4]:
+            if p_has_moves:
                 raise AccountError(400, "Ese grupo ya tiene movimientos propios: no puede tener categorías adentro")
         try:
             with conn.transaction():
                 if group is not None:
-                    parent_id = conn.execute("""
+                    parent_id = scalar(conn, """
                         INSERT INTO account_account (name, account_type, currency_id, icon, color)
                         VALUES (%s, 'expense', %s, %s, %s) RETURNING id""",
-                        (group, currency, icon, color)).fetchone()[0]
+                        (group, currency, icon, color))
                     icon = color = None
-                new_id = conn.execute("""
+                new_id = scalar(conn, """
                     INSERT INTO account_account (name, account_type, parent_id, currency_id, icon, color)
                     VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-                    (name, kind, parent_id, currency, icon, color)).fetchone()[0]
+                    (name, kind, parent_id, currency, icon, color))
         except psycopg.errors.UniqueViolation:
             raise AccountError(409, "Ya tienes un grupo con ese nombre" if group is not None
                                else "Ya tienes una categoría con ese nombre ahí") from None
         except psycopg.Error as e:
             raise _translate(e) from None
-        r = conn.execute("""
-            SELECT a.id, a.name, coalesce(a.icon, p.icon), coalesce(a.color, p.color)
+        return one_as(conn, Category, """
+            SELECT a.id, a.name, coalesce(a.icon, p.icon) AS icon, coalesce(a.color, p.color) AS color
               FROM account_account a LEFT JOIN account_account p ON p.id = a.parent_id
-             WHERE a.id = %s""", (new_id,)).fetchone()
-    return Category(*r)
+             WHERE a.id = %s""", (new_id,))
 
 
 @dataclass(frozen=True)
@@ -1749,9 +1802,9 @@ def manual_accounts(user_id: int) -> list[ManualAccount]:
     """Las cuentas que se pueden usar en un asiento manual: las hojas activas en moneda base o
     multimoneda, menos «Saldos iniciales»."""
     with user_transaction(user_id) as conn:
-        return [ManualAccount(*r) for r in conn.execute("""
-            SELECT a.id, a.name, a.account_type, a.system_role, a.partner_required,
-                   coalesce(a.icon, p.icon), coalesce(a.color, p.color)
+        return rows_as(conn, ManualAccount, """
+            SELECT a.id, a.name, a.account_type AS type, a.system_role AS role, a.partner_required,
+                   coalesce(a.icon, p.icon) AS icon, coalesce(a.color, p.color) AS color
               FROM account_account a
               JOIN res_users u ON u.id = a.user_id
               LEFT JOIN account_account p ON p.id = a.parent_id
@@ -1759,4 +1812,4 @@ def manual_accounts(user_id: int) -> list[ManualAccount]:
                AND a.system_role IS DISTINCT FROM 'opening'
                AND NOT EXISTS (SELECT 1 FROM account_account k WHERE k.parent_id = a.id AND k.active)
              ORDER BY array_position(ARRAY['asset', 'liability', 'expense', 'income', 'equity'], a.account_type),
-                      coalesce(p.name, a.name), a.name""")]
+                      coalesce(p.name, a.name), a.name""")

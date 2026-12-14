@@ -225,5 +225,6 @@ def shared(user_id: int, ym: str) -> Shared:
     moves = [SharedMove(mid, d, ref, sorted(people or []), mine, mine + theirs, bool(other))
              for mid, d, ref, people, mine, theirs, other, _, _ in rows]
     return Shared(ym, sum((x.mine for x in moves), ZERO), sum((x.total for x in moves), ZERO),
-                  sum((r[7] for r in rows), ZERO).quantize(cents), (-sum((r[8] for r in rows), ZERO)).quantize(cents),
+                  sum((owed for *_, owed, _ in rows), ZERO).quantize(cents),
+                  (-sum((owe for *_, owe in rows), ZERO)).quantize(cents),
                   moves)

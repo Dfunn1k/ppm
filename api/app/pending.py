@@ -14,7 +14,7 @@ from typing import LiteralString
 import psycopg
 
 from app.accounts import AccountError
-from app.db import one, user_transaction
+from app.db import one, rows_as, scalar, user_transaction
 
 
 @dataclass(frozen=True)
@@ -82,33 +82,52 @@ def inbox(user_id: int) -> Inbox:
     return Inbox(today, days, shown, activities, snoozed, late)
 
 
+@dataclass(frozen=True)
+class _NoticeRow:
+    """Una fila de mail_notice; el pago de tarjeta trae una por moneda, con la misma llave."""
+    key: str
+    kind: str
+    date: dt.date
+    currency: str | None
+    amount: Decimal              # con moneda viene siempre (una recurrente siempre tiene líneas)
+    count: int
+    partner_id: int | None
+    partner: str | None
+    account_id: int | None
+    account: str | None
+    recurring_id: int | None
+    occurrence: dt.date | None
+    name: str | None
+    snooze: dt.date | None
+
+
 def _notices(conn: psycopg.Connection, today: dt.date) -> list[Notice]:
-    rows = conn.execute("""
-        SELECT n.notice_key, n.kind, n.date, trim(c.name), n.amount, n.count, n.partner_id, p.name,
-               n.account_id, a.name, n.recurring_id, n.occurrence_date, r.name, n.snooze_until
+    rows = rows_as(conn, _NoticeRow, """
+        SELECT n.notice_key AS key, n.kind, n.date, trim(c.name) AS currency, n.amount, n.count, n.partner_id,
+               p.name AS partner, n.account_id, a.name AS account, n.recurring_id, n.occurrence_date AS occurrence,
+               r.name, n.snooze_until AS snooze
           FROM mail_notice n
           LEFT JOIN res_currency c    ON c.id = n.currency_id
           LEFT JOIN res_partner p     ON p.id = n.partner_id
           LEFT JOIN account_account a ON a.id = n.account_id
           LEFT JOIN account_recurring r ON r.id = n.recurring_id
-         ORDER BY n.date, n.notice_key, c.id""").fetchall()
-    grouped: dict[str, list[tuple]] = defaultdict(list)   # card_due: una fila por moneda, la misma llave
+         ORDER BY n.date, n.notice_key, c.id""")
+    grouped: dict[str, list[_NoticeRow]] = defaultdict(list)   # card_due: una fila por moneda, la misma llave
     for row in rows:
-        grouped[row[0]].append(row)
+        grouped[row.key].append(row)
 
     single = {kind: _single(conn, kind) for kind in ("draft", "suspense")}
-    bank_charges = conn.execute("""
+    bank_charges = scalar(conn, """
         SELECT count(*) FROM account_move m JOIN account_recurring r ON r.id = m.recurring_id
-         WHERE r.bank_charge AND m.state = 'draft' AND m.date <= user_today()""").fetchone()[0]
+         WHERE r.bank_charge AND m.state = 'draft' AND m.date <= user_today()""")
     out = []
     for key, group in grouped.items():
-        (_, kind, date, _, _, count, partner_id, partner, account_id, account, rec_id, occurrence, name,
-         snooze) = group[0]
-        amounts = [Amount(cur, amount) for _, _, _, cur, amount, *_ in group if cur is not None]
-        late = date < today and kind not in ("draft", "suspense")   # esos no vencen: se revisan cuando puedas
-        out.append(Notice(key, kind, date, late, amounts, count, partner_id, partner, account_id, account,
-                          rec_id, occurrence, name, single.get(kind) if count == 1 else None,
-                          bank_charges if kind == "draft" else 0, snooze))
+        n = group[0]
+        amounts = [Amount(r.currency, r.amount) for r in group if r.currency is not None]
+        late = n.date < today and n.kind not in ("draft", "suspense")   # esos no vencen: se revisan cuando puedas
+        out.append(Notice(key, n.kind, n.date, late, amounts, n.count, n.partner_id, n.partner, n.account_id, n.account,
+                          n.recurring_id, n.occurrence, n.name, single.get(n.kind) if n.count == 1 else None,
+                          bank_charges if n.kind == "draft" else 0, n.snooze))
     out.sort(key=lambda n: (n.date, n.key))
     return out
 
@@ -116,11 +135,8 @@ def _notices(conn: psycopg.Connection, today: dt.date) -> list[Notice]:
 def _single(conn: psycopg.Connection, kind: str) -> int | None:
     """El movimiento, cuando el aviso es de uno solo."""
     if kind == "draft":
-        row = conn.execute("SELECT min(id) FROM account_move WHERE state = 'draft' AND date <= user_today()").fetchone()
-    else:
-        row = conn.execute("SELECT min(move_id) FROM account_move_line"
-                           " WHERE account_id = system_account('suspense')").fetchone()
-    return row[0]
+        return scalar(conn, "SELECT min(id) FROM account_move WHERE state = 'draft' AND date <= user_today()")
+    return scalar(conn, "SELECT min(move_id) FROM account_move_line WHERE account_id = system_account('suspense')")
 
 
 def _activities(conn: psycopg.Connection, today: dt.date, where: LiteralString, params: tuple) -> list[Activity]:
@@ -141,7 +157,7 @@ def _activities(conn: psycopg.Connection, today: dt.date, where: LiteralString, 
 def snooze(user_id: int, key: str, until: dt.date) -> None:
     """«Recuérdamelo el …»: se esconde hasta esa fecha y vuelve si sigue sin resolverse."""
     with user_transaction(user_id) as conn:
-        if until <= conn.execute("SELECT user_today()").fetchone()[0]:
+        if until <= scalar(conn, "SELECT user_today()"):
             raise AccountError(400, "Pospónlo para un día después de hoy")
         if conn.execute("SELECT 1 FROM mail_notice WHERE notice_key = %s", (key,)).fetchone() is None:
             raise AccountError(404, "Ese aviso ya no está: quizá ya se resolvió")
@@ -162,7 +178,7 @@ def unsnooze(user_id: int, key: str) -> None:
 def activities_of(user_id: int, move_id: int | None, partner_id: int | None, account_id: int | None) -> list[Activity]:
     """Los recordatorios de un movimiento, una persona o una cuenta: los pendientes y los hechos."""
     with user_transaction(user_id) as conn:
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         return _activities(conn, today, "a.move_id IS NOT DISTINCT FROM %s AND a.partner_id IS NOT DISTINCT FROM %s"
                                         " AND a.account_id IS NOT DISTINCT FROM %s", (move_id, partner_id, account_id))
 
@@ -174,10 +190,10 @@ def create_activity(user_id: int, date: dt.date, summary: str, move_id: int | No
     with user_transaction(user_id) as conn:
         try:
             with conn.transaction():
-                return conn.execute(
+                return scalar(conn,
                     "INSERT INTO mail_activity (date_deadline, summary, move_id, partner_id, account_id)"
                     " VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                    (date, summary.strip(), move_id, partner_id, account_id)).fetchone()[0]
+                    (date, summary.strip(), move_id, partner_id, account_id))
         except psycopg.errors.ForeignKeyViolation:
             raise AccountError(404, "No encontramos a qué pegarle el recordatorio") from None
 

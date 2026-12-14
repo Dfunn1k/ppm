@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 
 from app.config import get_settings
-from app.db import one
+from app.db import one, scalar
 from app.main import app
 from tests.conftest import owner_url
 from tests.test_adjuntos_api import JPG, subir
@@ -53,7 +53,7 @@ def test_se_ve_lo_que_se_va_y_se_borra_todo(google_falsa):
     assert ana.c.get("/me").status_code == 401          # la sesión se fue con la cuenta
     assert rows_of(uid) == 0 and not folder.exists()
     with psycopg.connect(owner_url()) as c:
-        assert c.execute("SELECT count(*) FROM res_users WHERE id = %s", (uid,)).fetchone()[0] == 0
+        assert scalar(c, "SELECT count(*) FROM res_users WHERE id = %s", (uid,)) == 0
     # La otra persona sigue igual
     assert otra.c.get("/me").status_code == 200 and otra.balance(otra.bcp) == "1000.00"
 

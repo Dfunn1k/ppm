@@ -19,8 +19,10 @@ DDMM = {k: d.strftime("%d/%m/%Y") for k, d in D.items()}
 
 def xlsx(rows: list[list]) -> bytes:
     wb = openpyxl.Workbook()
+    hoja = wb.active
+    assert hoja is not None
     for r in rows:
-        wb.active.append(r)
+        hoja.append(r)
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
@@ -49,10 +51,10 @@ class Con(Ana):
         assert r.status_code == (expect or (201 if save else 200)), r.text
         return r.json()
 
-    def classify(self, move_ids: list[int], expect: int = 204, **body) -> dict | None:
+    def classify(self, move_ids: list[int], expect: int = 204, **body) -> dict:
         r = self.c.post("/unclassified/classify", json={"move_ids": move_ids, **body})
         assert r.status_code == expect, r.text
-        return None if expect == 204 else r.json()
+        return {} if expect == 204 else r.json()   # un error trae su «detail»
 
     def pending(self, **params) -> list[dict]:
         return self.c.get("/unclassified", params=params).json()

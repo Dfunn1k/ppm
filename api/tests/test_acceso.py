@@ -53,6 +53,13 @@ def signup(c: TestClient, mail: str, name: str = "Dany") -> dict:
     return r.json()
 
 
+
+def _token(pattern: str, body: str) -> str:
+    """El enlace del correo, con su token."""
+    found = re.search(pattern, body)
+    assert found is not None, body
+    return found.group(1)
+
 def test_crear_cuenta_deja_la_sesion_abierta():
     c, mail = client(), email()
     me = signup(c, mail)
@@ -189,7 +196,7 @@ def test_recuperar_contrasena(mailer):
     r = client().post("/auth/password-reset", json={"email": mail})
     assert r.status_code == 202
     assert len(mailer.sent) == 1 and mailer.sent[0].to == mail
-    token = re.search(r"/restablecer\?token=(\S+)", mailer.sent[0].body).group(1)
+    token = _token(r"/restablecer\?token=(\S+)", mailer.sent[0].body)
 
     ok = client().post("/auth/password-reset/confirm", json={"token": token, "new_password": "otra-clave-77"})
     assert ok.status_code == 204
@@ -210,7 +217,7 @@ def test_un_enlace_nuevo_anula_el_anterior(mailer):
     signup(client(), mail)
     client().post("/auth/password-reset", json={"email": mail})
     client().post("/auth/password-reset", json={"email": mail})
-    primero, segundo = (re.search(r"token=(\S+)", m.body).group(1) for m in mailer.sent)
+    primero, segundo = (_token(r"token=(\S+)", m.body) for m in mailer.sent)
     assert client().post("/auth/password-reset/confirm",
                          json={"token": primero, "new_password": "clave-nueva-1"}).status_code == 400
     assert client().post("/auth/password-reset/confirm",

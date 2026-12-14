@@ -1,6 +1,6 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.62.6"
+version = "0.62.7"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -75,9 +75,3 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "f
 pythonVersion = "3.13"
 include = ["app", "tests"]
 typeCheckingMode = "standard"
-# Apagadas hasta la fase 2 (filas con nombre y una consulta que avisa si no hay fila): hoy casi todo
-# `fetchone()[0]` da «puede ser None». Se vuelven a prender al terminar esa fase.
-reportOptionalSubscript = false
-reportOptionalIterable = false
-reportOptionalMemberAccess = false
-reportOptionalOperand = false

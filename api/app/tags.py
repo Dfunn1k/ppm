@@ -11,7 +11,7 @@ from decimal import Decimal
 import psycopg
 
 from app.accounts import AccountError
-from app.db import one, user_transaction
+from app.db import one, rows_as, scalar, user_transaction
 
 ZERO = Decimal("0.00")
 MAX_PER_MOVE = 10
@@ -43,15 +43,15 @@ def _translate(e: psycopg.Error) -> AccountError:
 
 def list_tags(user_id: int) -> list[Tag]:
     with user_transaction(user_id) as conn:
-        return [Tag(*r) for r in conn.execute("""
-            SELECT t.id, t.name, t.color, t.active, count(r.account_move_id)
+        return rows_as(conn, Tag, """
+            SELECT t.id, t.name, t.color, t.active, count(r.account_move_id) AS moves
               FROM account_tag t LEFT JOIN account_move_account_tag_rel r ON r.account_tag_id = t.id
-             GROUP BY t.id ORDER BY t.active DESC, lower(t.name)""")]
+             GROUP BY t.id ORDER BY t.active DESC, lower(t.name)""")
 
 
 def any_tags(user_id: int) -> bool:
     with user_transaction(user_id) as conn:
-        return conn.execute("SELECT EXISTS (SELECT 1 FROM account_move_account_tag_rel)").fetchone()[0]
+        return scalar(conn, "SELECT EXISTS (SELECT 1 FROM account_move_account_tag_rel)")
 
 
 def create_tag(user_id: int, name: str, color: int | None) -> Tag:
@@ -63,8 +63,8 @@ def create_tag(user_id: int, name: str, color: int | None) -> Tag:
         chosen: int = color if color is not None else one(conn, "SELECT count(*) % 11 + 1 FROM account_tag")[0]
         try:
             with conn.transaction():
-                tid = conn.execute("INSERT INTO account_tag (name, color) VALUES (%s, %s) RETURNING id",
-                                   (name, chosen)).fetchone()[0]
+                tid = scalar(conn, "INSERT INTO account_tag (name, color) VALUES (%s, %s) RETURNING id",
+                                   (name, chosen))
         except psycopg.Error as e:
             raise _translate(e) from None
     return Tag(tid, name, chosen, True, 0)
@@ -102,7 +102,7 @@ def write_tags(conn: psycopg.Connection, move_id: int, tag_ids: list[int]) -> No
     if len(wanted) > MAX_PER_MOVE:
         raise AccountError(400, f"Hasta {MAX_PER_MOVE} etiquetas por movimiento")
     if wanted:
-        found = {r[0] for r in conn.execute("SELECT id FROM account_tag WHERE id = ANY(%s)", (wanted,))}
+        found = {i for (i,) in conn.execute("SELECT id FROM account_tag WHERE id = ANY(%s)", (wanted,))}
         if len(found) != len(wanted):
             raise AccountError(404, "No encontramos esa etiqueta")
     conn.execute("DELETE FROM account_move_account_tag_rel WHERE account_move_id = %s AND NOT account_tag_id = ANY(%s)",
@@ -114,21 +114,22 @@ def write_tags(conn: psycopg.Connection, move_id: int, tag_ids: list[int]) -> No
 
 def set_move_tags(user_id: int, move_id: int, tag_ids: list[int]) -> None:
     with user_transaction(user_id) as conn:
-        source = conn.execute("SELECT tag_source(id) FROM account_move WHERE id = %s", (move_id,)).fetchone()
-        if source is None:
+        row = conn.execute("SELECT tag_source(id) FROM account_move WHERE id = %s", (move_id,)).fetchone()
+        if row is None:
             raise AccountError(404, "No encontramos ese movimiento")
-        if source[0] != move_id:
+        (source,) = row
+        if source != move_id:
             raise AccountError(400, "Esta parte lleva las etiquetas de su compra: cámbialas ahí")
         write_tags(conn, move_id, tag_ids)
 
 
 def move_tags(conn: psycopg.Connection, move_id: int) -> tuple[list[TagRef], bool]:
     """Las etiquetas de un movimiento y si las hereda de la compra que lo originó."""
-    rows = conn.execute("""
-        SELECT t.id, t.name, t.color, v.inherited FROM account_move_tag_v v JOIN account_tag t ON t.id = v.tag_id
-         WHERE v.move_id = %s ORDER BY lower(t.name)""", (move_id,)).fetchall()
-    inherited = conn.execute("SELECT tag_source(%s) <> %s", (move_id, move_id)).fetchone()[0]
-    return [TagRef(r[0], r[1], r[2]) for r in rows], bool(inherited)
+    refs = rows_as(conn, TagRef, """
+        SELECT t.id, t.name, t.color FROM account_move_tag_v v JOIN account_tag t ON t.id = v.tag_id
+         WHERE v.move_id = %s ORDER BY lower(t.name)""", (move_id,))
+    inherited = scalar(conn, "SELECT tag_source(%s) <> %s", (move_id, move_id))
+    return refs, bool(inherited)
 
 
 # --- Reporte --------------------------------------------------------------------------------------
@@ -180,13 +181,13 @@ def report(user_id: int, period: str) -> TagReport:
               JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'
              WHERE m.state = 'posted' AND m.date >= %s AND m.date < %s GROUP BY v.tag_id""",
                                   (p.start, p.end)).fetchall())
-        total = conn.execute("""
+        total = scalar(conn, """
             SELECT coalesce(sum(l.balance), 0) FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
               JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'
              WHERE m.date >= %s AND m.date < %s
                AND EXISTS (SELECT 1 FROM account_move_tag_v v WHERE v.move_id = m.id)""",
-                             (p.start, p.end)).fetchone()[0]
+                             (p.start, p.end))
     head: dict[int, tuple[str, int]] = {}
     cats: dict[int, list[TagCategory]] = defaultdict(list)
     for tag, name, color, acc, acc_name, amount, _ in rows:

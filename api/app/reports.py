@@ -24,7 +24,7 @@ import psycopg
 
 from app import accounts, partners, tags
 from app.accounts import ZERO, AccountError
-from app.db import one, user_transaction
+from app.db import one, one_as, rows_as, scalar, user_transaction
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ def _add_months(d: dt.date, n: int) -> dt.date:
 
 
 def _period(conn: psycopg.Connection, period: str) -> Period:
-    today = conn.execute("SELECT user_today()").fetchone()[0]
+    today = scalar(conn, "SELECT user_today()")
     if re.fullmatch(r"\d{4}-\d{2}", period):
         start = dt.date(int(period[:4]), int(period[5:]), 1)
         return Period(start, _add_months(start, 1), _add_months(start, -1), start, False)
@@ -125,8 +125,8 @@ def categories(user_id: int, kind: str, period: str) -> CategoryReport:
               JOIN account_account a ON a.id = l.account_id AND a.account_type = %(k)s
              WHERE (m.date >= %(s)s AND m.date < %(e)s) OR (m.date >= %(ps)s AND m.date < %(pe)s)
              GROUP BY a.id""", {"s": p.start, "e": p.end, "ps": p.prev_start, "pe": p.prev_end, "k": kind}).fetchall()
-        ids = {r[0] for r in rows} | {r[1] for r in rows}
-        info = {r[0]: r[1:] for r in conn.execute("""
+        ids = {acc for acc, *_ in rows} | {group for _, group, *_ in rows}
+        info = {acc: (name, icon, color) for acc, name, icon, color in conn.execute("""
             SELECT a.id, a.name, coalesce(a.icon, pa.icon), coalesce(a.color, pa.color)
               FROM account_account a LEFT JOIN account_account pa ON pa.id = a.parent_id
              WHERE a.id = ANY(%s)""", (list(ids),))}
@@ -138,11 +138,11 @@ def categories(user_id: int, kind: str, period: str) -> CategoryReport:
              WHERE m.date >= %s AND m.date < %s
              GROUP BY 1, 2""", (kind, p.start, p.end)).fetchall() if p.year else []
         side = ">" if kind == "expense" else "<"
-        unc = conn.execute(f"""
-            SELECT count(DISTINCT l.move_id), coalesce(abs(sum(l.balance)), 0)
+        unc = one_as(conn, Unclassified, f"""
+            SELECT count(DISTINCT l.move_id) AS count, coalesce(abs(sum(l.balance)), 0) AS amount
               FROM account_move_line l JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
              WHERE l.account_id = system_account('suspense') AND l.balance {side} 0
-               AND m.date >= %s AND m.date < %s""", (p.start, p.end)).fetchone()
+               AND m.date >= %s AND m.date < %s""", (p.start, p.end))
 
     children: dict[int, list[CategoryLine]] = defaultdict(list)
     own: dict[int, tuple[Decimal, Decimal]] = {}
@@ -179,7 +179,7 @@ def categories(user_id: int, kind: str, period: str) -> CategoryReport:
                                        [cells.get((key, g.id), ZERO) for g in groups]))
     return CategoryReport(kind, period, p.start, p.end - dt.timedelta(days=1),
                           sum((g.amount for g in groups), ZERO), sum((g.previous for g in every), ZERO),
-                          groups, months, Unclassified(unc[0], unc[1]))
+                          groups, months, unc)
 
 
 # --- Flujo ----------------------------------------------------------------------------------------
@@ -287,7 +287,7 @@ def _plata_value(conn: psycopg.Connection, day: dt.date) -> tuple[Decimal, Decim
 
 
 def _cash_window(conn: psycopg.Connection, p: Period) -> tuple[dt.date, dt.date]:
-    today = conn.execute("SELECT user_today()").fetchone()[0]
+    today = scalar(conn, "SELECT user_today()")
     return p.start, min(p.end - dt.timedelta(days=1), today)
 
 
@@ -318,14 +318,14 @@ def cash_bridge(conn: psycopg.Connection, p: Period) -> CashBridge:
           LEFT JOIN res_partner pa ON pa.id = l.partner_id AND a.system_role IN {_BY_PARTNER_SQL}
          WHERE NOT {_PLATA}
          GROUP BY 1, 2""", w).fetchall()
-    patrimony = conn.execute("""
+    patrimony = scalar(conn, """
         SELECT coalesce(-sum(l.balance), 0) FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date >= %(s)s AND m.date <= %(e)s
-          JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')""", w).fetchone()[0]
-    expense = conn.execute("""
+          JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('income', 'expense')""", w)
+    expense = scalar(conn, """
         SELECT coalesce(sum(l.balance), 0) FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date >= %(s)s AND m.date <= %(e)s
-          JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'""", w).fetchone()[0]
+          JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'""", w)
 
     cent = Decimal("0.01")         # un coalesce(…, 0) sin filas trae «0»: todo sale con sus dos decimales
     start, end, start_book, end_book, patrimony, expense = (
@@ -386,21 +386,20 @@ def cash_moves(user_id: int, period: str, kind: str, direction: str) -> list[Cas
     with user_transaction(user_id) as conn:
         p = _period(conn, period)
         s, e = _cash_window(conn, p)
-        rows = conn.execute(f"""
+        moves = rows_as(conn, CashMove, f"""
             WITH w AS (SELECT m.id, m.date, m.ref,
                               (SELECT string_agg(DISTINCT a.name, ', ') FROM account_move_line l
                                  JOIN account_account a ON a.id = l.account_id
                                 WHERE l.move_id = m.id AND {_PLATA}) AS plata
                          FROM account_move m
                         WHERE m.state = 'posted' AND m.date >= %(s)s AND m.date <= %(e)s)
-            SELECT w.id, w.date, w.ref, w.plata, sum(-l.balance)
+            SELECT w.id AS move_id, w.date, w.ref, w.plata AS accounts, sum(-l.balance) AS amount
               FROM w JOIN account_move_line l ON l.move_id = w.id
               JOIN account_account a ON a.id = l.account_id
              WHERE w.plata IS NOT NULL AND NOT {_PLATA} AND {_KIND} = %(k)s {side}
              GROUP BY 1, 2, 3, 4
             HAVING sum(-l.balance) <> 0
-             ORDER BY 2 DESC, 1 DESC""", {"s": s, "e": e, "k": kind}).fetchall()
-    moves = [CashMove(*r) for r in rows]
+             ORDER BY 2 DESC, 1 DESC""", {"s": s, "e": e, "k": kind})
     if not p.year:
         return moves
     months: dict[dt.date, list[CashMove]] = defaultdict(list)
@@ -426,7 +425,7 @@ def flow(user_id: int, period: str) -> FlowReport:
         cash = cash_bridge(conn, p)
         first = p.start if p.year else _add_months(p.start, -11)
         last = _add_months(first, 12)
-        rows = {r[0]: (r[1], r[2]) for r in conn.execute("""
+        rows = {month: (income, expense) for month, income, expense in conn.execute("""
             SELECT to_char(m.date, 'YYYY-MM'),
                    coalesce(-sum(l.balance) FILTER (WHERE a.account_type = 'income'), 0),
                    coalesce(sum(l.balance) FILTER (WHERE a.account_type = 'expense'), 0)
@@ -503,15 +502,15 @@ def month_values(conn: psycopg.Connection, dates: list[dt.date]) -> dict[dt.date
 def net_worth(user_id: int) -> NetWorthReport:
     o = accounts.overview(user_id)
     with user_transaction(user_id) as conn:
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         month0 = today.replace(day=1)
         dates = [_add_months(month0, i - 10) - dt.timedelta(days=1) for i in range(11)] + [today]
         values = month_values(conn, dates[:-1])
-        realized = conn.execute("""
+        realized = scalar(conn, """
             SELECT coalesce(-sum(l.balance), 0) FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
               JOIN account_account a ON a.id = l.account_id AND a.system_role IN ('fx_gain', 'fx_loss')
-             WHERE m.date >= %s AND m.date <= %s""", (today.replace(month=1, day=1), today)).fetchone()[0]
+             WHERE m.date >= %s AND m.date <= %s""", (today.replace(month=1, day=1), today))
     months = [NetPoint(d, values.get(d, ZERO)) for d in dates[:-1]] + [NetPoint(today, o.real_total)]
 
     parts: dict[str, Decimal] = defaultdict(Decimal)
@@ -571,7 +570,7 @@ class PeopleReport:
 def people(user_id: int) -> PeopleReport:
     o = partners.overview(user_id)
     with user_transaction(user_id) as conn:
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         rates = {r.currency: r for r in accounts._today_rates(conn).values()}
     base = lambda cur, v, owed: v if cur == o.currency else (   # noqa: E731
         (v * (rates[cur].sell if owed else rates[cur].buy)).quantize(Decimal("0.01")) if cur in rates else v)

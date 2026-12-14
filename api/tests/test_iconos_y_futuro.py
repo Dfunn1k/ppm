@@ -5,6 +5,7 @@ from datetime import timedelta
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_movimientos_api import HOY  # «hoy» en Lima, como la base
 
 
@@ -43,7 +44,7 @@ def test_con_fecha_futura_no_se_confirma(ana):
 
 def test_con_fecha_futura_si_queda_por_confirmar(ana):
     manana = HOY + timedelta(days=2)
-    m = ana.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, 'Alquiler', 'draft') RETURNING id",
-                    (manana,)).fetchone()[0]
+    m = scalar(ana, "INSERT INTO account_move (date, ref, state) VALUES (%s, 'Alquiler', 'draft') RETURNING id",
+                    (manana,))
     with pytest.raises(psycopg.errors.CheckViolation, match="fecha futura"):
         ana.execute("UPDATE account_move SET state = 'posted' WHERE id = %s", (m,))

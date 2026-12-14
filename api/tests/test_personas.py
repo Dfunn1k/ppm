@@ -5,6 +5,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import commit_check, cur, move, role
 
 
@@ -18,11 +19,11 @@ def ana(new_user, as_user):
 
 
 def person(c, name: str) -> int:
-    return c.execute("INSERT INTO res_partner (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+    return scalar(c, "INSERT INTO res_partner (name) VALUES (%s) RETURNING id", (name,))
 
 
 def bcp(c) -> int:
-    return c.execute("SELECT create_cash_account('Cuenta BCP', %s)", (cur(c, "PEN"),)).fetchone()[0]
+    return scalar(c, "SELECT create_cash_account('Cuenta BCP', %s)", (cur(c, "PEN"),))
 
 
 def lend(c, cash, who, amount, date):
@@ -41,17 +42,17 @@ def collect(c, cash, who, amount, date, state="posted"):
 
 
 def line_of(c, move_id, account_id) -> int:
-    return c.execute("SELECT id FROM account_move_line WHERE move_id = %s AND account_id = %s",
-                     (move_id, account_id)).fetchone()[0]
+    return scalar(c, "SELECT id FROM account_move_line WHERE move_id = %s AND account_id = %s",
+                     (move_id, account_id))
 
 
 def residual(c, line_id) -> Decimal:
-    return c.execute("SELECT amount_residual FROM account_move_line_residual WHERE id = %s",
-                     (line_id,)).fetchone()[0]
+    return scalar(c, "SELECT amount_residual FROM account_move_line_residual WHERE id = %s",
+                     (line_id,))
 
 
 def reconcile(c, who, account_role="receivable") -> int:
-    return c.execute("SELECT reconcile_partner(%s, %s)", (who, role(c, account_role))).fetchone()[0]
+    return scalar(c, "SELECT reconcile_partner(%s, %s)", (who, role(c, account_role)))
 
 
 # --- Deudas incobrables -----------------------------------------------------------------------
@@ -158,7 +159,7 @@ def test_pasar_a_por_confirmar_deshace_la_conciliacion(ana):
     ana.execute("UPDATE account_move SET state = 'draft' WHERE id = (SELECT move_id FROM account_move_line"
                 " WHERE id = %s)", (pago,))
     assert residual(ana, cena) == Decimal("40.00")
-    assert ana.execute("SELECT count(*) FROM account_partial_reconcile").fetchone()[0] == 0
+    assert scalar(ana, "SELECT count(*) FROM account_partial_reconcile") == 0
 
 
 def test_borrar_el_cobro_devuelve_la_deuda(ana):
@@ -195,15 +196,15 @@ def test_nadie_ve_las_conciliaciones_de_otro(ana, new_user, as_user):
     collect(ana, cash, sandra, Decimal("40.00"), "2026-10-15")
     reconcile(ana, sandra)
     luis = as_user(new_user("luis@correo.com", "Luis"))
-    assert luis.execute("SELECT count(*) FROM account_partial_reconcile").fetchone()[0] == 0
-    assert luis.execute("SELECT count(*) FROM account_move_line_residual").fetchone()[0] == 0
+    assert scalar(luis, "SELECT count(*) FROM account_partial_reconcile") == 0
+    assert scalar(luis, "SELECT count(*) FROM account_move_line_residual") == 0
 
 
 # --- Saldo inicial con una persona ------------------------------------------------------------
 
 def opening(c, role, who, amount, date="2026-06-10", currency="PEN", ref=None):
-    return c.execute("SELECT post_partner_opening(%s, %s, %s, %s, %s, 1, %s)",
-                     (role, who, cur(c, currency), amount, date, ref)).fetchone()[0]
+    return scalar(c, "SELECT post_partner_opening(%s, %s, %s, %s, %s, 1, %s)",
+                     (role, who, cur(c, currency), amount, date, ref))
 
 
 def test_ya_me_debia_no_mueve_tus_cuentas(ana):
@@ -213,7 +214,7 @@ def test_ya_me_debia_no_mueve_tus_cuentas(ana):
         == ("Lo del celular", "2026-06-10", "posted")
     deuda = line_of(ana, m, role(ana, "receivable"))
     assert residual(ana, deuda) == Decimal("300.00")
-    assert ana.execute("SELECT count(*) FROM account_move_line WHERE account_id = %s", (cash,)).fetchone()[0] == 0
+    assert scalar(ana, "SELECT count(*) FROM account_move_line WHERE account_id = %s", (cash,)) == 0
     collect(ana, cash, luis, Decimal("100.00"), "2026-10-15")
     reconcile(ana, luis)
     assert residual(ana, deuda) == Decimal("200.00")      # el cobro cancela la deuda vieja
@@ -224,7 +225,7 @@ def test_ya_le_debia_va_en_por_pagar(ana):
     maria = person(ana, "María")
     m = opening(ana, "payable", maria, Decimal("80.00"))
     commit_check(ana)
-    assert ana.execute("SELECT ref FROM account_move WHERE id = %s", (m,)).fetchone()[0] == "Saldo inicial"
+    assert scalar(ana, "SELECT ref FROM account_move WHERE id = %s", (m,)) == "Saldo inicial"
     assert residual(ana, line_of(ana, m, role(ana, "payable"))) == Decimal("-80.00")
 
 

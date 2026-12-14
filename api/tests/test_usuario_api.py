@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 import pytest
 
-from app.db import act_as_user, get_pool, one
+from app.db import act_as_user, get_pool, one, scalar
 from tests.conftest import owner_url
 
 
@@ -27,7 +27,7 @@ def test_entra_sin_ser_dueno_ni_superusuario(api_conn):
     user, superuser = api_conn.execute(
         "SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()
     assert (user, superuser) == ("ppm_api", False)
-    assert api_conn.execute("SHOW server_version").fetchone()[0]   # lo que usa /health
+    assert scalar(api_conn, "SHOW server_version")   # lo que usa /health
 
 
 def test_sin_rol_no_lee_ninguna_tabla(api_conn):
@@ -50,7 +50,7 @@ def test_como_ppm_app_ve_solo_lo_de_su_persona(api_conn, new_user, conn):
             assert api_conn.execute("SELECT login FROM res_users").fetchall() == [("ana-rol@correo.com",)]
         with api_conn.transaction():
             api_conn.execute("SET LOCAL ROLE ppm_admin")
-            assert api_conn.execute("SELECT count(*) FROM res_currency_rate").fetchone()[0] >= 0
+            assert scalar(api_conn, "SELECT count(*) FROM res_currency_rate") >= 0
     finally:
         conn.execute("RESET ROLE")
         conn.execute("DELETE FROM res_users WHERE login LIKE '%-rol@correo.com'")

@@ -23,7 +23,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import psycopg
 
 from app.accounts import AccountError, _translate
-from app.db import user_transaction
+from app.db import row_as, rows_as, scalar, user_transaction
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -187,14 +187,21 @@ def _age(conn: psycopg.Connection, month: dt.date, today: dt.date) -> AgeOfMoney
 # --- El plan --------------------------------------------------------------------------------------
 
 def _today(conn: psycopg.Connection) -> dt.date:
-    return conn.execute("SELECT user_today()").fetchone()[0]
+    return scalar(conn, "SELECT user_today()")
 
 
-def _plan(conn: psycopg.Connection, month: dt.date) -> tuple[int, dt.date, Decimal] | None:
+@dataclass(frozen=True)
+class _Plan:
+    id: int
+    date_from: dt.date
+    amount: Decimal
+
+
+def _plan(conn: psycopg.Connection, month: dt.date) -> _Plan | None:
     """El plan que vale en un mes: el último que empieza ese mes o antes."""
-    return conn.execute("""
+    return row_as(conn, _Plan, """
         SELECT id, date_from, amount FROM account_budget WHERE date_from <= %s
-         ORDER BY date_from DESC LIMIT 1""", (month,)).fetchone()
+         ORDER BY date_from DESC LIMIT 1""", (month,))
 
 
 def _spent(conn: psycopg.Connection, first: dt.date, last: dt.date) -> dict[int, Decimal]:
@@ -212,7 +219,7 @@ def _averages(conn: psycopg.Connection, month: dt.date, today: dt.date) -> tuple
     """El promedio por categoría: los meses completos antes del que se arma (si es uno que viene, antes
     del de hoy), solo desde que usas PPM, hasta 3. Con un mes de historia, el promedio es ese mes."""
     before = min(month, today.replace(day=1))
-    since = conn.execute("SELECT min(date) FROM account_move WHERE state = 'posted'").fetchone()[0]
+    since = scalar(conn, "SELECT min(date) FROM account_move WHERE state = 'posted'")
     window = [add_months(before, -k) for k in range(AVERAGE_MONTHS, 0, -1)]
     counted = [k for k in window if since is not None and k >= since.replace(day=1)]
     if not counted:
@@ -228,11 +235,11 @@ def _view(conn: psycopg.Connection, month: dt.date | None) -> BudgetMonth:
     today = _today(conn)
     month = month or today.replace(day=1)
     plan = _plan(conn, month)
-    first = conn.execute("SELECT min(date_from) FROM account_budget").fetchone()[0]
+    first = scalar(conn, "SELECT min(date_from) FROM account_budget")
     lines: dict[int, Decimal] = {}
     if plan is not None:
         lines = dict(conn.execute(
-            "SELECT account_id, amount FROM account_budget_line WHERE budget_id = %s", (plan[0],)).fetchall())
+            "SELECT account_id, amount FROM account_budget_line WHERE budget_id = %s", (plan.id,)).fetchall())
     spent = _spent(conn, month, month_end(month))
     averages, avg = _averages(conn, month, today)
 
@@ -243,8 +250,9 @@ def _view(conn: psycopg.Connection, month: dt.date | None) -> BudgetMonth:
          ORDER BY a.id""").fetchall()
     kids: dict[int, list[tuple]] = defaultdict(list)
     for row in accounts:
-        if row[1] is not None:
-            kids[row[1]].append(row)
+        _, parent, *_ = row
+        if parent is not None:
+            kids[parent].append(row)
 
     def money(d: dict[int, Decimal], a: int) -> Decimal:
         return d.get(a, ZERO)
@@ -272,16 +280,16 @@ def _view(conn: psycopg.Connection, month: dt.date | None) -> BudgetMonth:
         if gid not in lines and own_spent:
             unplanned.append(Unplanned(gid, name, None, icon, color, own_spent))
 
-    amount = plan[2] if plan else ZERO
+    amount = plan.amount if plan else ZERO
     planned = sum(lines.values(), ZERO)
     total_spent = sum(spent.values(), ZERO)
-    unclassified = conn.execute("""
+    unclassified = scalar(conn, """
         SELECT coalesce(sum(l.balance), 0) FROM account_move_line l
           JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
          WHERE l.account_id = system_account('suspense') AND l.balance > 0
-           AND m.date BETWEEN %s AND %s""", (month, month_end(month))).fetchone()[0]
+           AND m.date BETWEEN %s AND %s""", (month, month_end(month)))
     unplanned.sort(key=lambda u: (-u.spent, u.name))
-    return BudgetMonth(first is not None, month, plan[1] if plan else None, first, amount, planned,
+    return BudgetMonth(first is not None, month, plan.date_from if plan else None, first, amount, planned,
                        amount - planned if plan else ZERO, total_spent, amount - total_spent if plan else ZERO,
                        groups, unplanned, Decimal(unclassified).quantize(CENT), averages, _age(conn, month, today))
 
@@ -316,10 +324,10 @@ def save(user_id: int, date_from: dt.date, amount: Decimal, lines: list[tuple[in
         try:
             with conn.transaction():
                 conn.execute("DELETE FROM account_budget WHERE date_from > %s", (date_from,))
-                budget_id = conn.execute("""
+                budget_id = scalar(conn, """
                     INSERT INTO account_budget (date_from, amount) VALUES (%s, %s)
                     ON CONFLICT (user_id, date_from) DO UPDATE SET amount = EXCLUDED.amount
-                    RETURNING id""", (date_from, amount)).fetchone()[0]
+                    RETURNING id""", (date_from, amount))
                 conn.execute("DELETE FROM account_budget_line WHERE budget_id = %s", (budget_id,))
                 for account_id, value in lines:
                     if value > 0:
@@ -348,21 +356,22 @@ def line_moves(user_id: int, account_id: int, month: dt.date) -> list[BudgetLine
                            (account_id,)).fetchone()
         if row is None:
             raise AccountError(404, "No encontramos esa categoría")
+        (parent,) = row
         plan = _plan(conn, month)
         planned = set() if plan is None else {a for (a,) in conn.execute(
-            "SELECT account_id FROM account_budget_line WHERE budget_id = %s", (plan[0],))}
+            "SELECT account_id FROM account_budget_line WHERE budget_id = %s", (plan.id,))}
         children = [a for (a,) in conn.execute("SELECT id FROM account_account WHERE parent_id = %s", (account_id,))]
-        if row[0] is not None or not children:
+        if parent is not None or not children:
             scope = [account_id]
         elif account_id not in planned and planned & set(children):
             scope = [a for a in children if a in planned]
         else:
             scope = [account_id, *children]
-        return [BudgetLine(*r) for r in conn.execute("""
-            SELECT m.id, m.date, m.ref, sum(l.balance),
-                   (array_agg(a.name ORDER BY abs(l.balance) DESC, l.id))[1],
-                   (array_agg(coalesce(a.icon, p.icon) ORDER BY abs(l.balance) DESC, l.id))[1],
-                   (array_agg(coalesce(a.color, p.color) ORDER BY abs(l.balance) DESC, l.id))[1]
+        return rows_as(conn, BudgetLine, """
+            SELECT m.id AS move_id, m.date, m.ref, sum(l.balance) AS amount,
+                   (array_agg(a.name ORDER BY abs(l.balance) DESC, l.id))[1] AS category,
+                   (array_agg(coalesce(a.icon, p.icon) ORDER BY abs(l.balance) DESC, l.id))[1] AS icon,
+                   (array_agg(coalesce(a.color, p.color) ORDER BY abs(l.balance) DESC, l.id))[1] AS color
               FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
               JOIN account_account a ON a.id = l.account_id
@@ -370,4 +379,4 @@ def line_moves(user_id: int, account_id: int, month: dt.date) -> list[BudgetLine
              WHERE l.account_id = ANY(%s) AND m.date BETWEEN %s AND %s
              GROUP BY m.id, m.date, m.ref
             HAVING sum(l.balance) <> 0
-             ORDER BY m.date DESC, m.id DESC""", (scope, month, month_end(month)))]
+             ORDER BY m.date DESC, m.id DESC""", (scope, month, month_end(month)))

@@ -30,7 +30,7 @@ from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 from app import filestore
-from app.db import user_transaction
+from app.db import one_as, scalar, user_transaction
 
 FORMAT_VERSION = 1
 HIDDEN = {"res_users": {"password"}}        # nunca sale: la huella de la contraseña
@@ -65,21 +65,21 @@ class Summary:
 
 def summary(user_id: int) -> Summary:
     with user_transaction(user_id) as conn:
-        return Summary(*conn.execute("""
+        return one_as(conn, Summary, """
             SELECT (SELECT count(*) FROM account_account WHERE account_type IN ('asset', 'liability')
-                                                           AND system_role IS NULL),
+                                                           AND system_role IS NULL) AS accounts,
                    (SELECT count(*) FROM account_account WHERE account_type IN ('income', 'expense')
-                                                           AND system_role IS NULL AND parent_id IS NOT NULL),
-                   (SELECT count(*) FROM account_move),
-                   (SELECT count(*) FROM res_partner),
-                   (SELECT count(*) FROM account_recurring),
-                   (SELECT count(*) FROM ir_attachment),
-                   (SELECT coalesce(sum(file_size), 0) FROM ir_attachment)""").fetchone())
+                                                           AND system_role IS NULL AND parent_id IS NOT NULL) AS categories,
+                   (SELECT count(*) FROM account_move) AS moves,
+                   (SELECT count(*) FROM res_partner) AS partners,
+                   (SELECT count(*) FROM account_recurring) AS recurring,
+                   (SELECT count(*) FROM ir_attachment) AS attachments,
+                   (SELECT coalesce(sum(file_size), 0) FROM ir_attachment) AS attachments_bytes""")
 
 
 def today(user_id: int) -> dt.date:
     with user_transaction(user_id) as conn:
-        return _today(conn.execute("SELECT tz FROM res_users").fetchone()[0])
+        return _today(scalar(conn, "SELECT tz FROM res_users"))
 
 
 def _today(tz: str | None) -> dt.date:
@@ -94,7 +94,7 @@ def build(user_id: int, with_attachments: bool) -> IO[bytes]:
     out = tempfile.SpooledTemporaryFile(max_size=SPOOL)  # noqa: SIM115 — se devuelve abierto: lo cierra quien lo descarga
     with user_transaction(user_id) as c, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         conn = c.cursor(row_factory=dict_row)       # filas como dict solo aquí: la conexión vuelve al pool igual
-        on = _today(conn.execute("SELECT tz FROM res_users").fetchone()["tz"])
+        on = _today(scalar(c, "SELECT tz FROM res_users"))
         tables = _tables(conn)
         z.writestr("LEEME.txt", README.format(date=on.isoformat()))
         z.writestr("datos.json", json.dumps({

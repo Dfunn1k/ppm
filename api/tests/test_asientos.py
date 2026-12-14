@@ -5,6 +5,8 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
+
 
 @pytest.fixture
 def ana(new_user, as_user):
@@ -16,19 +18,19 @@ def ana(new_user, as_user):
 
 
 def cur(c, code: str) -> int:
-    return c.execute("SELECT id FROM res_currency WHERE name = %s", (code,)).fetchone()[0]
+    return scalar(c, "SELECT id FROM res_currency WHERE name = %s", (code,))
 
 
 def account(c, name: str) -> int:
-    return c.execute("SELECT id FROM account_account WHERE name = %s", (name,)).fetchone()[0]
+    return scalar(c, "SELECT id FROM account_account WHERE name = %s", (name,))
 
 
 def role(c, r: str) -> int:
-    return c.execute("SELECT system_account(%s)", (r,)).fetchone()[0]
+    return scalar(c, "SELECT system_account(%s)", (r,))
 
 
 def bank(c, name: str) -> int:
-    return c.execute("SELECT id FROM res_bank WHERE name = %s", (name,)).fetchone()[0]
+    return scalar(c, "SELECT id FROM res_bank WHERE name = %s", (name,))
 
 
 def balance(c, account_id: int):
@@ -39,8 +41,8 @@ def balance(c, account_id: int):
 
 def move(c, lines, state="posted", date="2026-10-20"):
     """Escribe un asiento con sus apuntes: (cuenta, debe, haber, moneda, monto_en_moneda[, persona])."""
-    m = c.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, 'prueba', %s) RETURNING id",
-                  (date, state)).fetchone()[0]
+    m = scalar(c, "INSERT INTO account_move (date, ref, state) VALUES (%s, 'prueba', %s) RETURNING id",
+                  (date, state))
     for acc, debit, credit, currency, amount, *partner in lines:
         c.execute(
             "INSERT INTO account_move_line (move_id, account_id, partner_id, debit, credit, currency_id,"
@@ -128,10 +130,10 @@ def test_saldo_inicial_en_soles(ana):
 
 
 def test_cuenta_de_banco_en_dolares_con_tipo_de_cambio(ana):
-    acc = ana.execute(
+    acc = scalar(ana,
         "SELECT create_bank_account('Ahorros BBVA', %s, %s, 'savings', '0011-0123-0200456789',"
         " '01100101234567890123', 1520, '2026-10-01', 3.75)",
-        (cur(ana, "USD"), bank(ana, "BBVA"))).fetchone()[0]
+        (cur(ana, "USD"), bank(ana, "BBVA")))
     commit_check(ana)
     assert balance(ana, acc) == (Decimal("1520.00"), Decimal("5700.00"))   # dólares y su valor en soles
     assert balance(ana, role(ana, "opening")) == (Decimal("-5700.00"), Decimal("-5700.00"))
@@ -154,19 +156,19 @@ def test_una_cuenta_en_dolares_pide_tipo_de_cambio(ana):
 
 
 def test_saldo_cero_no_crea_asiento(ana):
-    acc = ana.execute("SELECT create_cash_account('Alcancía', %s, 0)", (cur(ana, "PEN"),)).fetchone()[0]
-    assert ana.execute("SELECT count(*) FROM account_move_line WHERE account_id = %s", (acc,)).fetchone()[0] == 0
+    acc = scalar(ana, "SELECT create_cash_account('Alcancía', %s, 0)", (cur(ana, "PEN"),))
+    assert scalar(ana, "SELECT count(*) FROM account_move_line WHERE account_id = %s", (acc,)) == 0
 
 
 def test_sobregiro_inicial_negativo(ana):
-    acc = ana.execute("SELECT create_bank_account('Corriente BCP', %s, %s, 'checking', NULL, NULL, -150,"
-                      " '2026-10-01')", (cur(ana, "PEN"), bank(ana, "BCP"))).fetchone()[0]
+    acc = scalar(ana, "SELECT create_bank_account('Corriente BCP', %s, %s, 'checking', NULL, NULL, -150,"
+                      " '2026-10-01')", (cur(ana, "PEN"), bank(ana, "BCP")))
     commit_check(ana)
     assert balance(ana, acc) == (Decimal("-150.00"), Decimal("-150.00"))
 
 
 def test_plata_que_guardo_de_otros(ana):
-    sandra = ana.execute("INSERT INTO res_partner (name) VALUES ('Sandra Machado') RETURNING id").fetchone()[0]
+    sandra = scalar(ana, "INSERT INTO res_partner (name) VALUES ('Sandra Machado') RETURNING id")
     ana.execute("SELECT post_custody_opening(%s, %s, 200, '2026-10-01')", (sandra, cur(ana, "PEN")))
     ana.execute("SELECT post_custody_opening(%s, %s, 50, '2026-10-01', 3.75)", (sandra, cur(ana, "USD")))
     commit_check(ana)
@@ -187,7 +189,7 @@ def test_corregir_el_saldo_inicial_reemplaza_el_asiento(ana):
     ana.execute("SELECT set_opening_balance(%s, 300, '2026-10-05')", (efectivo,))
     commit_check(ana)
     assert balance(ana, efectivo) == (Decimal("300.00"), Decimal("300.00"))
-    assert ana.execute("SELECT count(*) FROM account_move").fetchone()[0] == 1
+    assert scalar(ana, "SELECT count(*) FROM account_move") == 1
 
 
 def test_saldo_despues_de_cada_movimiento(ana):
@@ -209,12 +211,12 @@ def test_nadie_apunta_a_la_cuenta_de_otro(new_user, as_user):
     beto = new_user("beto@correo.com", "Beto")
     as_user(beto).execute("SELECT setup_user('PE')")
     c = as_user(beto)
-    beto_efectivo = c.execute("SELECT id FROM account_account WHERE name = 'Efectivo'").fetchone()[0]
+    beto_efectivo = scalar(c, "SELECT id FROM account_account WHERE name = 'Efectivo'")
 
     ana = new_user("ana@correo.com", "Ana")
     c = as_user(ana)
     c.execute("SELECT setup_user('PE')")
-    m = c.execute("INSERT INTO account_move (date, ref) VALUES ('2026-10-01', 'x') RETURNING id").fetchone()[0]
+    m = scalar(c, "INSERT INTO account_move (date, ref) VALUES ('2026-10-01', 'x') RETURNING id")
     with pytest.raises(psycopg.errors.ForeignKeyViolation):
         c.execute("INSERT INTO account_move_line (move_id, account_id, debit, currency_id, amount_currency)"
                   " VALUES (%s, %s, 10, (SELECT currency_id FROM res_users), 10)", (m, beto_efectivo))
@@ -229,6 +231,6 @@ def test_cada_uno_ve_solo_sus_asientos_y_saldos(new_user, as_user):
     beto = new_user("beto@correo.com", "Beto")
     c = as_user(beto)
     c.execute("SELECT setup_user('PE')")
-    assert c.execute("SELECT count(*) FROM account_move").fetchone()[0] == 0
-    assert c.execute("SELECT count(*) FROM account_balance").fetchone()[0] == 0
-    assert c.execute("SELECT count(*) FROM res_partner_bank").fetchone()[0] == 0
+    assert scalar(c, "SELECT count(*) FROM account_move") == 0
+    assert scalar(c, "SELECT count(*) FROM account_balance") == 0
+    assert scalar(c, "SELECT count(*) FROM res_partner_bank") == 0

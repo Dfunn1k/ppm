@@ -8,6 +8,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import account, commit_check, cur, move, role
 from tests.test_recurrentes import recurring
 from tests.test_tarjetas import ana, bcp, visa  # noqa: F401
@@ -15,7 +16,7 @@ from tests.test_vencimientos import bcp_id, lend, partner
 
 
 def today(c):
-    return c.execute("SELECT user_today()").fetchone()[0]
+    return scalar(c, "SELECT user_today()")
 
 
 def notices(c, kind=None) -> list[dict]:
@@ -57,7 +58,7 @@ def test_lo_que_debo_avisa_en_negativo_y_desaparece_al_pagarlo(ana):
 
 def test_el_pago_de_tarjeta_avisa_antes_de_su_fecha(ana):
     card, hoy, bank = visa(ana), today(ana), bcp(ana)
-    last = ana.execute("SELECT card_last_closing(%s, user_today())", (card,)).fetchone()[0]
+    last = scalar(ana, "SELECT card_last_closing(%s, user_today())", (card,))
     pen = cur(ana, "PEN")
     move(ana, [(account(ana, "Hogar"), 120, 0, pen, 120), (card, 0, 120, pen, -120)], date=last - timedelta(days=3))
     commit_check(ana)
@@ -111,8 +112,8 @@ def test_un_recordatorio_cuelga_de_una_cosa_y_queda_suelto_si_se_borra(ana):
     hoy, luis, pen = today(ana), partner(ana), cur(ana, "PEN")
     m = move(ana, [(account(ana, "Hogar"), 10, 0, pen, 10), (bcp(ana), 0, 10, pen, -10)], date=hoy)
     commit_check(ana)
-    a = ana.execute("INSERT INTO mail_activity (date_deadline, summary, move_id) VALUES (%s, 'Pedir la factura', %s)"
-                    " RETURNING id", (hoy, m)).fetchone()[0]
+    a = scalar(ana, "INSERT INTO mail_activity (date_deadline, summary, move_id) VALUES (%s, 'Pedir la factura', %s)"
+                    " RETURNING id", (hoy, m))
     ana.execute("INSERT INTO mail_activity (date_deadline, summary) VALUES (%s, 'Renovar el SOAT')", (hoy,))
     ana.execute("DELETE FROM account_move WHERE id = %s", (m,))
     assert ana.execute("SELECT move_id, summary FROM mail_activity WHERE id = %s", (a,)).fetchone() == \
@@ -131,5 +132,5 @@ def test_cada_uno_ve_solo_sus_recordatorios(new_user, as_user):
     ana_c.execute("INSERT INTO mail_activity (date_deadline, summary) VALUES (current_date, 'De Ana')")
     luis_c = as_user(new_user("luis@correo.com", "Luis"))
     luis_c.execute("SELECT setup_user('PE', '{}')")
-    assert luis_c.execute("SELECT count(*) FROM mail_activity").fetchone()[0] == 0
-    assert luis_c.execute("SELECT count(*) FROM mail_notice").fetchone()[0] == 0
+    assert scalar(luis_c, "SELECT count(*) FROM mail_activity") == 0
+    assert scalar(luis_c, "SELECT count(*) FROM mail_notice") == 0

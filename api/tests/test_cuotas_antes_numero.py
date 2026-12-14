@@ -10,6 +10,7 @@ import psycopg
 import pytest
 
 from app import card_pdf, card_statements
+from app.db import scalar
 from tests.test_asientos import cur
 from tests.test_movimientos_api import borrar_usuarios_de_prueba  # noqa: F401
 from tests.test_tarjetas import ana, visa  # noqa: F401
@@ -68,15 +69,15 @@ def test_la_cuota_3_de_3_del_banco_empareja_con_la_stanley(ana: psycopg.Connecti
     """Con «era de 3», la fila 3/3 del «Detalle plan cuotas» es la Stanley; como «1 de 1», no lo era."""
     ana.execute("SELECT set_config('ppm.today', '2026-11-30', false)")
     card = visa(ana, closing_day=10)
-    move = ana.execute("SELECT post_card_installments_opening(%s, %s, 112.94, 1, 'Stanley', 1, user_today(), %s)",
-                       (card, cur(ana, "PEN"), of)).fetchone()[0]
-    plan = ana.execute("SELECT id FROM account_installment_plan WHERE move_id = %s", (move,)).fetchone()[0]
-    assert ana.execute("SELECT closing_date FROM account_installment_plan_line WHERE plan_id = %s",
-                       (plan,)).fetchone()[0] == date(2026, 12, 10)
+    move = scalar(ana, "SELECT post_card_installments_opening(%s, %s, 112.94, 1, 'Stanley', 1, user_today(), %s)",
+                       (card, cur(ana, "PEN"), of))
+    plan = scalar(ana, "SELECT id FROM account_installment_plan WHERE move_id = %s", (move,))
+    assert scalar(ana, "SELECT closing_date FROM account_installment_plan_line WHERE plan_id = %s",
+                       (plan,)) == date(2026, 12, 10)
     ana.execute("SET CONSTRAINTS ALL IMMEDIATE")
     ana.execute("SET CONSTRAINTS ALL DEFERRED")
     ana.execute("SELECT set_config('ppm.today', '2026-12-15', false)")
     card_statements._save(ana, card, diciembre(), None)
-    found = ana.execute("SELECT plan_id FROM account_credit_card_statement_installment WHERE card_account_id = %s",
-                        (card,)).fetchone()[0]
+    found = scalar(ana, "SELECT plan_id FROM account_credit_card_statement_installment WHERE card_account_id = %s",
+                        (card,))
     assert (found == plan) is matches

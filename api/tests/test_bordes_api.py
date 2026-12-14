@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import psycopg
 
+from app.db import scalar
 from app.moves import _add_months
 from tests.conftest import owner_url
 from tests.test_diferidos_api import INICIO
@@ -95,8 +96,8 @@ def test_lo_que_no_existe_no_se_encuentra(ana: Con):
 def test_lo_que_no_va_en_un_asiento_manual(ana: Con):
     gastos = ana.c.get("/categories", params={"kind": "expense"}).json()["groups"][0]
     with psycopg.connect(owner_url()) as c:
-        saldos = c.execute("SELECT a.id FROM account_account a JOIN res_users u ON u.id = a.user_id"
-                           " WHERE u.id = %s AND a.system_role = 'opening'", (ana.c.get("/me").json()["id"],)).fetchone()[0]
+        saldos = scalar(c, "SELECT a.id FROM account_account a JOIN res_users u ON u.id = a.user_id"
+                           " WHERE u.id = %s AND a.system_role = 'opening'", (ana.c.get("/me").json()["id"],))
 
     def manual(cuenta, **linea):
         return ana.fails(kind="manual", lines=[{"account_id": ana.bcp, "credit": "5.00"},
