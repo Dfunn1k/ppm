@@ -10,12 +10,12 @@ import { Link, useLocation, useSearchParams } from "react-router";
 
 import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
 import { usePanelFor } from "@/components/AppNav";
-import { FitRows } from "@/components/FitRows";
+import { FitRows, Grouped } from "@/components/FitRows";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { CategoryChip } from "@/components/CategorySheet";
-import { FilterChip } from "@/components/Chip";
-import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
+import { Chip, FilterChip } from "@/components/Chip";
+import { clipBit, MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
 import { activityCaption, NoticeAmounts, noticeView, sectionOf } from "@/components/Pending";
 import { Pill } from "@/components/Pill";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
@@ -32,7 +32,7 @@ import { CURRENCY_NAME, formatAmount, formatWhole, isNegative, isZero, multiply,
 import { monthName, monthOptions } from "@/lib/months";
 import { cn } from "@/lib/utils";
 import { CatalogBody, catalogHas, inCatalog, useCatalogData } from "@/pages/inicio/catalogo";
-import { CARD, type Ctx, Heading, type PendingItem } from "@/pages/inicio/common";
+import { CARD, type Ctx, Heading, LABEL, type PendingItem, SMALL } from "@/pages/inicio/common";
 import { isQuery, QueryBody, queryHas } from "@/pages/inicio/consultas";
 import { ChosenBody, chosenHas, chosenName, chosenOptions, NOTHING, PICK } from "@/pages/inicio/eliges";
 import { Gallery } from "@/pages/inicio/Galeria";
@@ -236,7 +236,7 @@ function WidgetBody({ w, size, ctx }: { w: Widget; size: BodySize; ctx: Ctx }) {
   if (isQuery(w.id)) return <QueryBody id={w.id} size={size} ctx={ctx} />;
   if (inCatalog(w.id)) return <CatalogBody id={w.id} size={size} ctx={ctx} />;
   switch (w.id) {
-    case "pending": return <PendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
+    case "pending": return <PendingCard ctx={ctx} size={size} />;
     case "saved": return size === "s" ? <SavedSmall ctx={ctx} /> : <SavedCard ctx={ctx} />;
     case "budget": return <BudgetCard month={ctx.month} money={ctx.money} big={ctx.big} small={size === "s"} />;
     case "spending": return <SpendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
@@ -394,26 +394,46 @@ function AccountsCard({ ctx: { h, amount, money }, list }: { ctx: Ctx; list: boo
   );
 }
 
+/** «Hoy», «Ayer» o «12 dic». */
+function dayName(iso: string) {
+  const today = todayISO();
+  if (iso === today) return "Hoy";
+  const y = new Date(`${today}T00:00:00Z`);
+  y.setUTCDate(y.getUTCDate() - 1);
+  return iso === y.toISOString().slice(0, 10) ? "Ayer" : shortDate(iso);
+}
+
+/** Últimos movimientos (boceto Caso39): en grande, agrupados por día. Debajo del nombre, una sola cosa: lo
+ *  que falta (por confirmar, en ámbar), la persona o la cuenta; sin fechas repetidas ni pastillas cortadas. */
 function RecentCard({ ctx: { h, lang, hidden }, rows }: { ctx: Ctx; rows: number }) {
+  const shown = h.recent.slice(0, rows);
+  const grouped = rows > 3;
   return (
     <section aria-label="Últimos movimientos" className={cn(CARD, "flex-1")}>
       <Heading label="Últimos movimientos" to="/movimientos" link="Ver todos" />
       {h.recent.length === 0 && <span className="py-3 text-caption text-muted-foreground">Todavía no registras nada. Toca + para empezar.</span>}
-      <FitRows>{h.recent.slice(0, rows).map((x) => (
-        <Link key={x.id} to={`/movimientos/${x.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
-          <MoveIcon move={x} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <MoveName move={x} />
-            <MoveLine bits={moveBits(x, h.currency, lang, x.date === todayISO() ? "Hoy" : shortDate(x.date))} tags={x.tags} />
-          </span>
-          {hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={x} base={h.currency} lang={lang} />}
-        </Link>
-      ))}</FitRows>
+      <FitRows>{shown.map((x, k) => {
+        const one = moveBits(x, h.currency, lang).filter((b) => b !== clipBit && b.icon !== "hub" && b.icon !== "currency_exchange")[0];
+        return (
+          <Grouped key={x.id} label={grouped && (k === 0 || shown[k - 1]!.date !== x.date) ? dayName(x.date) : null}>
+            <Link to={`/movimientos/${x.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+              <MoveIcon move={x} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <MoveName move={x} />
+                <MoveLine bits={one ? [one] : []} tags={[]} />
+              </span>
+              {hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={x} base={h.currency} lang={lang} plain />}
+            </Link>
+          </Grouped>
+        );
+      })}</FitRows>
     </section>
   );
 }
 
-const ORDER = { late: 0, today: 1, soon: 2 } as const;
+/** Lo vencido primero; después lo que se paga hoy, lo demás de hoy y al final lo que puede esperar. */
+const rank = (i: { section: "late" | "today" | "soon"; later: boolean; amounts: string[] }) =>
+  i.section === "late" ? 0 : i.later ? 3 : i.amounts.length > 0 ? 1 : 2;
 
 /** En modo privado, «S/ 50.00» → «S/ ••••» en los textos de los avisos. */
 const AMOUNT = /(S\/|US\$|€)\s?[\d.,]+/g;
@@ -425,19 +445,43 @@ function usePendingItems(lang: string, hidden: boolean, noUnclassified: boolean)
   return [
     ...box.notices.filter((n) => !(noUnclassified && n.kind === "suspense")).map((n) => {
       const v = noticeView(n, box.today, lang);
-      return { key: n.key, to: v.to, title: v.name, amounts: hidden ? v.amounts.map((a) => a.replace(AMOUNT, "$1 ••••")) : v.amounts, caption: v.caption, late: n.late, date: n.date, section: sectionOf(n, box.today) };
+      return { key: n.key, to: v.to, title: v.name, amounts: hidden ? v.amounts.map((a) => a.replace(AMOUNT, "$1 ••••")) : v.amounts, caption: v.caption, late: n.late, date: n.date, section: sectionOf(n, box.today), icon: v.icon, later: n.kind === "suspense" || sectionOf(n, box.today) === "soon" };
     }),
     ...box.activities.map((a) => ({
       key: `a${a.id}`, to: "/pendientes", title: a.summary, amounts: [] as string[], caption: activityCaption(a, box.today), late: a.late, date: a.date,
-      section: sectionOf(a, box.today),
+      section: sectionOf(a, box.today), icon: "task_alt", later: sectionOf(a, box.today) === "soon",
     })),
-  ].sort((x, y) => ORDER[x.section] - ORDER[y.section] || x.date.localeCompare(y.date));
+  ].sort((x, y) => rank(x) - rank(y) || x.date.localeCompare(y.date));
 }
 
-/** Pendientes: cuántos hay, cuántos vencidos y los más urgentes que caben (hasta 3 en ancho y 6 en grande). */
-function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; rows: number }) {
+/** Lo que vence hoy o ya venció, con monto: va en ámbar. */
+const urgent = (i: PendingItem) => i.section === "late" || (i.section === "today" && i.amounts.length > 0);
+
+/** Pendientes (boceto Caso39): cada uno con su ícono, lo urgente primero y en ámbar. En chico, cuántos hay
+ *  y el más urgente; en grande, agrupados en «Hoy» y «Cuando puedas», y si caben todos, que lo demás está al día. */
+function PendingCard({ ctx: { pending: items, lateCount }, size }: { ctx: Ctx; size: BodySize }) {
   const panelFor = usePanelFor();
   if (items.length === 0) return null;
+  const first = items[0]!;
+  if (size === "s") {
+    return (
+      <Link to="/pendientes" className={SMALL}>
+        <span className={LABEL}>Pendientes</span>
+        <span className="text-amount-xl">{items.length}</span>
+        <span className="text-caption text-muted-foreground">por hacer{lateCount > 0 && `, ${lateCount === 1 ? "1 vencido" : `${lateCount} vencidos`}`}</span>
+        <Chip tone={urgent(first) ? "attention" : "muted"} icon={first.icon} className="mt-auto max-w-full self-start">
+          <span className="min-w-0 truncate">{first.title}</span>
+        </Chip>
+      </Link>
+    );
+  }
+  const rows = size === "l" ? 6 : 3;
+  const shown = items.slice(0, rows);
+  const label = (i: PendingItem, k: number) => {
+    if (size !== "l") return null;
+    const group = (x: PendingItem) => (x.later ? "Cuando puedas" : "Hoy");
+    return k === 0 || group(shown[k - 1]!) !== group(i) ? group(i) : null;
+  };
   return (
     <section aria-label="Pendientes" className={cn(CARD, "flex-1")}>
       <SectionHeading action={<SectionAction to="/pendientes" className="underline">Ver todo</SectionAction>}>
@@ -445,16 +489,19 @@ function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; r
           Pendientes<Pill>{items.length}</Pill>{lateCount > 0 && <Pill attention>{lateCount === 1 ? "1 vencido" : `${lateCount} vencidos`}</Pill>}
         </span>
       </SectionHeading>
-      <FitRows>{items.slice(0, rows).map((i) => (
-        <Link key={i.key} to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
-          <span aria-hidden="true" className={`size-2 flex-none rounded-full ${i.late ? "bg-attention" : "bg-muted-foreground"}`} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold">{i.title}</span>
-            <span className={`truncate text-caption ${i.late ? "text-attention" : "text-muted-foreground"}`}>{i.caption}</span>
-          </span>
-          <NoticeAmounts amounts={i.amounts} />
-        </Link>
+      <FitRows>{shown.map((i, k) => (
+        <Grouped key={i.key} label={label(i, k)}>
+          <Link to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+            <Avatar kind={urgent(i) ? "attention" : "status"} icon={i.icon} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-semibold">{i.title}</span>
+              <span className={cn("truncate text-caption", urgent(i) ? "text-attention" : "text-muted-foreground")}>{i.caption}</span>
+            </span>
+            <NoticeAmounts amounts={i.amounts} />
+          </Link>
+        </Grouped>
       ))}</FitRows>
+      {size === "l" && items.length <= rows && <span className="mt-auto pt-3 text-caption text-muted-foreground">Lo demás está al día.</span>}
     </section>
   );
 }

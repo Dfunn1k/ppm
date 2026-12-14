@@ -5,7 +5,7 @@ import { Link } from "react-router";
 
 import {
   type MonthFilters, useAccountDetails, useAccounts, useBudget, useCategories, useCategoryReport, useHomeFrequent, useHomeShared,
-  useHomeSpending, useHomeUpcoming, useLoans, useMonths,
+  useCards, useHomeSpending, useHomeUpcoming, useLoans, useMonths, useUnclassified,
   useNetWorthReport, usePeopleReport, useTagReport, useTags,
 } from "@/api/hooks";
 import { CategoryChip } from "@/components/CategorySheet";
@@ -53,6 +53,9 @@ export function useCatalogData(list: readonly Widget[], month: string, all: bool
   const accounts = useAccounts(want("accounts"));
   const loanIds = ids.includes("loans") ? (accounts.data?.owe ?? []).filter((a) => a.kind === "loan").map((a) => a.id) : [];
   const loans = useLoans(loanIds);
+  const cardIds = ids.includes("cards") ? (accounts.data?.owe ?? []).filter((a) => a.kind === "card").map((a) => a.id) : [];
+  const cards = useCards(cardIds);
+  const unclassified = useUnclassified(undefined, ids.includes("unclassified"));
   const people = usePeopleReport(want("people"));
   const spending = useHomeSpending(month, want("spending"));
   const networth = useNetWorthReport(want("networth"));
@@ -75,7 +78,7 @@ export function useCatalogData(list: readonly Widget[], month: string, all: bool
   const details = useAccountDetails([...new Set(list.filter((w) => w.id === "account" && w.ref).map((w) => w.ref!))]);
   const moves = useMonths(list.filter((w) => w.id === "category" && w.size === "m" && w.ref).map((w) => categoryMoves(month, w.ref!)));
   // Una consulta apagada sigue «pending» en TanStack: solo cuenta la que se pidió
-  const isPending = (want("accounts") && accounts.isPending) || loans.isPending || (want("people") && people.isPending)
+  const isPending = (want("accounts") && accounts.isPending) || loans.isPending || cards.isPending || (ids.includes("unclassified") && unclassified.isPending) || (want("people") && people.isPending)
     || (want("spending") && spending.isPending) || (want("networth") && networth.isPending) || (want("budget") && budget.isPending)
     || (want("categories") && (categories.isPending || expenses.isPending)) || (want("tags") && tags.isPending)
     || (period("month") && tagMonth.isPending) || (period("year") && tagYear.isPending) || details.isPending || moves.isPending
@@ -84,7 +87,8 @@ export function useCatalogData(list: readonly Widget[], month: string, all: bool
   return {
     isPending,
     data: {
-      accounts: accounts.data, people: people.data, loans: loans.data, spending: spending.data, networth: networth.data, budget: budget.data,
+      accounts: accounts.data, people: people.data, loans: loans.data, cards: cards.data,
+      unclassified: ids.includes("unclassified") ? unclassified.data : undefined, spending: spending.data, networth: networth.data, budget: budget.data,
       categories: categories.data, expenses: expenses.data, tags: tags.data,
       tagMonth: period("month") ? tagMonth.data : undefined, tagYear: period("year") ? tagYear.data : undefined,
       upcoming: want("upcoming") ? upcoming.data : undefined, frequent: want("frequent") ? frequent.data : undefined,
@@ -129,7 +133,7 @@ export function catalogHas(id: CatalogId, ctx: Ctx): boolean {
   const { d, h } = ctx;
   switch (id) {
     case "cards": return cardsOf(d).length > 0;
-    case "unclassified": return h.unclassified > 0;
+    case "unclassified": return true;                                   // con cero dice «Todo clasificado»
     case "people": return !!d.people && (!isZero(d.people.owes_me) || !isZero(d.people.i_owe));
     case "loans": return loansOf(d).length > 0;
     case "compare": return !!d.spending && (!isZero(d.spending.expense) || !isZero(d.spending.previous));
@@ -162,61 +166,98 @@ export function CatalogBody({ id, size, ctx }: { id: CatalogId; size: Size; ctx:
 }
 
 
-/** Cuándo se paga, en pastilla ámbar si ya está cerca (con el aviso de Pendientes). */
+/** Cuándo se paga, en pastilla: ámbar si ya está cerca (con el aviso de Pendientes) o si falta la fecha. */
 function Due({ iso, noticeDays }: { iso: string | null | undefined; noticeDays: number }) {
   if (!iso) return <Chip tone="attention">Sin fecha de pago</Chip>;
   const n = daysUntil(iso, todayISO());
-  const when = n < 0 ? `${shortDate(iso)}, ya pasó` : n === 0 ? "Es hoy" : n === 1 ? "Mañana" : `${shortDate(iso)}, en ${n} días`;
-  if (n <= noticeDays) return <Chip tone="attention">{when}</Chip>;
-  return <span className="text-caption text-muted-foreground">{shortDate(iso)}</span>;
+  const when = n < 0 ? `${shortDate(iso)}, ya pasó` : n === 0 ? "Pagas hoy" : n === 1 ? "Pagas mañana" : `Pagas el ${shortDate(iso)}`;
+  return <Chip tone={n <= noticeDays ? "attention" : "muted"}>{when}</Chip>;
 }
 
-// --- El día a día --------------------------------------------------------------------------------
+/** Cuánto de la línea usa una tarjeta (de su detalle), en por ciento; null si no tiene línea. */
+function lineOf(ctx: Ctx, id: number) {
+  const c = ctx.d.cards.find((x) => x.account.id === id);
+  if (!c || Number(c.credit_limit) <= 0) return null;
+  const percent = Math.min(100, Math.max(0, Math.round((Number(c.used) / Number(c.credit_limit)) * 100)));
+  return { percent, available: c.available, currency: c.limit_currency };
+}
 
+/** Mis tarjetas (boceto Caso39, 1A): cada tarjeta es un bloque con lo que pagas y cuándo, y una barra de
+ *  cuánto de la línea usas; en grande, también cuánto te queda. */
 function Cards({ ctx, size }: { ctx: Ctx; size: Size }) {
-  const { amount, noticeDays } = ctx;
+  const { amount, noticeDays, hidden } = ctx;
   const cards = cardsOf(ctx.d);
   const toPay = (c: (typeof cards)[number]) => c.card?.to_pay ?? [];
+  const bar = (line: ReturnType<typeof lineOf>, name: string) => line && (
+    <ProgressBar value={hidden ? 0 : line.percent} max={100} label={hidden ? `Barra de la línea de ${name}` : `${name} usa el ${line.percent} % de su línea`} />
+  );
   if (size === "s") {
     const c = cards.find((x) => toPay(x).length > 0) ?? cards[0]!;
-    const first = toPay(c)[0];
+    const [first, ...rest] = toPay(c);
+    const line = lineOf(ctx, c.id);
+    const due = c.card?.date_due;
     return (
       <Link to={`/tarjetas/${c.id}`} className={SMALL}>
         <span className={LABEL}>Mis tarjetas</span>
-        <span className="truncate text-caption text-muted-foreground">{c.name}</span>
         <span className="text-amount-xl">{first ? ctx.big(first.amount, first.currency) : "Nada por pagar"}</span>
-        {first && <span className="self-start"><Due iso={c.card?.date_due} noticeDays={noticeDays} /></span>}
+        <span className="truncate text-caption text-muted-foreground">{first && due ? `${c.name}, el ${shortDate(due)}` : c.name}</span>
+        {rest.length > 0 && <span className="sr-only">Y {rest.map((p) => ctx.amount(p.amount, p.currency)).join(" y ")}</span>}
+        {line && <span className="mt-auto flex flex-col gap-1">{bar(line, c.name)}<span className="text-caption text-muted-foreground tabular-nums">Usas {hidden ? "••" : line.percent} %</span></span>}
       </Link>
     );
   }
   return (
     <section aria-label="Mis tarjetas" className={cn(CARD, "flex-1")}>
       <Heading label="Mis tarjetas" to="/cuentas" link="Ver cuentas" />
-      <FitRows>{cards.slice(0, size === "l" ? 6 : 3).map((c) => (
-        <Link key={c.id} to={`/tarjetas/${c.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
-          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
-            <span className="max-w-full truncate font-semibold">{c.name}</span>
-            {toPay(c).length > 0 ? <Due iso={c.card?.date_due} noticeDays={noticeDays} /> : <span className="text-caption text-muted-foreground">Nada por pagar</span>}
-            {size === "l" && c.balances.length > 0 && (
-              <Facts items={[["Debes en total", c.balances.map((b) => amount(b.amount.replace("-", ""), b.currency)).join(" y ")]]} />
+      <FitRows>{cards.slice(0, size === "l" ? 6 : 3).map((c) => {
+        const [first, ...rest] = toPay(c);
+        const line = lineOf(ctx, c.id);
+        return (
+          <Link key={c.id} to={`/tarjetas/${c.id}`} className="flex flex-col gap-1 border-b border-border py-2">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate font-semibold">{c.name}</span>
+              <span className="text-amount whitespace-nowrap">{first ? amount(first.amount, first.currency) : "Nada por pagar"}</span>
+            </span>
+            <span className="flex items-center justify-between gap-3">
+              {first ? <Due iso={c.card?.date_due} noticeDays={noticeDays} /> : <span />}
+              {line && <span className="text-caption text-muted-foreground tabular-nums">Usas {hidden ? "••" : line.percent} %</span>}
+            </span>
+            {bar(line, c.name)}
+            {size === "l" && (rest.length > 0 || line) && (
+              <span className="text-caption text-muted-foreground tabular-nums">
+                {rest.length > 0 && `Y ${rest.map((p) => amount(p.amount, p.currency)).join(" y ")}. `}
+                {line && `Te quedan ${amount(line.available, line.currency)} de línea.`}
+              </span>
             )}
-          </span>
-          <span className="flex flex-none flex-col items-end">
-            {toPay(c).map((p) => <span key={p.currency} className="text-amount whitespace-nowrap">{amount(p.amount, p.currency)}</span>)}
-          </span>
-        </Link>
-      ))}</FitRows>
+          </Link>
+        );
+      })}</FitRows>
     </section>
   );
 }
 
-function Unclassified({ ctx: { h } }: { ctx: Ctx }) {
+/** Por clasificar (boceto Caso39): cuántos, desde cuándo esperan y «Clasificar» a la vista; con cero, lo
+ *  celebra en vez de desaparecer. */
+function Unclassified({ ctx: { h, d } }: { ctx: Ctx }) {
+  if (h.unclassified === 0) {
+    return (
+      <Link to="/por-clasificar" className={SMALL}>
+        <span className={LABEL}>Por clasificar</span>
+        <Icon name="task_alt" className="text-income" />
+        <span className="font-semibold">Todo clasificado</span>
+        <span className="text-caption text-muted-foreground">No hay nada del banco esperando.</span>
+      </Link>
+    );
+  }
+  const oldest = (d.unclassified ?? []).reduce<string | null>((min, x) => (min === null || x.date < min ? x.date : min), null);
   return (
     <Link to="/por-clasificar" className={SMALL}>
       <span className={LABEL}>Por clasificar</span>
       <span className="text-amount-xl">{h.unclassified}</span>
-      <span className="text-caption text-muted-foreground">
-        {h.unclassified === 1 ? "Un movimiento del banco espera" : "Movimientos del banco esperan"} que digas en qué fue{h.unclassified === 1 ? "" : "ron"}.
+      <span className="text-caption text-muted-foreground">del banco</span>
+      <span className="mt-auto flex flex-col">
+        {oldest && <span className="text-caption text-muted-foreground">Desde el {shortDate(oldest)}</span>}
+        <span className="flex items-center gap-1 font-semibold">Clasificar<Icon name="arrow_forward" size="sm" /></span>
       </span>
     </Link>
   );

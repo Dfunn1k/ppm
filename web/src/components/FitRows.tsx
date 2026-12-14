@@ -20,3 +20,15 @@ export function FitRows({ className, children }: { className?: string; children:
   });
   return <div ref={box} className={cn("fit-rows", className)}>{children}</div>;
 }
+
+/** Una fila de una lista agrupada (boceto Caso39): si empieza un grupo, su nombre va arriba, en el mismo
+ *  bloque que la fila, así `FitRows` nunca deja un nombre de grupo sin nada debajo. */
+export function Grouped({ label, children }: { label?: string | null; children: ReactNode }) {
+  if (!label) return <>{children}</>;
+  return (
+    <div className="flex flex-col">
+      <h3 className="pt-3 text-label text-muted-foreground">{label}</h3>
+      {children}
+    </div>
+  );
+}

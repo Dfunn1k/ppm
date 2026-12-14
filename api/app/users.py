@@ -37,7 +37,7 @@ class ShortcutError(PPMError):
 # l = grande (2×2) y xl = panorámico (4×2, en la computadora; en el celular se ve como grande).
 # El catálogo (boceto Caso33, 10-dic) suma los de la tanda 1: los que usan datos que PPM ya calcula.
 WIDGETS: dict[str, tuple[str, ...]] = {
-    "pending": ("m", "l", "xl"), "budget": ("s", "m"), "saved": ("s", "m"),
+    "pending": ("s", "m", "l", "xl"), "budget": ("s", "m"), "saved": ("s", "m"),
     "spending": ("m", "l", "xl"), "accounts": ("m", "l", "xl"), "recent": ("m", "l", "xl"),
     # El día a día
     "cards": ("s", "m", "l", "xl"), "unclassified": ("s",),

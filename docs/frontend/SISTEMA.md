@@ -292,6 +292,8 @@ Las variantes se arman con `cva`, que ya está instalado. **Nuevo** = hoy no exi
 | **`LineField`, `SheetSelect`, `DateField`, `PersonPicker`, `RateField`** (Ajustar) | Los campos de línea (decisión A) | 44 de alto mínimo; foco en su línea (`line-field`, en el campo o en la caja que lo envuelve) | PersonPicker con su foco distinto |
 | **`ArchiveSheet`** (Mover) | Confirmar archivar o borrar | — | 2 copias (cuenta y tarjeta) |
 | **`FitRows`** (nuevo, 14-dic; boceto Caso38) | Las filas de un widget del Inicio: se ven solo las que caben enteras en su celda | `className` para su borde | La fila cortada a la mitad. La que no cabe pasa a una columna fuera de la vista (`fit-rows` en `styles.css`) y queda `inert`: sin foco ni lector |
+| **`DateTile`** (nuevo, 14-dic; boceto Caso39) | La hojita de calendario a la izquierda de una fila: el día y el mes | `iso` | El círculo con ícono cuando lo que importa de la fila es su fecha (Lo que viene). Es decorativa: la fecha la dice el texto |
+| **`Grouped`** (en `FitRows.tsx`, 14-dic; boceto Caso39) | Una fila de una lista agrupada de un widget, con el nombre del grupo arriba si lo empieza | `label` | El nombre de grupo suelto dentro de `FitRows`, que podía quedar sin filas debajo |
 
 **Se documentan como están**, porque ya se usan bien:
 - `Sheet` y `OptionList`;

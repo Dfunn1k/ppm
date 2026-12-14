@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 import type {
-  BudgetMonth, Categories, CategoryReport, Frequent, Home, HomeShared, HomeSpending, HomeUpcoming, Loan, NetWorthReport, Overview,
-  PeopleReport, Tag, TagReport,
+  BudgetMonth, CardDetail, Categories, CategoryReport, Frequent, Home, HomeShared, HomeSpending, HomeUpcoming, Loan, NetWorthReport, Overview,
+  PeopleReport, Tag, TagReport, Unclassified,
 } from "@/api/hooks";
 import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { cn } from "@/lib/utils";
@@ -20,16 +20,21 @@ export function Heading({ label, to, link }: { label: string; to: string; link: 
   return <SectionHeading action={<SectionAction to={to} className="underline">{link}</SectionAction>}>{label}</SectionHeading>;
 }
 
-export type PendingItem = { key: string; to: string; title: string; amounts: string[]; caption: ReactNode; late: boolean; date: string };
+export type PendingItem = {
+  key: string; to: string; title: string; amounts: string[]; caption: ReactNode; late: boolean; date: string;
+  icon: string; section: "late" | "today" | "soon";
+  /** Puede esperar («Cuando puedas»): lo que hay que clasificar y lo de los próximos días. */
+  later: boolean;
+};
 
 /** Los datos de los widgets del catálogo: cada uno llega solo si un widget que lo usa está puesto. */
 export type CatalogData = {
-  accounts?: Overview; people?: PeopleReport; loans: Loan[]; spending?: HomeSpending;
+  accounts?: Overview; people?: PeopleReport; loans: Loan[]; cards: CardDetail[]; spending?: HomeSpending;
   networth?: NetWorthReport; budget?: BudgetMonth;
   // Los que eliges (tanda 2): las listas de dónde se elige y lo gastado en el mes (y en el año)
   categories?: Categories; expenses?: CategoryReport; tags?: Tag[]; tagMonth?: TagReport; tagYear?: TagReport;
   // Los que piden una consulta nueva (tanda 3)
-  upcoming?: HomeUpcoming; calendarWeeks?: HomeUpcoming; calendarMonth?: HomeUpcoming; frequent?: Frequent[]; shared?: HomeShared;
+  upcoming?: HomeUpcoming; unclassified?: Unclassified[]; calendarWeeks?: HomeUpcoming; calendarMonth?: HomeUpcoming; frequent?: Frequent[]; shared?: HomeShared;
 };
 
 export type Ctx = {

@@ -7,7 +7,9 @@ import { Amount } from "./Amount";
 import { Avatar } from "./Avatar";
 import { Button, IconButton } from "./Button";
 import { Chip, FilterChip } from "./Chip";
-import { FitRows } from "./FitRows";
+import { DateTile } from "./DateTile";
+import { FitRows, Grouped } from "./FitRows";
+import { MoveAmount } from "./MoveBits";
 import { PageHeader } from "./PageHeader";
 import { ProgressBar } from "./ProgressBar";
 import { Row } from "./Row";
@@ -143,4 +145,33 @@ test("FitRows: la fila que no cabe (se fue a la columna de afuera) queda inerte;
   expect(screen.getByText("Afuera").inert).toBe(true);
   left.mockRestore();
   vi.unstubAllGlobals();
+});
+
+test("DateTile: el día y el mes, decorativa (la fecha la dice el texto de la fila)", () => {
+  const { container } = render(<DateTile iso="2026-12-05" />);
+  const tile = container.firstElementChild!;
+  expect(tile.getAttribute("aria-hidden")).toBe("true");
+  expect(tile.textContent).toBe("5dic");
+});
+
+test("MoveAmount plain: sin flecha, la salida en tinta y la entrada en verde; el lector dice cuál es", () => {
+  const move = { kind: "expense", incoming: null, currency: "PEN", amount: "-18.50" } as Parameters<typeof MoveAmount>[0]["move"];
+  const { container, rerender } = render(<MoveAmount move={move} base="PEN" lang="es-PE" plain />);
+  expect(container.querySelector(".icon")).toBeNull();
+  expect(container.firstElementChild!.className).not.toContain("text-expense");
+  expect(screen.getByText(/Salió S\/ 18.50/)).toBeTruthy();
+  rerender(<MoveAmount move={{ ...move, kind: "income", amount: "5.00" }} base="PEN" lang="es-PE" plain />);
+  expect(container.firstElementChild!.className).toContain("text-income");
+  rerender(<MoveAmount move={move} base="PEN" lang="es-PE" />);
+  expect(container.firstElementChild!.className).toContain("text-expense");
+});
+
+test("Grouped: con nombre, el grupo es un h3 en el mismo bloque que su fila; sin nombre, solo la fila", () => {
+  const { container, rerender } = render(<Grouped label="Hoy"><a href="/x">Taxi</a></Grouped>);
+  const block = container.firstElementChild!;
+  expect(block.querySelector("h3")!.textContent).toBe("Hoy");
+  expect(block.querySelector("a")!.textContent).toBe("Taxi");
+  rerender(<Grouped label={null}><a href="/x">Taxi</a></Grouped>);
+  expect(container.querySelector("h3")).toBeNull();
+  expect(container.firstElementChild!.tagName).toBe("A");
 });

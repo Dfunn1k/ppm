@@ -236,12 +236,17 @@ test("los que piden una consulta: lo que viene, el calendario, registrar rápido
   await page.request.post("/api/moves", { data: { kind: "expense", account_id: efectivo, amount: "80.00", ref: "Pollada", date: iso(0),
     splits: [{ category_id: cat("Restaurantes y delivery"), amount: "40.00" }, { partner_id: luis, amount: "40.00" }] } });
   await page.request.patch("/api/me", { data: { home_layout: [
-    { id: "upcoming", size: "m" }, { id: "calendar", size: "m" }, { id: "quick", size: "m" }, { id: "shared", size: "m" }] } });
+    { id: "upcoming", size: "l" }, { id: "calendar", size: "m" }, { id: "quick", size: "m" }, { id: "shared", size: "m" }] } });
   await page.goto("/inicio");
 
   const viene = page.getByRole("region", { name: "Lo que viene" });
   await expect(viene.getByRole("link", { name: /Netflix/ })).toHaveAttribute("href", `/recurrentes/${rec.id}`);
   await expect(viene).toContainText("− 44.90");
+  // En grande (boceto Caso39): la hojita con el día, cuánto falta, el grupo y lo neto de los 30 días
+  await expect(viene.getByRole("heading", { name: "Esta semana" })).toBeVisible();
+  await expect(viene.getByRole("link", { name: /Netflix/ })).toContainText(`${Number(iso(5).slice(8))}`);
+  await expect(viene.getByRole("link", { name: /Netflix/ })).toContainText("En 5 días");
+  await expect(viene).toContainText(/Todo hasta el \d+ \w+− S\/ 44\.90/);
   // El calendario: el día de Netflix tiene algo; al tocarlo, se abre en una hoja (en el celular no cabe abajo)
   const cal = page.getByRole("region", { name: "Calendario del mes" });
   await cal.getByRole("button", { name: new RegExp(`^\\S+ ${Number(iso(5).slice(8))} de .*: 1 cosa`) }).click();
@@ -277,6 +282,7 @@ test("con el widget Por clasificar, Pendientes no lo repite", async ({ page }) =
   await page.reload();
   const widget = page.getByRole("link", { name: /^Por clasificar/ });
   await expect(widget).toContainText("1");
+  await expect(widget).toContainText(/Desde el \d+ \w+Clasificar/);
   await widget.click();
   await expect(page).toHaveURL("/por-clasificar");
   await page.goBack();
