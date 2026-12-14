@@ -339,7 +339,6 @@ test("en el celular, mantener presionado un widget entra a Editar y lo toma; un 
   await page.request.patch("/api/me", { data: { home_layout: [{ id: "saved", size: "s" }, { id: "age", size: "s" }, { id: "recent", size: "m" }] } });
   await page.goto("/inicio");
   const mayo = (await page.getByRole("region", { name: "Para mayo" }).boundingBox())!;
-  const reciente = (await page.getByRole("region", { name: "Últimos movimientos" }).boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
@@ -348,6 +347,9 @@ test("en el celular, mantener presionado un widget entra a Editar y lo toma; un 
   await touch("touchStart", x, y);
   await page.waitForTimeout(700);                                                    // medio segundo, y un poco más
   await expect(page).toHaveURL(/editar=1/);
+  // Arriba apareció la barra de Editar: lo de abajo se acomoda, y se mide donde quedó
+  await page.waitForTimeout(300);
+  const reciente = (await page.locator('[data-widget="recent"]').boundingBox())!;
   // Sin soltar: lo lleva sobre Últimos movimientos
   for (let k = 1; k <= 10; k++) await touch("touchMove", x, y + ((reciente.y + reciente.height / 2 - y) * k) / 10);
   await page.waitForTimeout(300);

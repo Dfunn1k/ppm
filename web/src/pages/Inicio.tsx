@@ -130,10 +130,13 @@ export function Inicio() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:max-w-7xl lg:px-10 lg:pt-10">
       {editing && <EditBar onAdd={() => setGallery(true)} onDone={() => setEditing(false)} />}
+      {/* La barra flota arriba: este espacio, de su mismo alto, evita que tape tus montos */}
+      {editing && <div aria-hidden="true" className="pt-safe-top"><div className="h-14" /></div>}
       <Top ctx={ctx} name={me.name} onPick={() => setPicking(true)} onHide={() => update.mutate({ ui_private: !hidden })}
         onEdit={() => setEditing(true)} editing={editing} notice={notice} />
       {editing && update.error && <div className="mt-3"><ErrorAlert>{update.error.message}</ErrorAlert></div>}
       <div className="mt-5 lg:mt-6">
+        {editing && <p className="mb-3 text-caption text-muted-foreground">Arrastra un widget para moverlo. Estira su esquina para cambiarle el tamaño, o tócala para ver más.</p>}
         {/* Celdas cuadradas (boceto Caso38): cada widget mide lo que su tamaño; en Editar, se mueve ahí mismo */}
         <Board layout={layout} editing={editing} has={has} nameOf={nameOf} onEnterEdit={() => setEditing(true)} onSave={save}
           onRemove={(w) => edit.remove(w)} onMenu={(w) => setMenu(widgetKey(w))}
@@ -528,25 +531,23 @@ type Edit = {
 };
 
 /** Editar en el mismo Inicio (boceto Caso38, parte 2): arriba, fija, «Agregar», el título y «Listo». Cada
- *  cambio se guarda solo; «Listo» solo sale. */
+ *  cambio se guarda solo; «Listo» solo sale. Mide 56 px; la página le deja ese espacio y la ayuda va
+ *  arriba de los widgets (14-dic, opción 1B). */
 function EditBar({ onAdd, onDone }: { onAdd: () => void; onDone: () => void }) {
   // Lo que recibe el foco con Tab no queda tapado por la barra: la página deja su alto libre arriba
   useEffect(() => {
     const html = document.documentElement;
-    html.style.scrollPaddingTop = "8rem";
+    html.style.scrollPaddingTop = "5rem";
     return () => { html.style.scrollPaddingTop = ""; };
   }, []);
   return (
     <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} transition={{ type: "spring", duration: 0.22, bounce: 0 }}
       className="pt-safe-top fixed inset-x-0 top-0 z-nav border-b border-border bg-background md:left-rail">
-      <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-2 md:max-w-160 lg:max-w-7xl lg:px-10">
+      <div className="mx-auto flex h-14 max-w-md items-center gap-3 px-4 md:max-w-160 lg:max-w-7xl lg:px-10">
         <Button variant="secondary" size="sm" start="add" className="w-auto flex-none" data-add-open onClick={onAdd}>Agregar</Button>
         <h1 className="min-w-0 flex-1 truncate text-center font-semibold">Editar el Inicio</h1>
         <Button size="sm" icon={false} className="w-auto flex-none justify-center" onClick={onDone}>Listo</Button>
       </div>
-      <p className="mx-auto max-w-md px-4 pb-2 text-center text-caption text-muted-foreground md:max-w-160 lg:max-w-7xl">
-        Arrastra un widget para moverlo. Estira su esquina para cambiarle el tamaño, o tócala para ver más.
-      </p>
     </motion.div>
   );
 }

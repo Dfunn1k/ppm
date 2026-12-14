@@ -83,3 +83,18 @@ export function missing(list: readonly Widget[]): WidgetId[] {
   const shown = new Set(list.map((w) => w.id));
   return (Object.keys(WIDGETS) as WidgetId[]).filter((id) => isChosen(id) || !shown.has(id));
 }
+
+/** Un cambio de lugar mientras se arrastra: cuándo, cómo quedaba antes y dónde iba el puntero. */
+export type Swap = { at: number; before: string; x: number; y: number };
+
+/** Si un cambio de lugar al arrastrar va (y la historia nueva) o no (`null`). Al moverse, la cuadrícula se
+ *  reacomoda y el puntero puede quedar sobre otro widget, que lo devuelve, y así sin fin (14-dic: la
+ *  página se caía al arrastrar uno chico entre dos grandes). Un cambio que deshace el anterior espera a
+ *  que el puntero se mueva de verdad (32 px), y nunca hay más de 4 en 400 ms. */
+export function letSwap(history: Swap[], before: string, next: string, at: number, x: number, y: number): Swap[] | null {
+  const recent = history.filter((s) => at - s.at < 400);
+  const last = recent.at(-1);
+  if (last && next === last.before && Math.hypot(x - last.x, y - last.y) < 32) return null;
+  if (recent.length >= 4) return null;
+  return [...recent, { at, before, x, y }];
+}
