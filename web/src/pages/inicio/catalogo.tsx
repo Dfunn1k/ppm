@@ -270,7 +270,15 @@ function People({ ctx, size }: { ctx: Ctx; size: Size }) {
   const p = ctx.d.people!;
   const totals = <Facts items={[!isZero(p.owes_me) && ["Te deben", money(p.owes_me)], !isZero(p.i_owe) && ["Debes", money(p.i_owe)]]} />;
   if (size === "s") {
-    return <Link to="/personas" className={SMALL}><span className={LABEL}>Personas</span>{totals}</Link>;
+    const owed = !isZero(p.owes_me);
+    return (
+      <Link to="/personas" className={SMALL}>
+        <span className={LABEL}>Personas</span>
+        <span className={cn("text-amount-xl", owed && "text-income")}>{ctx.big(owed ? p.owes_me : p.i_owe)}</span>
+        <span className="text-caption text-muted-foreground">{owed ? "te deben" : "debes"}</span>
+        {owed && !isZero(p.i_owe) && <span className="mt-auto text-caption tabular-nums">Debes {money(p.i_owe)}</span>}
+      </Link>
+    );
   }
   const rows = [
     ...p.debtors.map((x) => ({ id: x.partner_id, name: x.name, amount: x.amount, days: x.oldest_days, late: x.overdue, owes: true })),
@@ -308,12 +316,16 @@ function LoanBlock({ ctx: { amount }, loan: l, title }: { ctx: Ctx; loan: Catalo
       <span className="flex items-baseline justify-between gap-2">
         <span className="flex min-w-0 flex-col">
           <span className={cn("truncate", title ? "text-label text-muted-foreground" : "font-semibold")}>{l.name}</span>
-          {l.next && <span className="text-caption text-muted-foreground">Cuota {l.paid_count + 1} el {shortDate(l.next.occurrence)}</span>}
+          <span className="text-caption text-muted-foreground tabular-nums">{label}. Te falta {amount(l.debt, l.currency)}</span>
         </span>
-        {l.next && <span className="flex-none text-amount whitespace-nowrap">{amount(l.next.total, l.currency)}</span>}
+        {l.next && (
+          <span className="flex flex-none flex-col items-end">
+            <span className="text-amount whitespace-nowrap">{amount(l.next.total, l.currency)}</span>
+            <span className="text-caption text-muted-foreground whitespace-nowrap">el {shortDate(l.next.occurrence)}</span>
+          </span>
+        )}
       </span>
       <LoanProgress paid={l.paid_count} total={total} progress={progress} label={label} />
-      <span className="text-caption text-muted-foreground tabular-nums">{label}. Te falta {amount(l.debt, l.currency)}</span>
     </Link>
   );
 }
@@ -326,9 +338,9 @@ function Loans({ ctx, size }: { ctx: Ctx; size: Size }) {
     const progress = Number(l.start_debt) > 0 ? Math.min(100, Math.round((1 - Number(l.debt) / Number(l.start_debt)) * 100)) : 0;
     return (
       <Link to={`/prestamos/${l.account_id}`} className={SMALL}>
-        <span className={cn(LABEL, "truncate")}>{l.name}</span>
+        <span className={LABEL}>Te falta</span>
         <span className="text-amount-xl">{ctx.big(l.debt, l.currency)}</span>
-        <span className="text-caption text-muted-foreground">Te falta</span>
+        <span className="truncate text-caption text-muted-foreground">{l.name}</span>
         <LoanProgress paid={l.paid_count} total={total} progress={progress} label={`${l.paid_count} de ${total} cuotas`} />
         <span className="text-caption text-muted-foreground">{l.paid_count} de {total} cuotas</span>
       </Link>
@@ -560,6 +572,7 @@ function NetWorth({ ctx: { d, money, hidden }, large }: { ctx: Ctx; large: boole
   return (
     <Link to="/mas/reportes/patrimonio" className={cn(CARD, "flex-1 gap-2")}>
       <span className={LABEL}>Tu patrimonio en el año</span>
+      {large && <span className="text-amount-xl">{money(n.today)}</span>}
       {!hidden && <Line values={n.months.map((p) => Number(p.amount))} />}
       <span className={cn("flex items-center gap-0.5 text-caption font-semibold tabular-nums", up ? "text-income" : "text-expense")}>
         <Icon name={up ? "north_east" : "south_east"} size="sm" />
@@ -568,12 +581,13 @@ function NetWorth({ ctx: { d, money, hidden }, large }: { ctx: Ctx; large: boole
       {large && (
         <div className="mt-1 flex min-h-0 flex-1 flex-col">
           <FitRows>{n.have.filter((p) => !isZero(p.amount)).map((p) => (
-            <span key={p.key} className="flex min-h-row-sm items-center justify-between gap-2 border-b border-border">
+            <span key={p.key} className="flex min-h-control items-center justify-between gap-2 border-b border-border">
               <span className="truncate">{NET_PARTS[p.key]?.label ?? p.key}</span><span className="text-amount whitespace-nowrap">{money(p.amount)}</span>
             </span>
           ))}</FitRows>
+          {/* Lo que debes va siempre, abajo: es lo que resta */}
           {!isZero(n.owe) && (
-            <span className="flex min-h-row-sm items-center justify-between gap-2">
+            <span className="flex min-h-control items-center justify-between gap-2 border-t-2 border-border">
               <span>Debes</span><span className="text-amount whitespace-nowrap text-expense">− {money(n.owe.replace("-", ""))}</span>
             </span>
           )}
@@ -589,8 +603,16 @@ function Dollar({ ctx: { d, h, amount, money }, small }: { ctx: Ctx; small: bool
   const held = h.foreign.find((f) => f.currency === r.currency);
   const gain = d.networth?.foreign.find((f) => f.currency === r.currency);
   const diff = gain ? subtract(gain.today, gain.book) : null;
+  const facts = held && (
+    <Facts items={[
+      [`Tus ${CURRENCY_NAME[held.currency] ?? held.currency}`, amount(held.amount, held.currency)],
+      ["Son", money(multiply(held.amount, held.rate))],
+      diff !== null && !isZero(diff) && ["Por el cambio", `${isNegative(diff) ? "−" : "+"} ${money(diff.replace("-", ""))}`],
+    ]} className="flex-col" />
+  );
   return (
-    <Link to="/mas/tipo-de-cambio" className={SMALL}>
+    <Link to="/mas/tipo-de-cambio" className={cn(SMALL, !small && held && "@2xs:grid @2xs:grid-cols-2 @2xs:gap-x-4")}>
+      <span className="flex min-w-0 flex-col gap-2">
       <span className={LABEL}>{name}, SUNAT</span>
       <span className="grid grid-cols-2 gap-2">
         <span className="flex flex-col"><span className="text-caption text-muted-foreground">Compra</span><span className="text-amount-lg">{rateText(r.buy)}</span></span>
@@ -599,13 +621,9 @@ function Dollar({ ctx: { d, h, amount, money }, small }: { ctx: Ctx; small: bool
       <span className={cn("text-caption", r.stale ? "font-semibold text-attention" : "text-muted-foreground")}>
         {r.date === todayISO() ? "De hoy" : `Del ${shortDate(r.date)}`}
       </span>
-      {!small && held && (
-        <FitRows><Facts className="border-t border-border pt-2" items={[
-          [`Tus ${CURRENCY_NAME[held.currency] ?? held.currency}`, amount(held.amount, held.currency)],
-          ["Son", money(multiply(held.amount, held.rate))],
-          diff !== null && !isZero(diff) && ["Por el cambio", `${isNegative(diff) ? "−" : "+"} ${money(diff.replace("-", ""))}`],
-        ]} /></FitRows>
-      )}
+      </span>
+      {/* Las dos columnas, solo si el Inicio tiene dos por fila (a 280 px va una y no caben) */}
+      {!small && held && <span className="hidden min-w-0 border-l border-border pl-4 @2xs:block">{facts}</span>}
     </Link>
   );
 }
@@ -616,16 +634,15 @@ function Age({ ctx: { d } }: { ctx: Ctx }) {
     <Link to="/presupuesto" className={SMALL}>
       <span className={LABEL}>Edad del dinero</span>
       <span className="text-amount-xl">{days === 1 ? "1 día" : `${days} días`}</span>
-      <span className="text-caption text-muted-foreground">
-        Lo que gastas llegó hace {days === 1 ? "1 día" : `${days} días`}.{days >= 30 ? " Vives con la plata del mes pasado: tienes colchón." : ""}
-      </span>
+      <span className="text-caption text-muted-foreground">Lo que gastas llegó hace {days === 1 ? "1 día" : `${days} días`}.</span>
+      {days >= 30 && <Chip tone="income" className="mt-auto self-start">Tienes colchón</Chip>}
     </Link>
   );
 }
 
 const SHADES = ["bg-foreground", "bg-primary", "bg-trigo", "bg-muted-foreground"] as const;
 
-function Where({ ctx: { d, hidden } }: { ctx: Ctx }) {
+function Where({ ctx: { d, hidden, money } }: { ctx: Ctx }) {
   const list = moneyAccounts(d);
   const total = list.reduce((s, a) => s + Number(a.base_total), 0);
   const top = list.slice(0, 3);
@@ -645,7 +662,8 @@ function Where({ ctx: { d, hidden } }: { ctx: Ctx }) {
           <span key={p.key} aria-hidden="true" className="flex items-center gap-2 border-b border-border py-2 last:border-b-0">
             <span className={cn("size-2.5 flex-none rounded-full", SHADES[i])} />
             <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            <span className="font-semibold tabular-nums">{hidden ? "••" : pct(p.value)} %</span>
+            <span className="flex-none text-caption text-muted-foreground tabular-nums">{money(String(p.value))}</span>
+            <span className="w-12 flex-none text-right font-semibold tabular-nums">{hidden ? "••" : pct(p.value)} %</span>
           </span>
         ))}
       </FitRows>

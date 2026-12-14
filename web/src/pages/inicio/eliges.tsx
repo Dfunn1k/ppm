@@ -8,7 +8,6 @@ import { catBg } from "@/components/Avatar";
 import { FitRows } from "@/components/FitRows";
 import { CategoryChip } from "@/components/CategorySheet";
 import type { Option } from "@/components/Sheet";
-import { MoveAmount, MoveIcon, MoveName } from "@/components/MoveBits";
 import { ProgressBar } from "@/components/ProgressBar";
 import { Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
@@ -82,6 +81,9 @@ export function ChosenBody({ w, size, ctx }: { w: Chosen; size: Size; ctx: Ctx }
   }
 }
 
+/** Una fila corta de una línea, para que en ancho entren dos debajo del número. */
+const SHORT = "flex min-h-7 items-center justify-between gap-3 border-t border-border text-caption";
+
 // --- Una categoría -------------------------------------------------------------------------------
 
 /** Lo gastado en la categoría (o el grupo) en el mes y, si tiene línea en tu presupuesto, de cuánto. */
@@ -103,15 +105,18 @@ function CategoryWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boole
     <>
       <span className="flex flex-wrap items-baseline gap-x-2">
         <span className={cn("text-amount-xl", over && "text-expense")}>{(small ? ctx.big : money)(used)}</span>
-        {planned !== null && <span className="text-caption text-muted-foreground tabular-nums">de {money(planned)}</span>}
+        {planned !== null ? <span className="text-caption text-muted-foreground tabular-nums">de {money(planned)}</span>
+          : !small && <span className="text-caption text-muted-foreground">en {monthWord(month)}</span>}
       </span>
       {planned !== null && (
         <ProgressBar value={Number(planned) > 0 ? Math.min(Math.max(Number(used) / Number(planned), 0), 1) : over ? 1 : 0}
           tone={over ? "expense" : "category"} color={c.color} label={`${c.name}: ${money(used)} de ${money(planned)}`} />
       )}
-      <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>
-        {planned === null ? `En ${monthWord(month)}` : over ? "Te pasaste del tope" : "De tu tope del mes"}
-      </span>
+      {(small || over) && (
+        <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>
+          {planned === null ? `En ${monthWord(month)}` : over ? "Te pasaste del tope" : "De tu tope del mes"}
+        </span>
+      )}
     </>
   );
   return (
@@ -121,14 +126,11 @@ function CategoryWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boole
         <span className={cn(LABEL, "truncate")}>{c.name}</span>
       </span>
       {amounts}
-      <FitRows>{!small && last.map((m) => (
-        <span key={m.id} className="flex min-h-row-sm items-center gap-3 border-t border-border">
-          <MoveIcon move={m} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <MoveName move={m} />
-            <span className="text-caption text-muted-foreground">{m.date === todayISO() ? "Hoy" : shortDate(m.date)}</span>
-          </span>
-          {ctx.hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={m} base={ctx.h.currency} lang={ctx.lang} />}
+      <FitRows className="mt-auto">{!small && last.map((m) => (
+        <span key={m.id} className={SHORT}>
+          <span className="min-w-0 flex-1 truncate">{m.ref || m.partner || c.name}</span>
+          <span className="flex-none text-muted-foreground">{m.date === todayISO() ? "hoy" : shortDate(m.date)}</span>
+          <span className="flex-none font-semibold tabular-nums">{ctx.hidden ? "••••" : money(m.amount)}</span>
         </span>
       ))}</FitRows>
     </Link>
@@ -154,14 +156,16 @@ function TagWidget({ id, year, ctx, small }: { id: number; year: boolean; ctx: C
         </span>
         <span className={cn(LABEL, "truncate")}>{t.name}</span>
       </span>
-      <span className="text-amount-xl">{(small ? ctx.big : money)(line?.amount ?? "0")}</span>
-      <span className="text-caption text-muted-foreground tabular-nums">
-        {when}, {count === 1 ? "1 movimiento" : `${count} movimientos`}
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-amount-xl">{(small ? ctx.big : money)(line?.amount ?? "0")}</span>
+        <span className="text-caption text-muted-foreground tabular-nums">
+          {small ? when : when.toLowerCase()}, {count === 1 ? "1 movimiento" : `${count} movimientos`}
+        </span>
       </span>
-      <FitRows>{!small && (line?.categories ?? []).slice(0, 3).map((k) => (
-        <span key={k.id} className="flex min-h-control items-center justify-between gap-2 border-t border-border">
+      <FitRows className="mt-auto">{!small && (line?.categories ?? []).slice(0, 3).map((k) => (
+        <span key={k.id} className={SHORT}>
           <span className="truncate">{k.name}</span>
-          <span className="flex-none tabular-nums">{money(k.amount)}</span>
+          <span className="flex-none font-semibold tabular-nums">{money(k.amount)}</span>
         </span>
       ))}</FitRows>
     </Link>
@@ -196,13 +200,11 @@ function AccountWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boolea
           {signed(change)} en {monthWord(thisMonth)}
         </span>
       )}
-      <FitRows>{!small && lines.slice(0, 2).map((l) => (
-        <span key={l.id} className="flex min-h-row-sm items-center gap-3 border-t border-border">
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-semibold">{l.counterpart ?? l.ref}</span>
-            <span className="text-caption text-muted-foreground">{l.date === todayISO() ? "Hoy" : shortDate(l.date)}</span>
-          </span>
-          <span className={cn("flex-none text-amount whitespace-nowrap", !isNegative(l.amount) && "text-income")}>
+      <FitRows className="mt-auto">{!small && lines.slice(0, 2).map((l) => (
+        <span key={l.id} className={SHORT}>
+          <span className="min-w-0 flex-1 truncate">{l.counterpart ?? l.ref}</span>
+          <span className="flex-none text-muted-foreground">{l.date === todayISO() ? "hoy" : shortDate(l.date)}</span>
+          <span className={cn("flex-none font-semibold whitespace-nowrap tabular-nums", !isNegative(l.amount) && "text-income")}>
             {signed(l.amount)}
           </span>
         </span>
