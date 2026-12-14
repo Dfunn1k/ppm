@@ -449,17 +449,32 @@ test("desde Gastos, una categoría abre Movimientos con la flecha que vuelve al 
   await expect(page.getByRole("button", { name: /Comida y bebida/ })).toHaveAttribute("aria-expanded", "true");
 });
 
-test("el Inicio en la computadora: 4 columnas y Editar al lado del mes", async ({ page }) => {
+test("el Inicio en la computadora: 6 celdas cuadradas por fila y Editar al lado del mes", async ({ page }) => {
   await readyUser(page);
   await page.goto("/inicio");
-  const mayo = await page.getByRole("region", { name: "Para mayo" }).boundingBox();
-  const recientes = await page.getByRole("region", { name: "Últimos movimientos" }).boundingBox();
-  expect(Math.abs(mayo!.width - recientes!.width)).toBeLessThan(2);       // sin presupuesto, Para mayo va como mediano
+  const mayo = (await page.getByRole("region", { name: "Para mayo" }).boundingBox())!;
+  const recientes = (await page.getByRole("region", { name: "Últimos movimientos" }).boundingBox())!;
+  const tiles = (await page.locator(".tile-grid").boundingBox())!;
+  expect(Math.abs(mayo.width - mayo.height)).toBeLessThan(2);                     // chico: una celda cuadrada
+  expect(Math.abs(6 * mayo.width + 5 * 16 - tiles.width)).toBeLessThan(3);        // 6 por fila a 1440 px
+  expect(Math.abs(recientes.width - (2 * mayo.width + 16))).toBeLessThan(2);       // ancho: dos celdas
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await expect(page).toHaveURL(/editar=1/);
   await expect(page.getByRole("heading", { name: "Editar el Inicio" })).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Tamaño de Para mayo" }).getByRole("radio", { name: "Chico" }).click();
+  await page.getByRole("radiogroup", { name: "Tamaño de Para mayo" }).getByRole("radio", { name: "Ancho" }).click();
   await page.getByRole("button", { name: "Listo" }).click();
   await expect(page).toHaveURL("/inicio");
-  await expect(page.getByRole("region", { name: "Para mayo" })).toContainText("Todavía no hay movimientos este mes.");   // chico, pero solo: como mediano
+  await expect(page.getByRole("region", { name: "Para mayo" })).toContainText("Todavía no hay movimientos este mes.");   // ancho: la frase entera
+});
+
+test("el calendario panorámico: lo del día va al lado del mes, sin hoja", async ({ page }) => {
+  await readyUser(page);
+  await page.request.patch("/api/me", { data: { home_layout: [{ id: "calendar", size: "xl" }] } });
+  await page.goto("/inicio");
+  const cal = page.getByRole("region", { name: "Calendario del mes" });
+  const dia = cal.getByRole("button", { name: /: nada$/ }).last();
+  await dia.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(dia).toHaveAttribute("aria-pressed", "true");
+  await expect(cal.getByText(/no viene nada\.$/)).toBeVisible();
 });

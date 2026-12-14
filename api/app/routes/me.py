@@ -26,7 +26,7 @@ WidgetId = Literal["pending", "budget", "saved", "spending", "accounts", "recent
                    "networth", "dollar", "age", "where",                              # el catálogo (Caso33)
                    "category", "tag", "account",                                      # los que eliges
                    "upcoming", "calendar", "quick", "shared"]                         # tanda 3
-WidgetSize = Literal["s", "m", "l"]      # chico, mediano, grande
+WidgetSize = Literal["s", "m", "l", "xl"]   # chico (1 celda), ancho (2), grande (2×2), panorámico (4×2)
 
 
 class WidgetOut(BaseModel):

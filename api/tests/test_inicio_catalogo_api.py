@@ -42,6 +42,11 @@ def test_los_widgets_del_catalogo_se_guardan_con_sus_tamanos(ana: Ana):
     assert (r.status_code, r.json()["detail"]) == (400, "El widget «unclassified» no viene en ese tamaño")
     r = ana.c.patch("/me", json={"home_layout": [{"id": "where", "size": "l"}]})
     assert r.status_code == 400
+    # El panorámico (boceto Caso38): solo en los que tienen grande
+    assert ana.c.patch("/me", json={"home_layout": [{"id": "networth", "size": "xl"}]}).json()["home_layout"] == [
+        {"id": "networth", "size": "xl"}]
+    r = ana.c.patch("/me", json={"home_layout": [{"id": "age", "size": "xl"}]})
+    assert (r.status_code, r.json()["detail"]) == (400, "El widget «age» no viene en ese tamaño")
     # El Inicio de siempre no cambia: los nuevos se agregan desde la galería
     assert [w["id"] for w in ana.c.patch("/me", json={"home_layout_reset": True}).json()["home_layout"]] == [
         "pending", "saved", "budget", "spending", "accounts", "recent"]

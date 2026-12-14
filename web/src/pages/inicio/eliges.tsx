@@ -5,13 +5,14 @@ import { Link } from "react-router";
 
 import { useAccount, useMonth } from "@/api/hooks";
 import { catBg } from "@/components/Avatar";
+import { FitRows } from "@/components/FitRows";
 import { CategoryChip } from "@/components/CategorySheet";
 import type { Option } from "@/components/Sheet";
 import { MoveAmount, MoveIcon, MoveName } from "@/components/MoveBits";
 import { ProgressBar } from "@/components/ProgressBar";
 import { Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
-import { type ChosenId, type Size, type Widget, WIDGETS } from "@/lib/homeLayout";
+import { type BodySize as Size, type ChosenId, type Widget, WIDGETS } from "@/lib/homeLayout";
 import { add, formatNumber, isNegative, isZero } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,7 @@ function CategoryWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boole
   const amounts = (
     <>
       <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className={cn("text-amount-xl", over && "text-expense")}>{money(used)}</span>
+        <span className={cn("text-amount-xl", over && "text-expense")}>{(small ? ctx.big : money)(used)}</span>
         {planned !== null && <span className="text-caption text-muted-foreground tabular-nums">de {money(planned)}</span>}
       </span>
       {planned !== null && (
@@ -120,7 +121,7 @@ function CategoryWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boole
         <span className={cn(LABEL, "truncate")}>{c.name}</span>
       </span>
       {amounts}
-      {!small && last.map((m) => (
+      <FitRows>{!small && last.map((m) => (
         <span key={m.id} className="flex min-h-row-sm items-center gap-3 border-t border-border">
           <MoveIcon move={m} />
           <span className="flex min-w-0 flex-1 flex-col">
@@ -129,14 +130,14 @@ function CategoryWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boole
           </span>
           {ctx.hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={m} base={ctx.h.currency} lang={ctx.lang} />}
         </span>
-      ))}
+      ))}</FitRows>
     </Link>
   );
 }
 
 // --- Una etiqueta --------------------------------------------------------------------------------
 
-/** Lo gastado con la etiqueta en el mes o el año y, en mediano, en qué categorías. */
+/** Lo gastado con la etiqueta en el mes o el año y, en ancho, en qué categorías. */
 function TagWidget({ id, year, ctx, small }: { id: number; year: boolean; ctx: Ctx; small: boolean }) {
   const { d, month, money } = ctx;
   const t = tagOf(d, id)!;
@@ -153,23 +154,23 @@ function TagWidget({ id, year, ctx, small }: { id: number; year: boolean; ctx: C
         </span>
         <span className={cn(LABEL, "truncate")}>{t.name}</span>
       </span>
-      <span className="text-amount-xl">{money(line?.amount ?? "0")}</span>
+      <span className="text-amount-xl">{(small ? ctx.big : money)(line?.amount ?? "0")}</span>
       <span className="text-caption text-muted-foreground tabular-nums">
         {when}, {count === 1 ? "1 movimiento" : `${count} movimientos`}
       </span>
-      {!small && (line?.categories ?? []).slice(0, 3).map((k) => (
+      <FitRows>{!small && (line?.categories ?? []).slice(0, 3).map((k) => (
         <span key={k.id} className="flex min-h-control items-center justify-between gap-2 border-t border-border">
           <span className="truncate">{k.name}</span>
           <span className="flex-none tabular-nums">{money(k.amount)}</span>
         </span>
-      ))}
+      ))}</FitRows>
     </Link>
   );
 }
 
 // --- Una cuenta ----------------------------------------------------------------------------------
 
-/** El saldo de una cuenta, cuánto cambió en el mes y, en mediano, sus últimos movimientos. */
+/** El saldo de una cuenta, cuánto cambió en el mes y, en ancho, sus últimos movimientos. */
 function AccountWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boolean }) {
   const { d, amount, hidden } = ctx;
   const a = accountOf(d, id)!;
@@ -188,14 +189,14 @@ function AccountWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boolea
     <Link to={`/cuentas/${id}`} className={small ? SMALL : cn(CARD, "flex-1 gap-2")}>
       <span className={cn(LABEL, "truncate")}>{a.name}</span>
       {/* En chico, un saldo de seis cifras no cabe en grande en media fila del celular */}
-      {balances.map((b) => <span key={b.currency} className={small ? "text-amount-lg" : "text-amount-xl"}>{amount(b.amount, b.currency)}</span>)}
+      {balances.map((b) => <span key={b.currency} className="text-amount-xl">{small ? ctx.big(b.amount, b.currency) : amount(b.amount, b.currency)}</span>)}
       {change !== null && !isZero(change) && (
         <span className={cn("flex items-center gap-0.5 text-caption font-semibold tabular-nums", isNegative(change) ? "text-expense" : "text-income")}>
           <Icon name={isNegative(change) ? "north_east" : "south_west"} size="sm" />
           {signed(change)} en {monthWord(thisMonth)}
         </span>
       )}
-      {!small && lines.slice(0, 2).map((l) => (
+      <FitRows>{!small && lines.slice(0, 2).map((l) => (
         <span key={l.id} className="flex min-h-row-sm items-center gap-3 border-t border-border">
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{l.counterpart ?? l.ref}</span>
@@ -205,7 +206,7 @@ function AccountWidget({ id, ctx, small }: { id: number; ctx: Ctx; small: boolea
             {signed(l.amount)}
           </span>
         </span>
-      ))}
+      ))}</FitRows>
     </Link>
   );
 }

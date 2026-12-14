@@ -32,24 +32,25 @@ class ShortcutError(PPMError):
     """Un atajo que no se puede guardar."""
 
 
-# Tu Inicio con widgets (0051): los widgets de debajo del saldo y los tamaños que ofrece cada uno
-# (s = chico, media fila; m = mediano, fila entera; l = grande, fila entera con el doble de filas).
+# Tu Inicio con widgets (0051): los widgets de debajo del saldo y los tamaños que ofrece cada uno. Desde el
+# Inicio nuevo (boceto Caso38, 14-dic) son celdas cuadradas: s = chico (1 celda), m = ancho (2 en una fila),
+# l = grande (2×2) y xl = panorámico (4×2, en la computadora; en el celular se ve como grande).
 # El catálogo (boceto Caso33, 10-dic) suma los de la tanda 1: los que usan datos que PPM ya calcula.
 WIDGETS: dict[str, tuple[str, ...]] = {
-    "pending": ("m", "l"), "budget": ("s", "m"), "saved": ("s", "m"),
-    "spending": ("m", "l"), "accounts": ("m", "l"), "recent": ("m", "l"),
+    "pending": ("m", "l", "xl"), "budget": ("s", "m"), "saved": ("s", "m"),
+    "spending": ("m", "l", "xl"), "accounts": ("m", "l", "xl"), "recent": ("m", "l", "xl"),
     # El día a día
-    "cards": ("s", "m", "l"), "unclassified": ("s",),
+    "cards": ("s", "m", "l", "xl"), "unclassified": ("s",),
     # Personas
-    "people": ("s", "m", "l"), "loans": ("s", "m", "l"),
+    "people": ("s", "m", "l", "xl"), "loans": ("s", "m", "l", "xl"),
     # El mes
-    "compare": ("s", "m"), "flow": ("s", "m"), "perday": ("s", "m"), "daily": ("m", "l"),
+    "compare": ("s", "m"), "flow": ("s", "m"), "perday": ("s", "m"), "daily": ("m", "l", "xl"),
     # Tu plata
-    "networth": ("m", "l"), "dollar": ("s", "m"), "age": ("s",), "where": ("m",),
+    "networth": ("m", "l", "xl"), "dollar": ("s", "m"), "age": ("s",), "where": ("m",),
     # Los que eliges (tanda 2): guardan cuál (ref) y se pueden poner varias veces, uno por cada cuál
     "category": ("s", "m"), "tag": ("s", "m"), "account": ("s", "m"),
     # Los que piden una consulta nueva (tanda 3)
-    "upcoming": ("m", "l"), "calendar": ("m", "l"), "quick": ("s", "m", "l"), "shared": ("s", "m"),
+    "upcoming": ("m", "l", "xl"), "calendar": ("m", "l", "xl"), "quick": ("s", "m", "l", "xl"), "shared": ("s", "m"),
 }
 CHOSEN = ("category", "tag", "account")
 PERIODS = ("month", "year")    # de una etiqueta: lo del mes o lo del año
@@ -58,7 +59,7 @@ PERIODS = ("month", "year")    # de una etiqueta: lo del mes o lo del año
 @dataclass(frozen=True)
 class Widget:
     id: str                   # una llave de WIDGETS: 'pending', 'saved' (Para mayo), 'cards'…
-    size: str                 # 's', 'm' o 'l'
+    size: str                 # 's', 'm', 'l' o 'xl'
     ref: int | None = None    # de los que eliges: la categoría (o grupo), la etiqueta o la cuenta
     period: str | None = None # de una etiqueta: 'month' o 'year'
 

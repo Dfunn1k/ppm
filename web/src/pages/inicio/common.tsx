@@ -10,7 +10,7 @@ import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { cn } from "@/lib/utils";
 
 /** El marco de cada widget: una tarjeta. */
-export const CARD = "flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 lg:p-5";
+export const CARD = "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl *:shrink-0 border border-border bg-card p-4 lg:p-5";
 /** Un widget chico (o uno que se toca entero) y su rótulo. */
 export const SMALL = cn(CARD, "flex-1 gap-2");
 export const LABEL = "text-label text-muted-foreground";
@@ -35,5 +35,7 @@ export type CatalogData = {
 export type Ctx = {
   h: Home; month: string; lang: string; hidden: boolean; noticeDays: number;
   amount: (v: string, cur: string) => string; money: (v: string) => string;
+  /** El número grande de un chico: desde mil, sin céntimos (formatWhole). */
+  big: (v: string, cur?: string) => string;
   pending: PendingItem[]; lateCount: number; d: CatalogData;
 };

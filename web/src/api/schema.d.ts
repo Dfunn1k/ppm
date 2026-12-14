@@ -5352,7 +5352,7 @@ export interface components {
              * Size
              * @enum {string}
              */
-            size: "s" | "m" | "l";
+            size: "s" | "m" | "l" | "xl";
             /** Ref */
             ref?: number | null;
             /** Period */
@@ -5369,7 +5369,7 @@ export interface components {
              * Size
              * @enum {string}
              */
-            size: "s" | "m" | "l";
+            size: "s" | "m" | "l" | "xl";
             /** Ref */
             ref?: number | null;
             /** Period */

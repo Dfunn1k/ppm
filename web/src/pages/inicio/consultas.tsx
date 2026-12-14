@@ -1,16 +1,18 @@
 // Los widgets del Inicio que piden una consulta nueva (boceto Caso33, tanda 3, 10-dic): Lo que viene, el
 // Calendario del mes, Registrar rápido y Lo compartido. Sus datos llegan en useCatalogData (catalogo.tsx)
 // solo si están puestos.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import type { HomeUpcoming, UpcomingItem } from "@/api/hooks";
 import { Avatar as Circle } from "@/components/Avatar";
+import { FitRows } from "@/components/FitRows";
 import { CategoryChip } from "@/components/CategorySheet";
 import { Avatar } from "@/components/MoveBits";
+import { Sheet } from "@/components/Sheet";
 import { Facts, Icon } from "@/components/ui";
 import { MONTHS, shortDate, todayISO } from "@/lib/dates";
-import type { Size, WidgetId } from "@/lib/homeLayout";
+import type { BodySize as Size, WidgetId } from "@/lib/homeLayout";
 import { add, formatNumber, isNegative, isZero } from "@/lib/money";
 import { monthName } from "@/lib/months";
 import { cn } from "@/lib/utils";
@@ -39,7 +41,7 @@ export function upcomingRange() {
   return { from: plusDays(today, 1), to: plusDays(today, 30) };
 }
 
-/** El calendario mediano: dos semanas desde el lunes de esta; el grande: el mes que miras. */
+/** El calendario ancho: dos semanas desde el lunes de esta; el grande: el mes que miras. */
 export function calendarRange(size: Size, month: string) {
   if (size === "l") {
     const [y, m] = month.split("-").map(Number) as [number, number];
@@ -101,7 +103,7 @@ function Signed({ ctx, value, currency }: { ctx: Ctx; value: string; currency: s
 
 function UpcomingRow({ ctx, item: i }: { ctx: Ctx; item: UpcomingItem }) {
   return (
-    <Link to={linkOf(i)} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+    <Link to={linkOf(i)} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
       {i.kind === "partner" ? <Avatar name={i.name} /> : <Circle icon={ICON[i.kind]} />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-semibold">{nameOf(i)}</span>
@@ -122,7 +124,7 @@ function Upcoming({ ctx, large }: { ctx: Ctx; large: boolean }) {
   return (
     <section aria-label="Lo que viene" className={cn(CARD, "flex-1")}>
       <Heading label="Lo que viene" to="/recurrentes" link="Ver recurrentes" />
-      {items.slice(0, large ? 6 : 3).map((i) => <UpcomingRow key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}${i.date}`} ctx={ctx} item={i} />)}
+      <FitRows>{items.slice(0, large ? 6 : 3).map((i) => <UpcomingRow key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}${i.date}`} ctx={ctx} item={i} />)}</FitRows>
       {week.length > 0 && !isZero(total) && (
         <span className="mt-auto flex items-center justify-between gap-2 pt-3 text-caption text-muted-foreground tabular-nums">
           En los próximos 7 días
@@ -150,47 +152,63 @@ function Calendar({ ctx, large }: { ctx: Ctx; large: boolean }) {
   const days = byDay(large ? ctx.d.calendarMonth : ctx.d.calendarWeeks);
   const first = [...days.keys()].sort()[0];
   const [picked, setPicked] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const side = useRef<HTMLDivElement>(null);
   const shown = picked ?? first ?? null;
   const count = (toDate(range.to).getTime() - toDate(range.from).getTime()) / DAY + 1;
   const lead = (toDate(range.from).getUTCDay() + 6) % 7;            // el mes no siempre empieza en lunes
   const cells = [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, k) => plusDays(range.from, k))];
   const title = large ? monthName(ctx.month) : "Las próximas dos semanas";
+  // Lo del día: al lado del mes si el widget es bien ancho (el panorámico); si no, en una hoja (boceto Caso38)
+  const pick = (iso: string) => {
+    setPicked(iso);
+    if (side.current?.offsetParent == null) setSheet(true);
+  };
+  const detail = (iso: string | null) => (!iso || (days.get(iso) ?? []).length === 0
+    ? <p className="py-3 text-caption text-muted-foreground">{iso ? `El ${dayLabel(iso).toLowerCase()} no viene nada.` : "No viene nada en estos días."}</p>
+    : (days.get(iso) ?? []).map((i) => <UpcomingRow key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}`} ctx={ctx} item={i} />));
   return (
-    <section aria-label="Calendario del mes" className={cn(CARD, "flex-1 gap-2")}>
+    <section aria-label="Calendario del mes" className={cn(CARD, "@container flex-1 gap-2")}>
       <h2 className={LABEL}>{title}</h2>
-      <div className="grid grid-cols-7 text-center text-caption-sm font-semibold text-muted-foreground uppercase" aria-hidden="true">
-        {["L", "M", "M", "J", "V", "S", "D"].map((d, k) => <span key={k}>{d}</span>)}
+      <div className="flex min-h-0 flex-1 gap-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="grid grid-cols-7 text-center text-caption-sm font-semibold text-muted-foreground uppercase" aria-hidden="true">
+            {["L", "M", "M", "J", "V", "S", "D"].map((d, k) => <span key={k}>{d}</span>)}
+          </div>
+          <div role="group" aria-label={title} className="grid grid-cols-7">
+            {cells.map((iso, k) => {
+              if (!iso) return <span key={`x${k}`} />;
+              const list = days.get(iso) ?? [];
+              const pays = list.some((i) => isNegative(i.amount));
+              const gets = list.some((i) => !isNegative(i.amount));
+              const past = iso < today;
+              const [, mm, dd] = iso.split("-");
+              const what = list.length === 0 ? "nada" : list.length === 1 ? "1 cosa" : `${list.length} cosas`;
+              return (
+                <button key={iso} type="button" aria-pressed={iso === picked} aria-haspopup="dialog"
+                  aria-label={`${WEEKDAYS[toDate(iso).getUTCDay()]} ${Number(dd)} de ${MONTHS[Number(mm) - 1]}: ${what}`}
+                  onClick={() => pick(iso)}
+                  className={cn("hit-area mx-auto flex size-9 flex-col items-center justify-center rounded-full text-body tabular-nums",
+                    past && "text-muted-foreground", iso === today && "font-semibold ring-2 ring-foreground ring-inset",
+                    iso === picked && "bg-primary font-semibold text-primary-foreground")}>
+                  {Number(dd)}
+                  <span aria-hidden="true" className="flex h-1.5 gap-0.5">
+                    {pays && <span className="size-1.5 rounded-full bg-attention" />}
+                    {gets && <span className="size-1.5 rounded-full bg-income" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div ref={side} className="hidden min-h-0 w-72 flex-none flex-col gap-1 border-l border-border pl-5 @2xl:flex">
+          {shown && <h3 className={LABEL}>{dayLabel(shown)}</h3>}
+          <FitRows>{detail(shown)}</FitRows>
+        </div>
       </div>
-      <div role="group" aria-label={title} className="grid grid-cols-7 gap-y-0.5">
-        {cells.map((iso, k) => {
-          if (!iso) return <span key={`x${k}`} />;
-          const list = days.get(iso) ?? [];
-          const pays = list.some((i) => isNegative(i.amount));
-          const gets = list.some((i) => !isNegative(i.amount));
-          const past = iso < today;
-          const [, mm, dd] = iso.split("-");
-          const what = list.length === 0 ? "nada" : list.length === 1 ? "1 cosa" : `${list.length} cosas`;
-          return (
-            <button key={iso} type="button" aria-pressed={iso === shown}
-              aria-label={`${WEEKDAYS[toDate(iso).getUTCDay()]} ${Number(dd)} de ${MONTHS[Number(mm) - 1]}: ${what}`}
-              onClick={() => setPicked(iso)}
-              className={cn("mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-body tabular-nums",
-                past && "text-muted-foreground", iso === today && "font-semibold ring-2 ring-foreground ring-inset",
-                iso === shown && "bg-primary font-semibold text-primary-foreground")}>
-              {Number(dd)}
-              <span aria-hidden="true" className="flex h-1.5 gap-0.5">
-                {pays && <span className="size-1.5 rounded-full bg-attention" />}
-                {gets && <span className="size-1.5 rounded-full bg-income" />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="border-t border-border">
-        {!shown || (days.get(shown) ?? []).length === 0
-          ? <p className="py-3 text-caption text-muted-foreground">{shown ? `El ${dayLabel(shown).toLowerCase()} no viene nada.` : "No viene nada en estos días."}</p>
-          : (days.get(shown) ?? []).map((i) => <UpcomingRow key={`${i.kind}${i.recurring_id ?? i.account_id ?? i.partner_id}`} ctx={ctx} item={i} />)}
-      </div>
+      <Sheet title={picked ? dayLabel(picked) : title} open={sheet} onClose={() => setSheet(false)}>
+        <div className="flex flex-col pb-2">{detail(picked)}</div>
+      </Sheet>
     </section>
   );
 }
@@ -221,9 +239,9 @@ function Quick({ ctx, size }: { ctx: Ctx; size: Size }) {
   return (
     <section aria-label="Registrar rápido" className={cn(CARD, "flex-1")}>
       <Heading label="Registrar rápido" to="/registrar" link="Otro gasto" />
-      {list.map((f) => (
+      <FitRows>{list.map((f) => (
         <button key={`${f.ref}${f.category_id}${f.account_id}`} type="button" onClick={() => open(f)}
-          className="flex min-h-row items-center gap-3 border-b border-border py-2 text-left last:border-b-0">
+          className="flex min-h-row-sm items-center gap-3 border-b border-border text-left last:border-b-0">
           <CategoryChip category={f} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{f.ref}</span>
@@ -231,7 +249,7 @@ function Quick({ ctx, size }: { ctx: Ctx; size: Size }) {
           </span>
           <Icon name="add" className="text-muted-foreground" />
         </button>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
@@ -249,7 +267,7 @@ function Shared({ ctx, small }: { ctx: Ctx; small: boolean }) {
     return (
       <Link to="/personas" className={SMALL}>
         <span className={LABEL}>Lo compartido</span>
-        <span className="text-amount-xl">{money(s.mine)}</span>
+        <span className="text-amount-xl">{ctx.big(s.mine)}</span>
         <span className="text-caption text-muted-foreground tabular-nums">Tu parte {when}, de <span className="whitespace-nowrap">{money(s.total)}</span></span>
       </Link>
     );
@@ -257,8 +275,8 @@ function Shared({ ctx, small }: { ctx: Ctx; small: boolean }) {
   return (
     <section aria-label="Lo compartido" className={cn(CARD, "flex-1")}>
       <Heading label={`Lo compartido ${when}`} to="/personas" link="Ver personas" />
-      {s.moves.slice(0, 3).map((m) => (
-        <Link key={m.id} to={`/movimientos/${m.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+      <FitRows>{s.moves.slice(0, 3).map((m) => (
+        <Link key={m.id} to={`/movimientos/${m.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{m.ref}</span>
             <span className="truncate text-caption text-muted-foreground">
@@ -270,7 +288,7 @@ function Shared({ ctx, small }: { ctx: Ctx; small: boolean }) {
             <span className="text-amount whitespace-nowrap">{ctx.hidden ? "••••" : formatNumber(m.mine, ctx.lang)}</span>
           </span>
         </Link>
-      ))}
+      ))}</FitRows>
       {(!isZero(s.owed) || !isZero(s.owe)) && (
         <Facts className="pt-3" items={[!isZero(s.owed) && ["De esto te deben", money(s.owed)], !isZero(s.owe) && ["De esto debes", money(s.owe)]]} />
       )}

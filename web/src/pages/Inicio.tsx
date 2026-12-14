@@ -9,6 +9,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 
 import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
 import { usePanelFor } from "@/components/AppNav";
+import { FitRows } from "@/components/FitRows";
 import { Avatar } from "@/components/Avatar";
 import { Button, IconButton } from "@/components/Button";
 import { CategoryChip } from "@/components/CategorySheet";
@@ -16,6 +17,7 @@ import { FilterChip } from "@/components/Chip";
 import { MoveAmount, MoveIcon, MoveLine, MoveName, moveBits } from "@/components/MoveBits";
 import { activityCaption, NoticeAmounts, noticeView, sectionOf } from "@/components/Pending";
 import { Pill } from "@/components/Pill";
+import { SectionAction, SectionHeading } from "@/components/SectionHeading";
 import { ProgressBar } from "@/components/ProgressBar";
 import { OptionList, Sheet } from "@/components/Sheet";
 import { HomeSkeleton } from "@/components/Skeleton";
@@ -23,9 +25,10 @@ import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
 import { useDragSort } from "@/lib/dragSort";
 import {
-  alone, type ChosenId, isChosen, moveTo, PERIOD_NAME, SIZE_NAME, type Size, type Widget, widgetKey, WIDGETS,
+  type BodySize, bodySize, type ChosenId, isChosen, moveTo, PERIOD_NAME, SIZE_NAME, type Size, TILE, type Widget, widgetKey,
+  WIDGETS,
 } from "@/lib/homeLayout";
-import { CURRENCY_NAME, formatAmount, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
+import { CURRENCY_NAME, formatAmount, formatWhole, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
 import { monthName, monthOptions } from "@/lib/months";
 import { cn } from "@/lib/utils";
 import { CatalogBody, catalogHas, inCatalog, useCatalogData } from "@/pages/inicio/catalogo";
@@ -37,13 +40,11 @@ import { budgetLines, LeftPill } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
 
-/** Cuánto ocupa cada tamaño en la cuadrícula: 2 columnas en el celular y la tablet, 4 desde 1024 px.
- *  Un chico es media fila; a menos de 288 px de cuadrícula no caben dos y va en la fila entera. Un chico
- *  sin otro chico al lado se ve como mediano: para no dejar un hueco. */
-function place(size: Size, single: boolean, editing: boolean) {
-  if (size === "s" && editing) return "col-span-2 lg:col-span-1";
-  if (size === "s") return single ? "col-span-2" : "col-span-2 @2xs:col-span-1";
-  return size === "l" ? "col-span-2 lg:row-span-2" : "col-span-2";
+/** En Editar (hasta que se edite en el mismo Inicio), cada widget es una caja con sus controles y su vista
+ *  previa: 2 columnas en el celular y la tablet, 4 desde 1024 px; el chico es media fila en la computadora. */
+function editPlace(size: Size) {
+  if (size === "s") return "col-span-2 lg:col-span-1";
+  return size === "m" ? "col-span-2" : "col-span-2 lg:row-span-2";
 }
 
 export function Inicio() {
@@ -77,8 +78,9 @@ export function Inicio() {
   const h = home.data;
   const amount = (v: string, cur: string) => (hidden ? `${symbolOf(cur)} ••••` : formatAmount(v, symbolOf(cur), lang));
   const money = (v: string) => amount(v, h.currency);
+  const big = (v: string, cur = h.currency) => (hidden ? `${symbolOf(cur)} ••••` : formatWhole(v, symbolOf(cur), lang));
   const ctx: Ctx = {
-    h, month, lang, hidden, amount, money, noticeDays: me.notice_days, pending: items, lateCount: pending.data?.late ?? 0, d: catalog.data,
+    h, month, lang, hidden, amount, money, big, noticeDays: me.notice_days, pending: items, lateCount: pending.data?.late ?? 0, d: catalog.data,
   };
   const b = catalog.data.budget;
   // Un widget sin nada que mostrar no ocupa lugar (como antes): Pendientes al día, sin plan, sin gastos
@@ -86,11 +88,10 @@ export function Inicio() {
     pending: items.length > 0, saved: true, recent: true,
     budget: !!b?.started && b.plan_from !== null, spending: h.top.length > 0, accounts: h.accounts.length > 0,
   };
-  const has = (w: Widget) => (isChosen(w.id) ? chosenHas(w, ctx.d) : isQuery(w.id) ? queryHas(w.id, w.size, ctx.d)
+  const has = (w: Widget) => (isChosen(w.id) ? chosenHas(w, ctx.d) : isQuery(w.id) ? queryHas(w.id, bodySize(w.size), ctx.d)
     : inCatalog(w.id) ? catalogHas(w.id, ctx) : !!own[w.id]);
   const save = (next: Widget[]) => update.mutate({ home_layout: next });
   const shown = layout.filter(has);
-  const single = alone(shown);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:max-w-7xl lg:px-10 lg:pt-10">
@@ -102,10 +103,11 @@ export function Inicio() {
           <Top ctx={ctx} name={me.name} onPick={() => setPicking(true)} onHide={() => update.mutate({ ui_private: !hidden })}
             onEdit={() => setEditing(true)} notice={notice} />
           <div className="@container mt-5 lg:mt-6">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-              {shown.map((w, i) => (
-                <div key={widgetKey(w)} className={cn("flex min-w-0 flex-col", place(w.size, single[i]!, false))}>
-                  <WidgetBody w={w} size={w.size === "s" && single[i] ? "m" : w.size} ctx={ctx} />
+            {/* Celdas cuadradas (boceto Caso38): cada widget mide lo que su tamaño */}
+            <div className="tile-grid">
+              {shown.map((w) => (
+                <div key={widgetKey(w)} className={cn("flex min-h-0 min-w-0 flex-col", TILE[w.size])}>
+                  <WidgetBody w={w} size={bodySize(w.size)} ctx={ctx} />
                 </div>
               ))}
             </div>
@@ -186,21 +188,21 @@ function Top({ ctx, name, onPick, onHide, onEdit, notice }: {
 }
 
 /** Lo de adentro de un widget, en su tamaño. */
-function WidgetBody({ w, size, ctx }: { w: Widget; size: Size; ctx: Ctx }) {
+function WidgetBody({ w, size, ctx }: { w: Widget; size: BodySize; ctx: Ctx }) {
   if (isChosen(w.id)) return <ChosenBody w={w} size={size} ctx={ctx} />;
   if (isQuery(w.id)) return <QueryBody id={w.id} size={size} ctx={ctx} />;
   if (inCatalog(w.id)) return <CatalogBody id={w.id} size={size} ctx={ctx} />;
   switch (w.id) {
     case "pending": return <PendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
     case "saved": return size === "s" ? <SavedSmall ctx={ctx} /> : <SavedCard ctx={ctx} />;
-    case "budget": return <BudgetCard month={ctx.month} money={ctx.money} small={size === "s"} />;
+    case "budget": return <BudgetCard month={ctx.month} money={ctx.money} big={ctx.big} small={size === "s"} />;
     case "spending": return <SpendingCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
     case "accounts": return <AccountsCard ctx={ctx} list={size === "l"} />;
     case "recent": return <RecentCard ctx={ctx} rows={size === "l" ? 6 : 3} />;
   }
 }
 
-/** Para mayo, mediano: el de siempre. */
+/** Para mayo, ancho: el de siempre. */
 function SavedCard({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
   const percent = h.saved_percent ?? 0;
   const negative = isNegative(h.saved);
@@ -255,7 +257,7 @@ function SavedSmall({ ctx: { h, hidden, money } }: { ctx: Ctx }) {
 
 /** El presupuesto en una mirada (boceto Caso30, sección 4): lo gastado de tu tope, lo que te queda y
  *  las líneas que se pasaron. En chico, solo lo gastado y lo que queda. Solo si el mes tiene plan. */
-function BudgetCard({ month, money, small }: { month: string; money: (v: string) => string; small: boolean }) {
+function BudgetCard({ month, money, big, small }: { month: string; money: (v: string) => string; big: (v: string) => string; small: boolean }) {
   const b = useBudget(month).data;
   if (!b?.started || b.plan_from === null) return null;
   const over = isNegative(b.left);
@@ -272,7 +274,7 @@ function BudgetCard({ month, money, small }: { month: string; money: (v: string)
     return (
       <Link to={to} className={cn(CARD, "flex-1 gap-2")}>
         <span className="text-label text-muted-foreground">Presupuesto de {monthName(month).split(" ")[0]!.toLowerCase()}</span>
-        <span className={cn("text-amount-xl", over && "text-expense")}>{money(b.spent)}</span>
+        <span className={cn("text-amount-xl", over && "text-expense")}>{big(b.spent)}</span>
         {bar}
         <span className={cn("text-caption tabular-nums", over ? "font-semibold text-expense" : "text-muted-foreground")}>{left}</span>
         {reds.length > 0 && (
@@ -290,11 +292,11 @@ function BudgetCard({ month, money, small }: { month: string; money: (v: string)
       </span>
       {bar}
       <span className={`text-caption tabular-nums ${over ? "font-semibold text-expense" : "text-muted-foreground"}`}>{left}</span>
-      {reds.slice(0, 2).map((l) => (
+      <FitRows>{reds.slice(0, 2).map((l) => (
         <span key={l.id} className="flex items-center justify-between gap-2 border-t border-border pt-2 text-body-sm">
           <span className="truncate">{l.name}</span><LeftPill value={l.left} money={money} />
         </span>
-      ))}
+      ))}</FitRows>
       {reds.length > 2 && <span className="text-caption text-expense">y {reds.length - 2} más se pasaron</span>}
       <span className="mt-auto self-end text-caption font-semibold text-primary-strong underline">Ver presupuesto</span>
     </Link>
@@ -305,9 +307,9 @@ function SpendingCard({ ctx: { h, month, money }, rows }: { ctx: Ctx; rows: numb
   return (
     <section aria-label="En qué se va la plata" className={cn(CARD, "flex-1")}>
       <Heading label="En qué se va la plata" to={`/movimientos?mes=${month}&tipo=expense`} link="Ver todo" />
-      {h.top.slice(0, rows).map((t) => (
+      <FitRows>{h.top.slice(0, rows).map((t) => (
         <Link key={t.id} to={`/movimientos?mes=${month}&categoria=${t.id}&categoria_nombre=${encodeURIComponent(t.name)}`}
-          className="flex min-h-row items-center gap-3 border-b border-border last:border-b-0">
+          className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <CategoryChip category={t} />
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="flex justify-between gap-2">
@@ -317,31 +319,34 @@ function SpendingCard({ ctx: { h, month, money }, rows }: { ctx: Ctx; rows: numb
             <ProgressBar value={t.share} max={100} tone="category" color={t.color} />
           </span>
         </Link>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
 
-/** Mis cuentas: en mediano, tarjetas que se deslizan; en grande, todas en lista. */
+/** Mis cuentas: en ancho, tarjetas que se deslizan; en grande, en lista (las que caben). */
 function AccountsCard({ ctx: { h, amount, money }, list }: { ctx: Ctx; list: boolean }) {
-  return (
-    <section aria-label="Mis cuentas" className={cn(CARD, "flex-1 gap-2", list && "gap-0")}>
-      <Heading label="Mis cuentas" to="/mas/inicio" link="Elegir cuáles" />
-      <div className={list ? "flex flex-col" : "-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:-mx-5 lg:px-5"}>
-        {h.accounts.map((a) => (
+  const rows = h.accounts.map((a) => (
           <Link key={a.id} to={`/cuentas/${a.id}`}
             className={list
-              ? "flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0"
-              : "flex w-38 flex-none flex-col gap-2 rounded-xl border border-border bg-background p-3"}>
-            <Avatar kind="account" icon={a.icon ?? "payments"} />
-            <span className={list ? "min-w-0 flex-1 truncate font-semibold" : "truncate text-caption text-muted-foreground"}>{a.name}</span>
+              ? "flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0"
+              : "flex w-38 flex-none flex-col gap-1 rounded-xl border border-border bg-background p-3"}>
+            {list ? <Avatar kind="account" icon={a.icon ?? "payments"} /> : (
+              <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+                <Icon name={a.icon ?? "payments"} size="sm" /><span className="truncate">{a.name}</span>
+              </span>
+            )}
+            {list && <span className="min-w-0 flex-1 truncate font-semibold">{a.name}</span>}
             <span className={cn("flex flex-col", list && "items-end")}>
               <span className="font-semibold tabular-nums">{amount(a.amount, a.currency)}</span>
               {a.currency !== h.currency && <span className="text-caption text-muted-foreground tabular-nums">{money(a.base)} hoy</span>}
             </span>
           </Link>
-        ))}
-      </div>
+  ));
+  return (
+    <section aria-label="Mis cuentas" className={cn(CARD, "flex-1 gap-2", list && "gap-0")}>
+      <Heading label="Mis cuentas" to="/mas/inicio" link="Elegir cuáles" />
+      {list ? <FitRows>{rows}</FitRows> : <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:-mx-5 lg:px-5">{rows}</div>}
     </section>
   );
 }
@@ -351,8 +356,8 @@ function RecentCard({ ctx: { h, lang, hidden }, rows }: { ctx: Ctx; rows: number
     <section aria-label="Últimos movimientos" className={cn(CARD, "flex-1")}>
       <Heading label="Últimos movimientos" to="/movimientos" link="Ver todos" />
       {h.recent.length === 0 && <span className="py-3 text-caption text-muted-foreground">Todavía no registras nada. Toca + para empezar.</span>}
-      {h.recent.slice(0, rows).map((x) => (
-        <Link key={x.id} to={`/movimientos/${x.id}`} className="flex min-h-row items-center gap-3 border-b border-border py-2 last:border-b-0">
+      <FitRows>{h.recent.slice(0, rows).map((x) => (
+        <Link key={x.id} to={`/movimientos/${x.id}`} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <MoveIcon move={x} />
           <span className="flex min-w-0 flex-1 flex-col">
             <MoveName move={x} />
@@ -360,7 +365,7 @@ function RecentCard({ ctx: { h, lang, hidden }, rows }: { ctx: Ctx; rows: number
           </span>
           {hidden ? <span className="text-amount text-muted-foreground">••••</span> : <MoveAmount move={x} base={h.currency} lang={lang} />}
         </Link>
-      ))}
+      ))}</FitRows>
     </section>
   );
 }
@@ -386,17 +391,19 @@ function usePendingItems(lang: string, hidden: boolean, noUnclassified: boolean)
   ].sort((x, y) => ORDER[x.section] - ORDER[y.section] || x.date.localeCompare(y.date));
 }
 
-/** Pendientes: cuántos hay, cuántos vencidos y los más urgentes (3 en mediano, 6 en grande). */
+/** Pendientes: cuántos hay, cuántos vencidos y los más urgentes que caben (hasta 3 en ancho y 6 en grande). */
 function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; rows: number }) {
   const panelFor = usePanelFor();
   if (items.length === 0) return null;
   return (
-    <section aria-label="Pendientes" className={cn(CARD, "flex-1 pt-3 pb-1 lg:pt-4")}>
-      <h2 className="flex items-center gap-1.5 text-label text-muted-foreground">
-        Pendientes<Pill>{items.length}</Pill>{lateCount > 0 && <Pill attention>{lateCount === 1 ? "1 vencido" : `${lateCount} vencidos`}</Pill>}
-      </h2>
-      {items.slice(0, rows).map((i) => (
-        <Link key={i.key} to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border">
+    <section aria-label="Pendientes" className={cn(CARD, "flex-1")}>
+      <SectionHeading action={<SectionAction to="/pendientes" className="underline">Ver todo</SectionAction>}>
+        <span className="flex items-center gap-1.5">
+          Pendientes<Pill>{items.length}</Pill>{lateCount > 0 && <Pill attention>{lateCount === 1 ? "1 vencido" : `${lateCount} vencidos`}</Pill>}
+        </span>
+      </SectionHeading>
+      <FitRows>{items.slice(0, rows).map((i) => (
+        <Link key={i.key} to={i.to} state={panelFor(i.to)} className="flex min-h-row-sm items-center gap-3 border-b border-border last:border-b-0">
           <span aria-hidden="true" className={`size-2 flex-none rounded-full ${i.late ? "bg-attention" : "bg-muted-foreground"}`} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-semibold">{i.title}</span>
@@ -404,10 +411,7 @@ function PendingCard({ ctx: { pending: items, lateCount }, rows }: { ctx: Ctx; r
           </span>
           <NoticeAmounts amounts={i.amounts} />
         </Link>
-      ))}
-      <Link to="/pendientes" className="mt-auto flex min-h-12 items-center justify-between font-semibold">
-        Ver todo<Icon name="chevron_right" size="md" className="text-muted-foreground" />
-      </Link>
+      ))}</FitRows>
     </section>
   );
 }
@@ -482,7 +486,7 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
             return (
               <li key={widgetKey(w)} data-widget={widgetKey(w)} data-sort-index={i}
                 className={cn("flex min-w-0 flex-col gap-2 rounded-xl border-2 border-dashed border-border bg-card p-3",
-                  place(w.size, false, true), dragged && "border-solid border-ring shadow-lg")}>
+                  editPlace(w.size), dragged && "border-solid border-ring shadow-lg")}>
                 <div className="flex items-center gap-1">
                   <span aria-hidden="true" {...handle(i)} title="Arrastrar"
                     className="grid size-control flex-none cursor-grab touch-none place-items-center rounded-full text-muted-foreground hover:bg-muted active:cursor-grabbing">
@@ -533,7 +537,7 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
                 )}
                 <div inert aria-hidden="true" className="max-h-48 overflow-hidden opacity-50">
                   {has(w)
-                    ? <WidgetBody w={w} size={w.size} ctx={ctx} />
+                    ? <WidgetBody w={w} size={bodySize(w.size)} ctx={ctx} />
                     : <span className="text-caption">Ahora no tiene nada que mostrar: aparece cuando haya.</span>}
                 </div>
               </li>
@@ -548,7 +552,7 @@ function EditHome({ layout, custom, ctx, has, onSave, onReset, onDone, error }: 
       </Button>
       <Gallery open={gallery} onClose={() => setGallery(false)} layout={layout} has={has} onAdd={add}
         options={(id, period) => options(id, period)} nothing={NOTHING}
-        preview={(w, size) => <WidgetBody w={w} size={size} ctx={ctx} />} />
+        preview={(w, size) => <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />} />
       {which && isChosen(which.id) && (
         <Sheet title={PICK[which.id]} open onClose={() => setWhich(null)}>
           <OptionList value={String(which.ref)} options={options(which.id, which.period, which)}
