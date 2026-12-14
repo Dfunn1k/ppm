@@ -37,6 +37,7 @@ Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: 
 
 **Los errores**
 - Lo que ve la persona va en sus palabras, con la voz de `design-system/README.md`: `AccountError(400, "Elige la cuenta de donde sale")`. Nunca «Debe/Haber», «asiento» ni el nombre de una tabla.
+- Todo error para la persona es un `PPMError` (`app/errors.py`) o una de sus hijas (`AccountError`, `RateError`, `CurrencyError`, los de `auth`…), con su código HTTP y su mensaje **donde se lanza**. Un solo traductor en `main.py` lo convierte en `{"detail": mensaje}`. Las rutas no atrapan errores para traducirlos (lo vigila `tests/test_errores.py`); solo atrapan los que cambian lo que hacen, como volver a una página con aviso en el inicio con Google. Fuera, a propósito: OAuth (`OAuthError`, `BadClient`), que responde con el formato del estándar.
 - Nada de `assert` en `app/`: con `python -O` desaparece. Si algo «no puede pasar», `raise RuntimeError(...)` diciendo qué.
 - Un `except Exception` solo donde de verdad se quiere seguir (un PDF ilegible no frena el resto), con `# noqa: BLE001 — por qué`.
 

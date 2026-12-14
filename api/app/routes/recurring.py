@@ -5,11 +5,10 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, Field
 
 from app import loans, recurring
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 from app.routes.moves import CategoryOut, MoveIn, TagRefOut
 
@@ -19,9 +18,6 @@ Amount = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Positive = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 Mode = Literal["auto", "draft", "reminder"]
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 # --- Entrada ----------------------------------------------------------------------------------
@@ -222,75 +218,51 @@ def pending(session: CurrentSession = Depends(current_session)) -> PendingOut:
 
 @router.post("/recurring", status_code=status.HTTP_201_CREATED, summary="Crear una recurrente («Se repite»)")
 def create(body: RecurringIn, session: CurrentSession = Depends(current_session)) -> CreatedOut:
-    try:
-        return CreatedOut(id=recurring.create(session.user_id, body.move.logic(), body.rule.logic(), body.mode))
-    except AccountError as e:
-        raise _http(e) from None
+    return CreatedOut(id=recurring.create(session.user_id, body.move.logic(), body.rule.logic(), body.mode))
 
 
 @router.get("/recurring/{recurring_id}", summary="Una recurrente: su regla, lo que viene y lo registrado")
 def detail(recurring_id: int, session: CurrentSession = Depends(current_session)) -> RecurringDetailOut:
-    try:
-        return RecurringDetailOut.model_validate(asdict(recurring.detail(session.user_id, recurring_id)))
-    except AccountError as e:
-        raise _http(e) from None
+    return RecurringDetailOut.model_validate(asdict(recurring.detail(session.user_id, recurring_id)))
 
 
 @router.put("/recurring/{recurring_id}", summary="Cambiarla desde la próxima fecha")
 def update(recurring_id: int, body: RecurringIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.update(session.user_id, recurring_id, body.move.logic(), body.rule.logic(), body.mode)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.update(session.user_id, recurring_id, body.move.logic(), body.rule.logic(), body.mode)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/recurring/{recurring_id}", status_code=status.HTTP_204_NO_CONTENT,
                summary="Borrar una recurrente terminada (lo que ya registró se queda)")
 def delete(recurring_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.delete(session.user_id, recurring_id)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.delete(session.user_id, recurring_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/recurring/{recurring_id}/state", summary="Pausar, reanudar, terminar o volver a empezar")
 def set_state(recurring_id: int, body: StateIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.set_state(session.user_id, recurring_id, body.action)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.set_state(session.user_id, recurring_id, body.action)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/recurring/{recurring_id}/occurrences/{occurrence}", summary="Solo esta vez")
 def set_occurrence(recurring_id: int, occurrence: dt.date, body: OccurrenceIn,
                    session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.set_occurrence(session.user_id, recurring_id, occurrence, body.skip, body.date, body.total)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.set_occurrence(session.user_id, recurring_id, occurrence, body.skip, body.date, body.total)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/recurring/{recurring_id}/occurrences/{occurrence}", summary="Dejarlo como siempre")
 def reset_occurrence(recurring_id: int, occurrence: dt.date,
                      session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.reset_occurrence(session.user_id, recurring_id, occurrence)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.reset_occurrence(session.user_id, recurring_id, occurrence)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/recurring/{recurring_id}/occurrences/{occurrence}/done", summary="Recordatorio: «Ya lo hice»")
 def reminder_done(recurring_id: int, occurrence: dt.date,
                   session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        recurring.reminder_done(session.user_id, recurring_id, occurrence)
-    except AccountError as e:
-        raise _http(e) from None
+    recurring.reminder_done(session.user_id, recurring_id, occurrence)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -298,26 +270,17 @@ def reminder_done(recurring_id: int, occurrence: dt.date,
 
 @router.post("/loans", status_code=status.HTTP_201_CREATED, summary="Crear un préstamo de banco")
 def create_loan(body: LoanIn, session: CurrentSession = Depends(current_session)) -> CreatedOut:
-    try:
-        return CreatedOut(id=loans.create(session.user_id, body.name, body.bank_id, body.currency, body.fresh,
-                                          body.amount, body.pay_account_id, body.day, body.left, body.capital,
-                                          body.interest, body.insurance))
-    except AccountError as e:
-        raise _http(e) from None
+    return CreatedOut(id=loans.create(session.user_id, body.name, body.bank_id, body.currency, body.fresh,
+                                      body.amount, body.pay_account_id, body.day, body.left, body.capital,
+                                      body.interest, body.insurance))
 
 
 @router.get("/loans/{account_id}", summary="Un préstamo: lo que debes, la próxima cuota y las pagadas")
 def loan(account_id: int, session: CurrentSession = Depends(current_session)) -> LoanOut:
-    try:
-        return LoanOut.model_validate(asdict(loans.detail(session.user_id, account_id)))
-    except AccountError as e:
-        raise _http(e) from None
+    return LoanOut.model_validate(asdict(loans.detail(session.user_id, account_id)))
 
 
 @router.post("/loans/{account_id}/pay", status_code=status.HTTP_201_CREATED, summary="Pagar la cuota")
 def pay(account_id: int, body: PayIn, session: CurrentSession = Depends(current_session)) -> CreatedOut:
-    try:
-        return CreatedOut(id=loans.pay(session.user_id, account_id, body.date, body.account_id, body.capital,
-                                       body.interest, body.insurance))
-    except AccountError as e:
-        raise _http(e) from None
+    return CreatedOut(id=loans.pay(session.user_id, account_id, body.date, body.account_id, body.capital,
+                                   body.interest, body.insurance))

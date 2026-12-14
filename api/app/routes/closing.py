@@ -3,11 +3,10 @@
 import datetime as dt
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app import closing
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["cierre"])
@@ -33,7 +32,4 @@ def get_closing(date: dt.date | None = None, session: CurrentSession = Depends(c
 
 @router.put("/closing", summary="Cerrar hasta una fecha, moverla (atrás reabre) o reabrir todo")
 def set_lock(body: LockIn, session: CurrentSession = Depends(current_session)) -> ClosingOut:
-    try:
-        return ClosingOut.model_validate(asdict(closing.set_lock(session.user_id, body.lock_date)))
-    except AccountError as e:
-        raise HTTPException(status_code=e.status, detail=str(e)) from None
+    return ClosingOut.model_validate(asdict(closing.set_lock(session.user_id, body.lock_date)))

@@ -6,20 +6,16 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, Field, StringConstraints
 
 from app import pending
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["pendientes"])
 
 Summary = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 class AmountOut(BaseModel):
@@ -102,10 +98,7 @@ def inbox(session: CurrentSession = Depends(current_session)) -> InboxOut:
 
 @router.post("/pending/snooze", summary="Posponer un aviso hasta una fecha")
 def snooze(body: SnoozeIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        pending.snooze(session.user_id, body.key, body.until)
-    except AccountError as e:
-        raise _http(e) from None
+    pending.snooze(session.user_id, body.key, body.until)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -124,35 +117,23 @@ def activities(move_id: int | None = None, partner_id: int | None = None, accoun
 
 @router.post("/activities", status_code=status.HTTP_201_CREATED, summary="Escribir un recordatorio")
 def create_activity(body: ActivityIn, session: CurrentSession = Depends(current_session)) -> CreatedOut:
-    try:
-        return CreatedOut(id=pending.create_activity(session.user_id, body.date, body.summary, body.move_id,
-                                                     body.partner_id, body.account_id))
-    except AccountError as e:
-        raise _http(e) from None
+    return CreatedOut(id=pending.create_activity(session.user_id, body.date, body.summary, body.move_id,
+                                                 body.partner_id, body.account_id))
 
 
 @router.put("/activities/{activity_id}", summary="Cambiar el texto o la fecha (posponerlo)")
 def update_activity(activity_id: int, body: ActivityPatch, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        pending.update_activity(session.user_id, activity_id, body.date, body.summary)
-    except AccountError as e:
-        raise _http(e) from None
+    pending.update_activity(session.user_id, activity_id, body.date, body.summary)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/activities/{activity_id}/done", summary="Marcarlo hecho (o deshacerlo)")
 def set_done(activity_id: int, body: DoneIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        pending.set_done(session.user_id, activity_id, body.done)
-    except AccountError as e:
-        raise _http(e) from None
+    pending.set_done(session.user_id, activity_id, body.done)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/activities/{activity_id}", summary="Borrar un recordatorio")
 def delete_activity(activity_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        pending.delete_activity(session.user_id, activity_id)
-    except AccountError as e:
-        raise _http(e) from None
+    pending.delete_activity(session.user_id, activity_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

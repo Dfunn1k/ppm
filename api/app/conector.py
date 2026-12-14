@@ -31,6 +31,7 @@ from starlette.types import Receive, Scope, Send
 
 from app import moves, oauth
 from app.db import user_transaction
+from app.errors import PPMError
 from app.routes import accounts as accounts_routes
 from app.routes import budget as budget_routes
 from app.routes import home as home_routes
@@ -73,7 +74,7 @@ def _run(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except HTTPException as e:
         raise ToolError(str(e.detail)) from None
-    except moves.AccountError as e:
+    except PPMError as e:
         raise ToolError(str(e)) from None
     except ValidationError as e:
         raise ToolError(_validation(e)) from None

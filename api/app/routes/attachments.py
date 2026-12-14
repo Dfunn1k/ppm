@@ -5,18 +5,14 @@ from dataclasses import asdict
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from pydantic import BaseModel
 
 from app import attachments
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["adjuntos"])
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 class AttachmentOut(BaseModel):
@@ -30,10 +26,7 @@ class AttachmentOut(BaseModel):
 
 @router.get("/moves/{move_id}/attachments", summary="Los adjuntos de un movimiento")
 def of_move(move_id: int, session: CurrentSession = Depends(current_session)) -> list[AttachmentOut]:
-    try:
-        return [AttachmentOut.model_validate(asdict(a)) for a in attachments.of_move(session.user_id, move_id)]
-    except AccountError as e:
-        raise _http(e) from None
+    return [AttachmentOut.model_validate(asdict(a)) for a in attachments.of_move(session.user_id, move_id)]
 
 
 @router.post("/moves/{move_id}/attachments", status_code=status.HTTP_201_CREATED,
@@ -41,19 +34,13 @@ def of_move(move_id: int, session: CurrentSession = Depends(current_session)) ->
 def add(move_id: int, file: Annotated[UploadFile, File()],
         session: CurrentSession = Depends(current_session)) -> AttachmentOut:
     content = file.file.read(attachments.MAX_PHOTO_BYTES + 1)
-    try:
-        return AttachmentOut.model_validate(asdict(attachments.add(session.user_id, move_id, content, file.filename)))
-    except AccountError as e:
-        raise _http(e) from None
+    return AttachmentOut.model_validate(asdict(attachments.add(session.user_id, move_id, content, file.filename)))
 
 
 @router.get("/attachments/{attachment_id}/file", summary="Ver o descargar un adjunto",
             response_class=Response, responses={200: {"content": {"application/octet-stream": {}}}})
 def file_(attachment_id: int, download: bool = False, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        name, mimetype, content = attachments.content(session.user_id, attachment_id)
-    except AccountError as e:
-        raise _http(e) from None
+    name, mimetype, content = attachments.content(session.user_id, attachment_id)
     how = "attachment" if download else "inline"
     return Response(content, media_type=mimetype, headers={
         "Content-Disposition": f"{how}; filename*=UTF-8''{quote(name)}",
@@ -69,26 +56,17 @@ _FOREVER = {"Cache-Control": "private, max-age=31536000, immutable"}
 @router.get("/attachments/{attachment_id}/thumb", summary="La miniatura de un adjunto (WebP)",
             response_class=Response, responses={200: {"content": {"image/webp": {}}}})
 def thumb(attachment_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        return Response(attachments.thumbnail(session.user_id, attachment_id), media_type="image/webp", headers=_FOREVER)
-    except AccountError as e:
-        raise _http(e) from None
+    return Response(attachments.thumbnail(session.user_id, attachment_id), media_type="image/webp", headers=_FOREVER)
 
 
 @router.get("/attachments/{attachment_id}/view", summary="Lo que muestra el visor: la foto o una página del PDF",
             response_class=Response, responses={200: {"content": {"image/webp": {}}}})
 def view(attachment_id: int, page: int = 1, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        content, mimetype = attachments.view(session.user_id, attachment_id, page)
-    except AccountError as e:
-        raise _http(e) from None
+    content, mimetype = attachments.view(session.user_id, attachment_id, page)
     return Response(content, media_type=mimetype, headers=_FOREVER)
 
 
 @router.delete("/attachments/{attachment_id}", summary="Borrar un adjunto (el movimiento queda igual)")
 def delete(attachment_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        attachments.delete(session.user_id, attachment_id)
-    except AccountError as e:
-        raise _http(e) from None
+    attachments.delete(session.user_id, attachment_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

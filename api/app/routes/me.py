@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -131,31 +131,19 @@ def me(session: CurrentSession = Depends(current_session)) -> MeOut:
 @router.patch("/me", summary="Cambiar tu nombre, el tema, el acento o con cuánto aviso")
 def update(body: MePatch, session: CurrentSession = Depends(current_session)) -> MeOut:
     if body.lang is not None:
-        try:
-            users.set_lang(session.user_id, body.lang)
-        except users.CurrencyError as e:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+        users.set_lang(session.user_id, body.lang)
     if body.shortcuts is not None or body.shortcut_hints is not None:
-        try:
-            users.set_shortcuts(session.user_id, body.shortcuts, body.shortcut_hints)
-        except users.ShortcutError as e:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+        users.set_shortcuts(session.user_id, body.shortcuts, body.shortcut_hints)
     if body.home_layout is not None or body.home_layout_reset:
-        try:
-            users.set_home_layout(session.user_id, None if body.home_layout_reset
-                                  else [users.Widget(w.id, w.size, w.ref, w.period) for w in body.home_layout or []])
-        except users.LayoutError as e:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+        users.set_home_layout(session.user_id, None if body.home_layout_reset
+                              else [users.Widget(w.id, w.size, w.ref, w.period) for w in body.home_layout or []])
     return MeOut.of(users.update(session.user_id, body.name, body.ui_theme, body.ui_accent, body.notice_days,
                                   body.ui_private))
 
 
 @router.post("/me/setup", summary="Configuración inicial (los 3 pasos)")
 def setup(body: SetupIn, session: CurrentSession = Depends(current_session)) -> MeOut:
-    try:
-        me = users.setup(session.user_id, body.country, body.other_currencies, body.lang, body.tz)
-    except users.SetupError as e:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+    me = users.setup(session.user_id, body.country, body.other_currencies, body.lang, body.tz)
     return MeOut.of(me)
 
 
@@ -185,19 +173,13 @@ def my_currencies(session: CurrentSession = Depends(current_session)) -> list[My
 
 @router.post("/me/currencies", summary="Agregar una moneda a las que usas")
 def add_currency(body: CurrencyIn, session: CurrentSession = Depends(current_session)) -> list[MyCurrencyOut]:
-    try:
-        users.add_currency(session.user_id, body.currency)
-    except users.CurrencyError as e:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
+    users.add_currency(session.user_id, body.currency)
     return my_currencies(session)
 
 
 @router.delete("/me/currencies/{currency}", summary="Quitar una moneda que no usa ninguna cuenta ni movimiento")
 def remove_currency(currency: str, session: CurrentSession = Depends(current_session)) -> list[MyCurrencyOut]:
-    try:
-        users.remove_currency(session.user_id, currency)
-    except users.CurrencyError as e:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
+    users.remove_currency(session.user_id, currency)
     return my_currencies(session)
 
 
@@ -231,11 +213,7 @@ def deletion(session: CurrentSession = Depends(current_session)) -> DeletionOut:
              summary="Eliminar mi cuenta y todo lo que registré, al instante",
              responses={400: {"description": "No es tu contraseña (o tu correo)"}})
 def delete(body: DeleteIn, response: Response, session: CurrentSession = Depends(current_session)) -> None:
-    try:
-        auth.delete_account(session.user_id, body.password, body.email)
-    except auth.WrongConfirmation:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "No es tu contraseña" if body.password is not None else "No es tu correo") from None
+    auth.delete_account(session.user_id, body.password, body.email)
     clear_session_cookie(response)
 
 

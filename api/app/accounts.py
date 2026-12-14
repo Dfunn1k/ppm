@@ -11,16 +11,13 @@ from typing import LiteralString
 import psycopg
 
 from app.db import user_transaction
+from app.errors import PPMError
 
 ZERO = Decimal("0.00")
 
 
-class AccountError(Exception):
-    """Un pedido que no se puede cumplir; `status` dice por qué (400, 404 o 409)."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
+class AccountError(PPMError):
+    """Un pedido sobre tus cuentas y movimientos que no se puede cumplir (400, 404 o 409)."""
 
 
 @dataclass(frozen=True)

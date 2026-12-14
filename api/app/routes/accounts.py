@@ -7,7 +7,7 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, BeforeValidator, Field
 
 from app import accounts
@@ -16,9 +16,6 @@ from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["cuentas"])
 
-
-def _http(e: accounts.AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 def _digits(v: object) -> object:
@@ -209,10 +206,7 @@ def overview(session: CurrentSession = Depends(current_session)) -> OverviewOut:
 
 
 def _detail(user_id: int, account_id: int) -> AccountDetailOut:
-    try:
-        return AccountDetailOut.model_validate(asdict(accounts.detail(user_id, account_id)))
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    return AccountDetailOut.model_validate(asdict(accounts.detail(user_id, account_id)))
 
 
 @router.get("/accounts/{account_id}", summary="Detalle de una cuenta con sus movimientos")
@@ -222,63 +216,45 @@ def detail(account_id: int, session: CurrentSession = Depends(current_session)) 
 
 @router.post("/accounts/cash", status_code=status.HTTP_201_CREATED, summary="Nueva cuenta de efectivo")
 def create_cash(body: CashIn, session: CurrentSession = Depends(current_session)) -> AccountDetailOut:
-    try:
-        acc = accounts.create_cash(session.user_id, body.name, body.currency, body.opening.amount,
-                                   body.opening.date, body.opening.rate)
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    acc = accounts.create_cash(session.user_id, body.name, body.currency, body.opening.amount,
+                               body.opening.date, body.opening.rate)
     return _detail(session.user_id, acc)
 
 
 @router.post("/accounts/bank", status_code=status.HTTP_201_CREATED, summary="Nueva cuenta de banco")
 def create_bank(body: BankIn, session: CurrentSession = Depends(current_session)) -> AccountDetailOut:
-    try:
-        acc = accounts.create_bank(session.user_id, body.name, body.currency, body.bank_id, body.acc_kind,
-                                   body.acc_number, body.cci, body.opening.amount, body.opening.date,
-                                   body.opening.rate)
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    acc = accounts.create_bank(session.user_id, body.name, body.currency, body.bank_id, body.acc_kind,
+                               body.acc_number, body.cci, body.opening.amount, body.opening.date,
+                               body.opening.rate)
     return _detail(session.user_id, acc)
 
 
 @router.put("/accounts/{account_id}/opening", summary="Poner o corregir el saldo inicial")
 def set_opening(account_id: int, body: OpeningIn,
                 session: CurrentSession = Depends(current_session)) -> AccountDetailOut:
-    try:
-        accounts.set_opening(session.user_id, account_id, body.amount, body.date, body.rate)
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    accounts.set_opening(session.user_id, account_id, body.amount, body.date, body.rate)
     return _detail(session.user_id, account_id)
 
 
 @router.patch("/accounts/{account_id}", summary="Renombrar o editar los datos del banco")
 def update(account_id: int, body: AccountPatch,
            session: CurrentSession = Depends(current_session)) -> AccountDetailOut:
-    try:
-        accounts.update(session.user_id, account_id, body.name, body.bank_id, body.acc_kind, body.acc_number,
-                        body.cci, set(body.clear))
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    accounts.update(session.user_id, account_id, body.name, body.bank_id, body.acc_kind, body.acc_number,
+                    body.cci, set(body.clear))
     return _detail(session.user_id, account_id)
 
 
 @router.post("/accounts/{account_id}/archive", status_code=status.HTTP_204_NO_CONTENT,
              summary="Archivar una cuenta (solo con saldo cero)")
 def archive(account_id: int, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        accounts.archive(session.user_id, account_id)
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    accounts.archive(session.user_id, account_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/custody", status_code=status.HTTP_204_NO_CONTENT,
              summary="Plata que guardo de otros: lo que alguien te dio para guardar")
 def add_custody(body: CustodyIn, session: CurrentSession = Depends(current_session)) -> Response:
-    try:
-        accounts.add_custody(session.user_id, body.partner_id, body.currency, body.amount, body.date, body.rate)
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    accounts.add_custody(session.user_id, body.partner_id, body.currency, body.amount, body.date, body.rate)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -289,8 +265,5 @@ def partners(session: CurrentSession = Depends(current_session)) -> list[Partner
 
 @router.post("/partners", status_code=status.HTTP_201_CREATED, summary="Nueva persona")
 def create_partner(body: PartnerIn, session: CurrentSession = Depends(current_session)) -> PartnerOut:
-    try:
-        pid = partners_logic.create(session.user_id, body.name, body.phone, body.email)
-        return PartnerOut(id=pid, name=" ".join(body.name.split()))
-    except accounts.AccountError as e:
-        raise _http(e) from None
+    pid = partners_logic.create(session.user_id, body.name, body.phone, body.email)
+    return PartnerOut(id=pid, name=" ".join(body.name.split()))

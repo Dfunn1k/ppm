@@ -7,11 +7,10 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app import budget
-from app.accounts import AccountError
 from app.routes.deps import CurrentSession, current_session
 
 router = APIRouter(tags=["presupuesto"])
@@ -19,9 +18,6 @@ router = APIRouter(tags=["presupuesto"])
 Month = Annotated[str, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
 Amount = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 
-
-def _http(e: AccountError) -> HTTPException:
-    return HTTPException(e.status, str(e))
 
 
 # --- Salida -----------------------------------------------------------------------------------
@@ -115,19 +111,13 @@ class PlanIn(BaseModel):
 @router.get("/budget", summary="El presupuesto de un mes: el tope, lo repartido y lo gastado")
 def get_budget(month: Annotated[Month | None, Query()] = None,
                session: CurrentSession = Depends(current_session)) -> BudgetMonthOut:
-    try:
-        return BudgetMonthOut(**asdict(budget.month_view(session.user_id, budget.parse_month(month) if month else None)))
-    except AccountError as e:
-        raise _http(e) from None
+    return BudgetMonthOut(**asdict(budget.month_view(session.user_id, budget.parse_month(month) if month else None)))
 
 
 @router.put("/budget", summary="Guardar el plan desde un mes, hasta que lo cambies")
 def save_plan(body: PlanIn, session: CurrentSession = Depends(current_session)) -> BudgetMonthOut:
-    try:
-        return BudgetMonthOut(**asdict(budget.save(session.user_id, budget.parse_month(body.date_from), body.amount,
-                                                   [(x.account_id, x.amount) for x in body.lines])))
-    except AccountError as e:
-        raise _http(e) from None
+    return BudgetMonthOut(**asdict(budget.save(session.user_id, budget.parse_month(body.date_from), body.amount,
+                                               [(x.account_id, x.amount) for x in body.lines])))
 
 
 @router.delete("/budget", summary="Borrar el presupuesto: todos los planes")
@@ -138,7 +128,4 @@ def reset(session: CurrentSession = Depends(current_session)) -> BudgetMonthOut:
 @router.get("/budget/lines/{account_id}", summary="Los movimientos del mes que cuentan en una línea")
 def line_moves(account_id: int, month: Annotated[Month, Query()],
                session: CurrentSession = Depends(current_session)) -> list[BudgetLineOut]:
-    try:
-        return [BudgetLineOut(**asdict(x)) for x in budget.line_moves(session.user_id, account_id, budget.parse_month(month))]
-    except AccountError as e:
-        raise _http(e) from None
+    return [BudgetLineOut(**asdict(x)) for x in budget.line_moves(session.user_id, account_id, budget.parse_month(month))]
