@@ -1,7 +1,7 @@
 """Tipo de cambio: el del día para los formularios y Z1 (solo el administrador)."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 

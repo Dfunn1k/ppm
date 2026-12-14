@@ -5,8 +5,8 @@
 
 - la miniatura: WebP de 360 px (la foto, o la primera página del PDF), para la tira y el visor;
 - la vista: la foto tal cual si ya es liviana y el navegador la sabe mostrar (JPG, PNG, WEBP), o en
-  WebP de hasta 2000 px si no (HEIC del iPhone, o una foto pesada subida antes de achicarlas); en un PDF, cada página como imagen, porque el celular no muestra
-  PDFs dentro de la página.
+  WebP de hasta 2000 px si no (HEIC del iPhone, o una foto pesada subida antes de achicarlas); en un PDF,
+  cada página como imagen, porque el celular no muestra PDFs dentro de la página.
 
 Se generan la primera vez que se piden y se guardan en el almacén junto al archivo (ver filestore),
 así que después salen del disco. Una foto se gira según su EXIF, como la tomó la cámara."""

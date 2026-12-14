@@ -6,16 +6,16 @@ Antes de importar se muestra qué pasaría (la importación se hace y se deshace
 con el del banco. Clasificar es mover cada correo a su carpeta: una categoría, otra cuenta tuya o
 una persona. Por ahora solo se importa a cuentas de banco."""
 
+import datetime as dt
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-import datetime as dt
 from decimal import Decimal
 
 import psycopg
 
 from app import filestore, moves
 from app.accounts import AccountError, _translate
-from app.db import user_transaction
+from app.db import one, user_transaction
 from app.statement_file import FileError, Mapping, Row, chronological, end_balance, find_header, guess, headers, parse, read_table
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -291,20 +291,20 @@ def statement(user_id: int, statement_id: int) -> StatementDetail:
         r = conn.execute(_STATEMENTS_SQL + " WHERE s.id = %s", (statement_id,)).fetchone()
         if r is None:
             raise AccountError(404, "No encontramos ese extracto")
-        acc_id, acc, cur, book = conn.execute("""
+        acc_id, acc, cur, book = one(conn, """
             SELECT a.id, a.name, trim(c.name), ch.balance_book
               FROM account_bank_statement s JOIN account_account a ON a.id = s.account_id
               JOIN res_currency c ON c.id = a.currency_id
               LEFT JOIN account_bank_statement_check ch ON ch.id = s.id
-             WHERE s.id = %s""", (statement_id,)).fetchone()
-        pending, classified, matched = conn.execute("""
+             WHERE s.id = %s""", (statement_id,))
+        pending, classified, matched = one(conn, """
             SELECT count(*) FILTER (WHERE l.move_created AND p.pending),
                    count(*) FILTER (WHERE l.move_created AND NOT p.pending),
                    count(*) FILTER (WHERE NOT l.move_created)
               FROM account_bank_statement_line l
              CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM account_move_line x WHERE x.move_id = l.move_id
                                                    AND x.account_id = system_account('suspense')) AS pending) p
-             WHERE l.statement_id = %s""", (statement_id,)).fetchone()
+             WHERE l.statement_id = %s""", (statement_id,))
         has_file = conn.execute("SELECT 1 FROM ir_attachment WHERE res_model = 'account.bank.statement'"
                                 " AND res_id = %s", (statement_id,)).fetchone() is not None
     return StatementDetail(StatementRow(*r), acc_id, acc, cur, book, pending, classified, matched, has_file)

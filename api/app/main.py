@@ -10,8 +10,25 @@ from app import conector
 from app import rates as rates_logic
 from app.config import get_settings
 from app.db import close_pool, get_pool
-from app.routes import (accounts, attachments, auth, budget, cards, closing, home, me, moves, oauth, partners, pending, rates,
-                        recurring, reports, statements, tags)
+from app.routes import (
+    accounts,
+    attachments,
+    auth,
+    budget,
+    cards,
+    closing,
+    home,
+    me,
+    moves,
+    oauth,
+    partners,
+    pending,
+    rates,
+    recurring,
+    reports,
+    statements,
+    tags,
+)
 
 
 @asynccontextmanager
@@ -23,7 +40,7 @@ async def lifespan(_app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="PPM API", version="0.62.4", lifespan=lifespan)
+app = FastAPI(title="PPM API", version="0.62.5", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(accounts.router)

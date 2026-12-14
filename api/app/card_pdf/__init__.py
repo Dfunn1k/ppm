@@ -8,11 +8,11 @@ cuadra, `unread` dice qué líneas parecían movimientos y no se pudieron leer."
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import datetime as dt
-from decimal import Decimal
 import io
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from decimal import Decimal
 
 from app.accounts import AccountError
 
@@ -95,7 +95,7 @@ def pdf_text(data: bytes, fit: bool = False) -> str:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return "\n".join(_page_text(p.dedupe_chars(), fit) for p in pdf.pages)
-    except Exception:   # pdfplumber lanza varios tipos según el archivo
+    except Exception:   # noqa: BLE001 — pdfplumber lanza varios tipos según el archivo
         raise AccountError(400, "No pudimos abrir ese PDF: si tiene clave, quítasela y vuelve a subirlo") from None
 
 

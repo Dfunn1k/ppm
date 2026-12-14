@@ -1,9 +1,11 @@
 """Íconos y colores de las categorías, y la regla de las fechas futuras."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import psycopg
 import pytest
+
+from tests.test_movimientos_api import HOY  # «hoy» en Lima, como la base
 
 
 @pytest.fixture
@@ -34,13 +36,13 @@ def test_una_persona_nueva_recibe_iconos_y_colores(ana):
 
 
 def test_con_fecha_futura_no_se_confirma(ana):
-    manana = date.today() + timedelta(days=2)
+    manana = HOY + timedelta(days=2)
     with pytest.raises(psycopg.errors.CheckViolation, match="fecha futura"):
         ana.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, 'Alquiler', 'posted')", (manana,))
 
 
 def test_con_fecha_futura_si_queda_por_confirmar(ana):
-    manana = date.today() + timedelta(days=2)
+    manana = HOY + timedelta(days=2)
     m = ana.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, 'Alquiler', 'draft') RETURNING id",
                     (manana,)).fetchone()[0]
     with pytest.raises(psycopg.errors.CheckViolation, match="fecha futura"):

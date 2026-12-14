@@ -7,15 +7,15 @@
 
 Todo se calcula; nada se guarda."""
 
+import datetime as dt
 from collections import Counter
 from dataclasses import dataclass, field
-import datetime as dt
 from decimal import Decimal
 
 import psycopg
 
 from app.accounts import AccountError
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 ZERO = Decimal("0.00")
 MAX_DAYS = 62                    # Lo que viene: hasta dos meses por consulta (el calendario pide uno)
@@ -49,10 +49,10 @@ class UpcomingList:
 
 def _rates(conn: psycopg.Connection, today: dt.date) -> dict[str, Decimal]:
     """El tipo de venta más reciente de cada moneda (como el de las cuotas de préstamos)."""
-    return {cur: rate for cur, rate in conn.execute("""
+    return dict(conn.execute("""
         SELECT DISTINCT ON (r.currency_id) trim(c.name), r.rate_sell
           FROM res_currency_rate r JOIN res_currency c ON c.id = r.currency_id
-         WHERE r.name <= %s ORDER BY r.currency_id, r.name DESC""", (today,)).fetchall()}
+         WHERE r.name <= %s ORDER BY r.currency_id, r.name DESC""", (today,)).fetchall())
 
 
 def upcoming(user_id: int, start: dt.date, end: dt.date) -> UpcomingList:
@@ -61,8 +61,8 @@ def upcoming(user_id: int, start: dt.date, end: dt.date) -> UpcomingList:
         raise AccountError(400, f"Lo que viene se pide de a {MAX_DAYS} días como mucho")
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")      # lo automático que ya tocaba ya no viene
-        today, base = conn.execute("SELECT user_today(), trim(c.name) FROM res_users u"
-                                   " JOIN res_currency c ON c.id = u.currency_id").fetchone()
+        today, base = one(conn, "SELECT user_today(), trim(c.name) FROM res_users u"
+                                   " JOIN res_currency c ON c.id = u.currency_id")
         start = max(start, today)
         rates = _rates(conn, today)
         rows: list[tuple] = []

@@ -8,8 +8,8 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import owner_url
 from app.main import app
+from tests.conftest import owner_url
 
 HOY = datetime.now(ZoneInfo("America/Lima")).date()   # «hoy» es el de la zona de la persona
 MES = HOY.strftime("%Y-%m")

@@ -4,11 +4,11 @@ antigüedad; compensar lo que se deben y dar por perdido lo que te deben.
 Es el cuaderno de fiados de la bodega: un solo cuaderno (las cuentas Por cobrar, Por pagar y Plata
 que guardo de otros) y en cada anotación el nombre de la persona."""
 
+import datetime as dt
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-import datetime as dt
 from decimal import Decimal
-import re
 
 import psycopg
 

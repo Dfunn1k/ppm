@@ -2,8 +2,8 @@
 recurrente por confirmar con capital, interés y seguro que corriges con la boleta. El capital baja lo
 que debes; el interés y el seguro son gasto."""
 
-from dataclasses import dataclass
 import datetime as dt
+from dataclasses import dataclass
 from decimal import Decimal
 
 import psycopg
@@ -134,8 +134,8 @@ class Loan:
 def _parts(conn: psycopg.Connection, move_id: int, loan_acc: int, pay_acc: int) -> tuple[Decimal, list[Part]]:
     interest_acc, insurance_acc = _parts_accounts(conn)
     total, parts = ZERO, []
-    for acc, amount, cur_ok in conn.execute("""
-        SELECT l.account_id, l.amount_currency, l.currency_id FROM account_move_line l
+    for acc, amount in conn.execute("""
+        SELECT l.account_id, l.amount_currency FROM account_move_line l
          WHERE l.move_id = %s ORDER BY l.id""", (move_id,)):
         if acc == pay_acc:
             total = -amount
@@ -237,7 +237,7 @@ def pay(user_id: int, account_id: int, on: dt.date | None, from_account_id: int,
         book = moves._round(total * rate)
         cap_b, int_b = moves._round(capital * rate), moves._round(interest * rate)
         ins_b = book - cap_b - int_b
-        lines = [(from_account_id, ZERO, book, cur, -total, None)]
+        lines: list[moves.Line] = [(from_account_id, ZERO, book, cur, -total, None)]
         if capital:
             lines.append((acc, cap_b, ZERO, cur, capital, None))
         if interest:

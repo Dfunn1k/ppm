@@ -4,9 +4,9 @@ los avisos y los últimos movimientos. Todo se calcula; nada se guarda.
 Inicio a tu medida (Más › Inicio): qué cuentas de dinero se ven y en qué orden, y con qué cuenta
 arranca el +."""
 
+import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass
-import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg

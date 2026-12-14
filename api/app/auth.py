@@ -11,7 +11,7 @@ import psycopg
 
 from app import filestore, google
 from app.config import get_settings
-from app.db import anon_transaction, user_transaction
+from app.db import anon_transaction, one, user_transaction
 from app.mail import Mail, Mailer
 from app.security import hash_password, new_token, token_hash, verify_password
 
@@ -52,7 +52,7 @@ def login(email: str, password: str, user_agent: str | None = None) -> NewSessio
     with anon_transaction() as conn:
         row = conn.execute("SELECT user_id, password_hash FROM auth_login_lookup(%s)", (email,)).fetchone()
         user_id, password_hash = row if row else (None, None)
-        if not verify_password(password_hash, password):   # tarda lo mismo si el correo no existe
+        if not verify_password(password_hash, password) or user_id is None:   # tarda lo mismo si el correo no existe
             raise BadCredentials
         return _open_session(conn, user_id, user_agent)
 
@@ -117,7 +117,7 @@ def send_quietly(mailer: Mailer, mail: Mail) -> None:
     """Se llama después de responder: si el correo falla, queda en el registro."""
     try:
         mailer.send(mail)
-    except Exception:  # noqa: BLE001 - el registro basta; la respuesta ya se dio
+    except Exception:
         logging.getLogger("ppm.mail").exception("No se pudo enviar el correo a %s", mail.to)
 
 
@@ -150,8 +150,8 @@ class GoogleResult:
 
 def google_login(who: google.Identity, user_agent: str | None = None) -> GoogleResult:
     with anon_transaction() as conn:
-        user_id, outcome = conn.execute("SELECT * FROM auth_oauth_lookup(%s, %s, %s)",
-                                        (google.PROVIDER, who.sub, who.email)).fetchone()
+        user_id, outcome = one(conn, "SELECT * FROM auth_oauth_lookup(%s, %s, %s)",
+                                        (google.PROVIDER, who.sub, who.email))
         if outcome == "login":
             return GoogleResult(session=_open_session(conn, user_id, user_agent))
         if outcome == "linked_other":
@@ -248,7 +248,7 @@ def delete_account(user_id: int, password: str | None, email: str | None) -> Non
     """Borra la cuenta y todo lo suyo, al instante. Con contraseña se confirma con ella; quien
     entró solo con Google, escribiendo su correo. Después, sus archivos del disco."""
     with user_transaction(user_id) as conn:
-        stored, login = conn.execute("SELECT password, login FROM res_users").fetchone()
+        stored, login = one(conn, "SELECT password, login FROM res_users")
         ok = (verify_password(stored, password or "") if stored is not None
               else (email or "").strip().lower() == login.lower())
         if not ok:

@@ -5,15 +5,17 @@ cuando se resuelve lo que los causó; se pueden posponer hasta una fecha. Los re
 escribes tú (mail_activity) son post-its pegados a un movimiento, una persona, una cuenta o a nada:
 de una vez, y al hacerlos quedan tachados con su fecha."""
 
+import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field
-import datetime as dt
 from decimal import Decimal
+from typing import LiteralString
 
 import psycopg
 
 from app.accounts import AccountError
-from app.db import user_transaction
+from app.db import one, user_transaction
+
 
 @dataclass(frozen=True)
 class Amount:
@@ -71,7 +73,7 @@ class Inbox:
 def inbox(user_id: int) -> Inbox:
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")   # lo automático que ya toca no debe avisar
-        today, days = conn.execute("SELECT user_today(), notice_days FROM res_users").fetchone()
+        today, days = one(conn, "SELECT user_today(), notice_days FROM res_users")
         notices = _notices(conn, today)
         activities = _activities(conn, today, "a.done_date IS NULL", ())
     shown = [n for n in notices if n.snooze_until is None]
@@ -121,7 +123,7 @@ def _single(conn: psycopg.Connection, kind: str) -> int | None:
     return row[0]
 
 
-def _activities(conn: psycopg.Connection, today: dt.date, where: str, params: tuple) -> list[Activity]:
+def _activities(conn: psycopg.Connection, today: dt.date, where: LiteralString, params: tuple) -> list[Activity]:
     rows = conn.execute(f"""
         SELECT a.id, a.date_deadline, a.summary, a.done_date, a.move_id, m.ref, a.partner_id, p.name,
                a.account_id, acc.name
@@ -197,7 +199,7 @@ def delete_activity(user_id: int, activity_id: int) -> None:
     _write(user_id, activity_id, "DELETE FROM mail_activity WHERE id = %s", (activity_id,))
 
 
-def _write(user_id: int, activity_id: int, sql: str, params: tuple) -> None:
+def _write(user_id: int, activity_id: int, sql: LiteralString, params: tuple) -> None:
     with user_transaction(user_id) as conn:
         if conn.execute(sql, params).rowcount == 0:
             raise AccountError(404, "No encontramos ese recordatorio")

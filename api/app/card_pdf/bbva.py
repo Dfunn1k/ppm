@@ -10,8 +10,8 @@ se leyó cada línea: si falta una, no cuadra."""
 from __future__ import annotations
 
 import datetime as dt
-from decimal import Decimal
 import re
+from decimal import Decimal
 
 from app.accounts import AccountError
 from app.card_pdf import ParsedCurrency, ParsedInstallment, ParsedLine, ParsedStatement

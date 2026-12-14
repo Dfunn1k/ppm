@@ -266,7 +266,7 @@ def test_lo_de_antes_de_ppm_se_corrige_en_el_mismo_movimiento(ana: Con):
                                                         "date": HACE_MESES, "ref": "Lo del celular"}).json()["move_id"]
     ana.register(kind="collect", account_id=ana.bcp, amount="100.00", partner_id=luis)
 
-    def edit(**body) -> object:
+    def edit(**body):
         base = {"partner_id": luis, "side": "owes_me", "currency": "PEN", "amount": "300.00", "date": HACE_MESES}
         return ana.c.put(f"/moves/{move}/opening", json={**base, **body})
 

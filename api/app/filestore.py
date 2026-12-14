@@ -5,9 +5,9 @@ SHA-1 (ab/ab12…): la misma foto subida dos veces ocupa un solo lugar. La base 
 (ir_attachment); aquí solo van los bytes. Pasar a S3 sería cambiar este módulo, no la lógica."""
 
 import hashlib
+import os
 import shutil
 from collections.abc import Callable
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,7 +27,7 @@ def _folder(user_id: int) -> Path:
 
 def save(user_id: int, content: bytes) -> Stored:
     """Guarda el archivo (si ya estaba, no lo repite) y devuelve su ficha."""
-    checksum = hashlib.sha1(content).hexdigest()
+    checksum = hashlib.sha1(content, usedforsecurity=False).hexdigest()   # la huella del archivo, no una clave
     fname = f"{checksum[:2]}/{checksum}"
     path = _folder(user_id) / fname
     if not path.exists():

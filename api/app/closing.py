@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import psycopg
 
 from app.accounts import _translate
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 
 @dataclass(frozen=True)
@@ -22,10 +22,10 @@ class Closing:
 
 def status(user_id: int, on: dt.date | None = None) -> Closing:
     with user_transaction(user_id) as conn:
-        today, lock = conn.execute("SELECT user_today(), lock_date FROM res_users").fetchone()
+        today, lock = one(conn, "SELECT user_today(), lock_date FROM res_users")
         suggested = today.replace(day=1) - dt.timedelta(days=1)
         when = on or suggested
-        drafts, unclassified = conn.execute("SELECT * FROM lock_blockers(%s)", (when,)).fetchone()
+        drafts, unclassified = one(conn, "SELECT * FROM lock_blockers(%s)", (when,))
     return Closing(lock, when, suggested, drafts, unclassified,
                    when < today and (lock is None or when > lock) and drafts == 0 and unclassified == 0)
 

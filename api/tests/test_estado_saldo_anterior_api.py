@@ -11,7 +11,8 @@ import pytest
 
 from app import card_pdf
 from tests.conftest import owner_url
-from tests.test_estado_de_cuenta_api import TEXT as OCTUBRE, qore, upload
+from tests.test_estado_de_cuenta_api import TEXT as OCTUBRE
+from tests.test_estado_de_cuenta_api import qore, upload
 from tests.test_movimientos_api import borrar_usuarios_de_prueba  # noqa: F401
 from tests.test_tarjetas_api import Con
 

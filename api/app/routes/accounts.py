@@ -2,8 +2,8 @@
 
 Los montos viajan como texto decimal exacto ("1284.90"): ni la API ni la web pierden un céntimo."""
 
-from dataclasses import asdict
 import datetime as dt
+from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 

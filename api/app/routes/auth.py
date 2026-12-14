@@ -221,7 +221,8 @@ def google_callback(code: str | None = None, state: str | None = None, error: st
         response = _go("/entrar/google")
         _set(response, PENDING_COOKIE, result.pending, auth.PENDING_MINUTES)
         return done(response)
-    assert result.session
+    if result.session is None:
+        raise RuntimeError("login sin sesión ni paso pendiente")   # no pasa: auth devuelve una de las dos
     response = _go("/inicio" if get_me(result.session.user_id).configured else "/bienvenida/1")
     set_session_cookie(response, result.session.token)
     return done(response)

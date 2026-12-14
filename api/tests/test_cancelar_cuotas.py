@@ -10,7 +10,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
-from tests.test_asientos import account, commit_check, cur, move, role
+from tests.test_asientos import commit_check, cur, move, role
 from tests.test_cuotas_correcciones import ana, asientos_de_cuota, cuadra_cuotas_por_venir, en_cuotas  # noqa: F401
 from tests.test_tarjetas import plan_lines, visa
 
@@ -107,7 +107,7 @@ def test_el_estado_de_la_tarjeta_despues_de_cancelar(ana):
 
 
 def test_borrar_la_cancelacion_la_deshace(ana):
-    card, plan = televisor(ana)
+    _card, plan = televisor(ana)
     m = cancelar(ana, plan, "returned")
     ana.execute("DELETE FROM account_move WHERE id = %s", (m,))
     commit_check(ana)

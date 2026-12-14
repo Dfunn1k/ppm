@@ -47,7 +47,7 @@ def status(c, card, currency="PEN", today=HOY) -> dict:
         "SELECT last_closing, next_closing, date_due, total_debt, unbilled, to_pay"
         " FROM credit_card_status(%s) WHERE account_id = %s AND currency_id = %s",
         (today, card, cur(c, currency))).fetchone()
-    return dict(zip(["last", "next", "due", "debt", "unbilled", "to_pay"], row))
+    return dict(zip(["last", "next", "due", "debt", "unbilled", "to_pay"], row, strict=True))
 
 
 def plan_lines(c, plan) -> list[tuple]:

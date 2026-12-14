@@ -6,17 +6,30 @@ Una tarjeta es una cuenta que se llena al revés: cada compra sube lo que le deb
 montos de una tarjeta van en positivo cuando suben la deuda (una compra) y en negativo cuando la
 bajan (un pago o una devolución)."""
 
+import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-import datetime as dt
 from decimal import Decimal
 
 import psycopg
 
-from app.accounts import (ZERO, AccountError, AccountRow, _balances, _ACCOUNTS_SQL, _bank, _currency_id,
-                          _row, _today, _today_rates, _translate, card_briefs, is_money, money_icon)
 from app import card_statements, move_marks
-from app.db import user_transaction
+from app.accounts import (
+    _ACCOUNTS_SQL,
+    ZERO,
+    AccountError,
+    AccountRow,
+    _balances,
+    _bank,
+    _currency_id,
+    _row,
+    _today_rates,
+    _translate,
+    card_briefs,
+    is_money,
+    money_icon,
+)
+from app.db import one, user_transaction
 
 PAST_CYCLES = 6   # cuántos ciclos ya cerrados se muestran, además del que toca pagar
 
@@ -153,7 +166,8 @@ def _card(conn: psycopg.Connection, card_id: int) -> tuple:
 
 def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
     """Las compras en cuotas que todavía tienen cuotas por facturar."""
-    return [Plan(*r[:7], _cents(r[7]), *r[8:]) for r in conn.execute("""
+    return [Plan(*r[:7], remaining=_cents(r[7]), next_installment=r[8], next_closing=r[9], opening=r[10])
+            for r in conn.execute("""
         SELECT p.id, p.move_id, m.ref, trim(c.name), p.n_installments + p.prior_installments,
                count(*) FILTER (WHERE pl.closing_date <= %(last)s) + p.prior_installments,
                p.principal,
@@ -263,7 +277,7 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
 def detail(user_id: int, card_id: int) -> CardDetail:
     with user_transaction(user_id) as conn:
         bank_id, bank_name, brand, last4, closing_day, limit, limit_cur = _card(conn, card_id)
-        r = conn.execute(_ACCOUNTS_SQL + " WHERE a.id = %s", (card_id,)).fetchone()
+        r = one(conn, _ACCOUNTS_SQL + " WHERE a.id = %s", (card_id,))   # _card ya vio que existe
         rates = _today_rates(conn)
         balances = _balances(conn, [card_id], rates).get(card_id, [])
         account = _row(r, balances)

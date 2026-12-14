@@ -6,8 +6,8 @@ Tres modos: automática (se confirma sola en su fecha), por confirmar (se crea p
 monto; el extracto del banco también lo corrige) y solo avisarme (no crea nada: avisa en el Inicio).
 «Solo esta vez» salta, mueve o cambia el monto de una fecha sin tocar las demás."""
 
-from dataclasses import dataclass, field, replace
 import datetime as dt
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 import psycopg
@@ -15,7 +15,7 @@ import psycopg
 from app import moves
 from app import tags as tags_
 from app.accounts import AccountError, _translate
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 MODES = ("auto", "draft", "reminder")
 INTERVALS = ("day", "week", "month", "year")
@@ -56,7 +56,8 @@ def _template(conn: psycopg.Connection, m: moves.MoveInput, today: dt.date) -> t
         return (m.ref or "").strip() or default_ref, base_id, lines
     accs = moves._accounts(conn, [x for x in [m.account_id, m.to_account_id] if x is not None])
     money = accs[m.account_id]  # type: ignore[index]
-    currency = moves._use_currency(conn, m.currency, base_id)[0] if money.card else money.currency_id
+    # Una cuenta de dinero siempre tiene moneda (solo las categorías no): de ahí el ignore
+    currency: int = moves._use_currency(conn, m.currency, base_id)[0] if money.card else money.currency_id  # type: ignore[assignment]
     if m.kind == "transfer":
         dst = accs[m.to_account_id]  # type: ignore[index]
         if dst.currency_id is not None and dst.currency_id != currency:
@@ -66,8 +67,8 @@ def _template(conn: psycopg.Connection, m: moves.MoveInput, today: dt.date) -> t
         # La parte de otra persona: en un gasto te la debe (Por cobrar), en un ingreso se la debes (Por pagar)
         person = conn.execute("SELECT system_account(%s)", ("receivable" if m.kind == "expense" else "payable",)).fetchone()[0]
         lines = [(money.id, sign * m.amount, None),
-                 *((person, -sign * s.amount, s.partner_id) if s.partner_id is not None else (s.category_id, -sign * s.amount, None)
-                   for s in m.splits)]
+                 *((person, -sign * s.amount, s.partner_id) if s.partner_id is not None
+                   else (s.category_id, -sign * s.amount, None) for s in m.splits)]
     return (m.ref or "").strip() or default_ref, currency, lines
 
 
@@ -533,7 +534,7 @@ def pending(user_id: int) -> Pending:
              ORDER BY v.date, v.recurring_id""").fetchall()
         drafts = conn.execute("SELECT count(*) FROM account_move WHERE recurring_id IS NOT NULL AND state = 'draft'"
                               " AND date <= user_today()").fetchone()[0]
-        bank, first = conn.execute("""
+        bank, first = one(conn, """
             SELECT count(*), min(m.id) FROM account_move m JOIN account_recurring r ON r.id = m.recurring_id
-             WHERE r.bank_charge AND m.state = 'draft' AND m.date <= user_today()""").fetchone()
+             WHERE r.bank_charge AND m.state = 'draft' AND m.date <= user_today()""")
     return Pending([Reminder(*x) for x in rows], drafts, bank, first)

@@ -75,7 +75,7 @@ def parse_sunat(text: str) -> RateDay:
     parts = text.strip().split("|")
     try:
         day, buy, sell = parts[0], Decimal(parts[1]), Decimal(parts[2])
-        on = dt.datetime.strptime(day.strip(), "%d/%m/%Y").date()
+        on = dt.datetime.strptime(day.strip(), "%d/%m/%Y").date()  # noqa: DTZ007 — solo la fecha
     except (IndexError, ValueError, InvalidOperation):
         raise RateError(502, f"SUNAT respondió algo que no entendemos: {text.strip()[:60]!r}") from None
     if buy <= 0 or sell < buy:
@@ -84,9 +84,10 @@ def parse_sunat(text: str) -> RateDay:
 
 
 def fetch_sunat() -> str:
-    req = urllib.request.Request(get_settings().sunat_url, headers={"User-Agent": "PPM (pan para mayo)"})
+    req = urllib.request.Request(get_settings().sunat_url,  # noqa: S310 — la URL es de la configuración
+                                 headers={"User-Agent": "PPM (pan para mayo)"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:   # noqa: S310 (la URL es de la configuración)
+        with urllib.request.urlopen(req, timeout=20) as r:   # noqa: S310 — la URL es de la configuración
             return r.read().decode("utf-8", errors="replace")
     except OSError as e:
         raise RateError(502, f"SUNAT no respondió: {e}") from None

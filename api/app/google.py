@@ -75,10 +75,10 @@ def authorize_url(flow: Flow) -> str:
 
 
 def _post_form(url: str, data: dict[str, str]) -> dict:
-    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(),
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(),  # noqa: S310 — la URL es de la configuración
                                  headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:   # noqa: S310 - la URL viene de la configuración
+        with urllib.request.urlopen(req, timeout=15) as r:   # noqa: S310 — la URL es de la configuración
             return json.load(r)
     except (urllib.error.URLError, ValueError) as e:
         raise GoogleError(f"Google no respondió: {e}") from None

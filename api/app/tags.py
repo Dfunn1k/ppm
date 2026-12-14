@@ -11,7 +11,7 @@ from decimal import Decimal
 import psycopg
 
 from app.accounts import AccountError
-from app.db import user_transaction
+from app.db import one, user_transaction
 
 ZERO = Decimal("0.00")
 MAX_PER_MOVE = 10
@@ -59,15 +59,15 @@ def create_tag(user_id: int, name: str, color: int | None) -> Tag:
     if not name:
         raise AccountError(400, "Ponle un nombre")
     with user_transaction(user_id) as conn:
-        if color is None:   # sin elegir: el siguiente de la paleta (sin el gris), para que se distingan
-            color = conn.execute("SELECT count(*) % 11 + 1 FROM account_tag").fetchone()[0]
+        # Sin elegir: el siguiente de la paleta (sin el gris), para que se distingan
+        chosen: int = color if color is not None else one(conn, "SELECT count(*) % 11 + 1 FROM account_tag")[0]
         try:
             with conn.transaction():
                 tid = conn.execute("INSERT INTO account_tag (name, color) VALUES (%s, %s) RETURNING id",
-                                   (name, color)).fetchone()[0]
+                                   (name, chosen)).fetchone()[0]
         except psycopg.Error as e:
             raise _translate(e) from None
-    return Tag(tid, name, color, True, 0)
+    return Tag(tid, name, chosen, True, 0)
 
 
 def update_tag(user_id: int, tag_id: int, name: str | None, color: int | None, active: bool | None) -> None:
@@ -160,7 +160,7 @@ class TagReport:
 def report(user_id: int, period: str) -> TagReport:
     """Lo gastado con cada etiqueta en el periodo, por categoría. Solo las líneas de gasto: la parte
     de otra persona y el dinero que salió de la cuenta no son gasto."""
-    from app.reports import _period   # reports usa moves, y moves usa este módulo
+    from app.reports import _period  # reports usa moves, y moves usa este módulo
 
     with user_transaction(user_id) as conn:
         p = _period(conn, period)

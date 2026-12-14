@@ -8,8 +8,10 @@ from pathlib import Path
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg import sql
 
 from app.config import get_settings
+from app.db import one
 from app.main import app
 from tests.conftest import owner_url
 from tests.test_adjuntos_api import JPG, subir
@@ -25,10 +27,11 @@ def rows_of(user_id: int) -> int:
         tables = [r[0] for r in c.execute(
             "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'user_id'"
             " AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public')")]
-        return sum(c.execute(f'SELECT count(*) FROM "{t}" WHERE user_id = %s', (user_id,)).fetchone()[0] for t in tables)
+        return sum(one(c, sql.SQL("SELECT count(*) FROM {} WHERE user_id = %s").format(sql.Identifier(t)), (user_id,))[0]
+                   for t in tables)
 
 
-def test_se_ve_lo_que_se_va_y_se_borra_todo(google_falsa):  # noqa: F811
+def test_se_ve_lo_que_se_va_y_se_borra_todo(google_falsa):
     ana, otra = Ana(), Ana()
     uid = ana.c.get("/me").json()["id"]
     fin_mes_pasado = HOY.replace(day=1) - timedelta(days=1)
@@ -55,7 +58,7 @@ def test_se_ve_lo_que_se_va_y_se_borra_todo(google_falsa):  # noqa: F811
     assert otra.c.get("/me").status_code == 200 and otra.balance(otra.bcp) == "1000.00"
 
 
-def test_sin_contrasena_se_confirma_con_el_correo(google_falsa):  # noqa: F811
+def test_sin_contrasena_se_confirma_con_el_correo(google_falsa):
     c, mail = TestClient(app), "solo-google@prueba.ppm"
     come_back(c, "g-eliminar", mail)
     r = c.post("/me/delete", json={"email": "otro@prueba.ppm"})

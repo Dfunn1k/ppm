@@ -25,7 +25,7 @@ Para buscar más a fondo (tarda varios minutos): PPM_HYPOTHESIS=largo uv run pyt
 import datetime as dt
 import os
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
 import psycopg
@@ -33,8 +33,7 @@ import pytest
 from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
-from hypothesis.stateful import (Bundle, RuleBasedStateMachine, consumes, invariant, multiple, rule,
-                                 run_state_machine_as_test)
+from hypothesis.stateful import Bundle, RuleBasedStateMachine, consumes, invariant, multiple, rule, run_state_machine_as_test
 
 import app.db
 from app.main import app as api
@@ -154,7 +153,7 @@ class Libro(RuleBasedStateMachine):
         for (clave, *quien), v in efecto.items():
             if clave in ("cobrar", "pagar") and v < 0:
                 lado = (clave, *quien)
-                self.ultimo_pago[lado] = max(self.ultimo_pago.get(lado, cuerpo["date"]), cuerpo["date"])
+                self.ultimo_pago[lado] = max(self.ultimo_pago.get(lado, str(cuerpo["date"])), str(cuerpo["date"]))
             elif clave in ("cobrar", "pagar") and v > 0 and cuerpo["date"] < self.ultimo_pago.get((clave, *quien), ""):
                 self.desordenado.add((clave, *quien))
         self.orden += 1
@@ -170,7 +169,7 @@ class Libro(RuleBasedStateMachine):
         return total
 
     def cobrar(self, p: int) -> Decimal:
-        return self.esperado()[("cobrar", p)]
+        return Decimal(self.esperado()[("cobrar", p)])   # el cuaderno suma Decimal; Counter no lo dice
 
     # --- Los efectos en el cuaderno de lápiz ----------------------------------------------------------
 
@@ -183,7 +182,7 @@ class Libro(RuleBasedStateMachine):
           por_confirmar=st.booleans())
     def gasto(self, cuenta, partes, fecha, por_confirmar):
         acc = self.soles[cuenta]
-        total = sum(partes)
+        total = sum(partes, Decimal(0))
         cuerpo = {"kind": "expense", "account_id": acc, "amount": str(total), "date": fecha, "pending": por_confirmar,
                   "splits": [{"category_id": self.cat[i], "amount": str(a)} for i, a in enumerate(partes)]}
         return self.registrar(cuerpo, self.dinero(acc, -total))
@@ -432,7 +431,7 @@ class Libro(RuleBasedStateMachine):
             f"= {self.patrimonio_inicial + ingresos - gastos}"
 
     def las_pantallas_no_se_contradicen(self, cuentas: dict, personas: dict):
-        por_tipo = Counter()
+        por_tipo: dict[str, Decimal] = defaultdict(Decimal)
         for a in cuentas["have"] + cuentas["owe"]:
             por_tipo[a["kind"]] += Decimal(a["base_total"])
         assert Decimal(personas["owes_me_total"]) == por_tipo["receivable"], "Personas y Cuentas no dicen lo mismo de Por cobrar"

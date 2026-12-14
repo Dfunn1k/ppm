@@ -10,6 +10,7 @@ No tocan la base: son las funciones que reparten montos y cuentan meses.
 
 import calendar
 import datetime as dt
+import itertools
 from decimal import ROUND_HALF_UP, Decimal
 
 from hypothesis import example, given, settings
@@ -75,10 +76,11 @@ def test_por_dias_las_partes_suman_el_total_y_cubren_cada_dia(total, start, larg
         return
     assert sum(a for _, _, a in partes) == total
     assert all(a > 0 for _, _, a in partes)
-    assert sum(dias for _, dias, _ in partes) == largo + 1        # ningún día se pierde ni se repite
+    assert all(dias is not None for _, dias, _ in partes)        # por días, cada parte dice cuántos cubre
+    assert sum(dias or 0 for _, dias, _ in partes) == largo + 1        # ningún día se pierde ni se repite
     assert partes[0][0] == start
-    for (d1, n1, _), (d2, _, _) in zip(partes, partes[1:]):
-        assert d1 + dt.timedelta(days=n1) == d2                   # cada tramo empieza donde terminó el otro
+    for (d1, n1, _), (d2, _, _) in itertools.pairwise(partes):
+        assert d1 + dt.timedelta(days=n1 or 0) == d2                   # cada tramo empieza donde terminó el otro
         assert d2.day == 1                                        # y los siguientes, el primero de su mes
     for d, n, _ in partes:
         fin = d + dt.timedelta(days=n - 1)
@@ -173,7 +175,7 @@ def test_la_edad_del_dinero_no_es_negativa_ni_mayor_que_lo_que_hubo(flujos, hoy)
         return
     entradas = [d for d, a in flujos if a > 0 and d <= hoy]
     tope = (max(gastos) - min(entradas)).days if entradas else 0
-    assert 0 <= edad.days <= max(tope, 0)
+    assert edad.days is not None and 0 <= edad.days <= max(tope, 0)
 
 
 @given(monto=st.decimals(min_value=CENT, max_value=Decimal("5000"), places=2),

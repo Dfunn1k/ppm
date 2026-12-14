@@ -7,7 +7,6 @@ import psycopg
 import pytest
 
 from tests.conftest import owner_url
-
 from tests.test_movimientos_api import HOY, Ana, borrar_usuarios_de_prueba  # noqa: F401
 
 

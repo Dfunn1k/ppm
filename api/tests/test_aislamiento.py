@@ -15,7 +15,7 @@ def ana_y_beto(new_user, as_user):
 
 
 def test_cada_uno_ve_solo_lo_suyo(ana_y_beto, as_user):
-    ana, beto = ana_y_beto
+    ana, _beto = ana_y_beto
     c = as_user(ana)
     assert {r[0] for r in c.execute("SELECT DISTINCT user_id FROM account_account")} == {ana}
     assert {r[0] for r in c.execute("SELECT id FROM res_users")} == {ana}

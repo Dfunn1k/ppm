@@ -13,8 +13,10 @@ La lógica nunca abre conexiones por su cuenta; las pide aquí:
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import psycopg
+from psycopg.abc import Params, QueryNoTemplate
 from psycopg_pool import ConnectionPool
 
 from app.config import get_settings
@@ -64,3 +66,12 @@ def admin_transaction() -> Iterator[psycopg.Connection]:
     with get_pool().connection() as conn, conn.transaction():
         conn.execute("SET LOCAL ROLE ppm_admin")
         yield conn
+
+
+def one(conn: psycopg.Connection, query: QueryNoTemplate, params: Params | None = None) -> tuple[Any, ...]:
+    """La fila de una consulta que siempre devuelve una (agregados, `user_today()`, la fila de la persona).
+    Si no vino ninguna es un error del programa, no de la persona: lo dice claro en vez de un TypeError."""
+    row = conn.execute(query, params).fetchone()
+    if row is None:
+        raise LookupError("La consulta no devolvió ninguna fila")
+    return row

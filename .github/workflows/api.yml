@@ -57,6 +57,13 @@ jobs:
       - name: Dependencias
         run: uv sync --locked
 
+      # Las reglas que revisan, en .claude/skills/ppm-backend/SKILL.md
+      - name: Revisor de estilo y errores comunes (ruff)
+        run: uv run ruff check --output-format github .
+
+      - name: Revisor de tipos (pyright)
+        run: uv run pyright
+
       - name: Contraseña de ppm_api (lo que hace el servicio usuario-api de Docker Compose)
         run: psql "$PPM_OWNER_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE ppm_api LOGIN PASSWORD 'ppm_api'"
 

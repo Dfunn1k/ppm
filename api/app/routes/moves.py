@@ -71,7 +71,8 @@ class MoveIn(BaseModel):
     installments: Annotated[int, Field(ge=2, le=60)] | None = None             # gasto o préstamo con tarjeta en cuotas
     installment_amount: Positive | None = None   # cada cuota, del cronograma del banco; sin ella, sin intereses
     later: bool = False                  # gasto o ingreso: «Lo clasifico después» (va a Por clasificar)
-    debt_currency: Annotated[str, Field(min_length=3, max_length=3)] | None = None   # cobrar o pagar en otra moneda: la de la deuda…
+    # cobrar o pagar en otra moneda: la de la deuda…
+    debt_currency: Annotated[str, Field(min_length=3, max_length=3)] | None = None
     debt_amount: Positive | None = None  # …y cuánto de ella cancela
     deferral: DeferralIn | None = None   # gasto o ingreso: repartirlo en el tiempo
     tag_ids: list[int] | None = None     # etiquetas; al editar, sin ellas se quedan las que tenía
