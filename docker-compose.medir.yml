@@ -1,0 +1,32 @@
+# Medir las lecturas con mucha historia (ver api/tests/medir.py). Es otro proyecto, con su propia base:
+# no toca la de desarrollo ni sus datos.
+#   docker compose -f docker-compose.yml -f docker-compose.medir.yml run --rm medir sembrar
+#   docker compose -f docker-compose.yml -f docker-compose.medir.yml run --rm medir medir
+#   docker compose -f docker-compose.yml -f docker-compose.medir.yml run --rm medir una '/home?month=2026-06'
+#   docker compose -f docker-compose.yml -f docker-compose.medir.yml down -v     # al terminar
+name: ppm-medir
+
+services:
+  db:
+    ports: !reset []
+    # pg_stat_statements cuenta cuánto tarda cada consulta (también las de adentro de las funciones)
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
+
+  medir:
+    profiles: ["medir"]
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql://ppm_api:ppm_api@db:5432/ppm
+      PPM_OWNER_URL: postgresql://ppm:ppm@db:5432/ppm
+      UV_PROJECT_ENVIRONMENT: /tmp/venv
+      PYTHONPATH: /w
+    volumes:
+      - ./api:/src:ro
+      - medir:/medir
+    entrypoint: ["sh", "-c", "cp -r /src /w && cd /w && uv sync --locked -q && uv run python tests/medir.py \"$$@\"", "--"]
+    depends_on:
+      usuario-api:
+        condition: service_completed_successfully
+
+volumes:
+  medir:

@@ -479,18 +479,26 @@ class NetWorthReport:
 def month_values(conn: psycopg.Connection, dates: list[dt.date]) -> dict[dt.date, Decimal]:
     """Lo que realmente tenía al cierre de cada fecha: cada saldo al tipo de ese día (lo que tengo a la
     compra, lo que debo a la venta)."""
+    # Cada apunte se suma una sola vez, al primer cierre que lo incluye; el saldo de cada cierre es la
+    # suma de esos tramos hasta él. Así no se recorre toda la historia una vez por cierre.
     return dict(conn.execute("""
-        SELECT d.d, coalesce(sum(CASE WHEN b.currency_id = u.currency_id THEN b.bal
-                                      ELSE coalesce(round(b.amt * r.rate, 2), b.bal) END), 0)
-          FROM unnest(%s::date[]) AS d(d)
-          CROSS JOIN res_users u
-          LEFT JOIN LATERAL (
-            SELECT l.account_id, l.currency_id, sum(l.amount_currency) AS amt, sum(l.balance) AS bal,
+        WITH d AS (SELECT DISTINCT unnest(%s::date[]) AS d),
+        x AS MATERIALIZED (
+            SELECT (SELECT min(d.d) FROM d WHERE d.d >= m.date) AS upto, l.account_id, l.currency_id,
+                   sum(l.amount_currency) AS amt, sum(l.balance) AS bal,
                    a.system_role IS NOT DISTINCT FROM 'installments' AS deferred
               FROM account_move_line l
-              JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date <= d.d
+              JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date <= (SELECT max(d) FROM d)
               JOIN account_account a ON a.id = l.account_id AND a.account_type IN ('asset', 'liability')
-             GROUP BY l.account_id, l.currency_id, a.system_role) b ON true
+             GROUP BY 1, l.account_id, l.currency_id, a.system_role)
+        SELECT d.d, coalesce(sum(CASE WHEN b.currency_id = u.currency_id THEN b.bal
+                                      ELSE coalesce(round(b.amt * r.rate, 2), b.bal) END), 0)
+          FROM d
+          CROSS JOIN res_users u
+          LEFT JOIN LATERAL (
+            SELECT x.account_id, x.currency_id, sum(x.amt) AS amt, sum(x.bal) AS bal, x.deferred
+              FROM x WHERE x.upto <= d.d
+             GROUP BY x.account_id, x.currency_id, x.deferred) b ON true
           LEFT JOIN LATERAL (
             -- «Cuotas por venir» va a la venta, como la tarjeta que la compensa
             SELECT CASE WHEN b.amt > 0 AND NOT b.deferred THEN rate_buy ELSE rate_sell END AS rate
