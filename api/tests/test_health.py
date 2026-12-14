@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import scalar
 from app.main import app
 from tests.conftest import in_ci
 
@@ -14,7 +15,7 @@ def test_health_llega_a_la_base():
 
 @pytest.mark.skipif(not in_ci(), reason="la versión exacta se exige en GitHub Actions")
 def test_postgres_es_18_o_mas(conn):
-    version = int(conn.execute("SHOW server_version_num").fetchone()[0])
+    version = int(scalar(conn, "SHOW server_version_num"))
     assert version >= 180000
 
 

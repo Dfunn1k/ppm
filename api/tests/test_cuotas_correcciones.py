@@ -12,7 +12,7 @@ import pytest
 
 from app import accounts, reports
 from app.accounts import TodayRate
-from app.db import act_as_user
+from app.db import act_as_user, scalar
 from tests.test_asientos import account, commit_check, cur, move, role
 from tests.test_tarjetas import plan_lines, visa
 
@@ -35,11 +35,11 @@ def en_cuotas(c, card, each, n, when, currency="PEN", rate="1", price=None) -> i
     m = move(c, [(role(c, "installments"), base, 0, cid, total), (card, 0, base, cid, -total)], date=when)
     c.execute("SELECT create_installment_plan(%s, %s, %s, %s, %s)",
               (m, n, Decimal(each), Decimal(price) if price else None, account(c, "Hogar")))
-    return c.execute("SELECT id FROM account_installment_plan WHERE move_id = %s", (m,)).fetchone()[0]
+    return scalar(c, "SELECT id FROM account_installment_plan WHERE move_id = %s", (m,))
 
 
 def facturar(c, today) -> int:
-    return c.execute("SELECT post_installment_billing(%s)", (today,)).fetchone()[0]
+    return scalar(c, "SELECT post_installment_billing(%s)", (today,))
 
 
 def estado_de_cuenta(c, card, date_from, closing, available="1000", used="0") -> None:
@@ -72,15 +72,15 @@ def cuadra_cuotas_por_venir(c) -> None:
             "  JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'"
             "  JOIN account_move_line l ON l.move_id = p.move_id AND l.account_id = p.card_account_id AND l.credit > 0"
             " WHERE p.expense_account_id IS NOT NULL").fetchall():
-        unbilled = c.execute(
+        unbilled = scalar(c,
             "SELECT coalesce(sum(pl.principal), 0) FROM account_installment_plan_line pl WHERE pl.plan_id = %s"
             " AND NOT EXISTS (SELECT 1 FROM account_move x WHERE x.installment_plan_id = pl.plan_id"
-            "                  AND x.installment_sequence = pl.sequence AND x.state = 'posted')", (plan,)).fetchone()[0]
-        billed_base = c.execute(
+            "                  AND x.installment_sequence = pl.sequence AND x.state = 'posted')", (plan,))
+        billed_base = scalar(c,
             "SELECT coalesce(sum(l.credit), 0) FROM account_move_line l JOIN account_move x ON x.id = l.move_id"
             " WHERE (x.installment_plan_id = %s"
             "        OR x.id = (SELECT cancel_move_id FROM account_installment_plan WHERE id = %s))"
-            "   AND x.state = 'posted' AND l.account_id = system_account('installments')", (plan, plan)).fetchone()[0]
+            "   AND x.state = 'posted' AND l.account_id = system_account('installments')", (plan, plan))
         w = want.setdefault(cid, [Decimal(0), Decimal(0)])
         w[0] += unbilled
         w[1] += total - billed_base
@@ -162,9 +162,9 @@ def test_las_cuotas_de_antes_de_ppm_empiezan_despues_del_ultimo_corte(ana):
     """Su asiento lleva la fecha del último corte (20 sep); con el banco cortando el 18, la primera
     cuota es la del siguiente corte, no la del 18."""
     card = visa(ana)
-    m = ana.execute("SELECT post_card_installments_opening(%s, %s, 250, 3, 'Laptop', 1, '2026-09-25')",
-                    (card, cur(ana, "PEN"))).fetchone()[0]
-    plan = ana.execute("SELECT id FROM account_installment_plan WHERE move_id = %s", (m,)).fetchone()[0]
+    m = scalar(ana, "SELECT post_card_installments_opening(%s, %s, 250, 3, 'Laptop', 1, '2026-09-25')",
+                    (card, cur(ana, "PEN")))
+    plan = scalar(ana, "SELECT id FROM account_installment_plan WHERE move_id = %s", (m,))
     estado_de_cuenta(ana, card, "2026-08-19", "2026-09-18")
     assert cortes(ana, plan) == [date(2026, 10, 20), date(2026, 11, 20), date(2026, 12, 20)]
 
@@ -173,11 +173,11 @@ def test_las_partes_de_otra_persona_siguen_a_su_cuota(ana):
     """Prestar la tarjeta en cuotas: cada parte por cobrar vence con el corte de su cuota."""
     card = visa(ana)
     pen = cur(ana, "PEN")
-    luis = ana.execute("INSERT INTO res_partner (name) VALUES ('Luis') RETURNING id").fetchone()[0]
+    luis = scalar(ana, "INSERT INTO res_partner (name) VALUES ('Luis') RETURNING id")
     rec = role(ana, "receivable")
     m = move(ana, [(rec, 100, 0, pen, 100, luis), (rec, 100, 0, pen, 100, luis), (rec, 100, 0, pen, 100, luis),
                    (card, 0, 300, pen, -300)], date="2026-08-25")
-    plan = ana.execute("SELECT create_installment_plan(%s, 3)", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 3)", (m,))
     ana.execute("SELECT set_plan_maturities(%s)", (plan,))
     estado_de_cuenta(ana, card, "2026-08-19", "2026-09-18")
     parts = [d for (d,) in ana.execute("SELECT maturity_closing FROM account_move_line WHERE move_id = %s"
@@ -255,7 +255,7 @@ def test_una_compra_en_cuotas_en_dolares_no_cambia_lo_que_tengo_hoy(ana):
     card = visa(ana)
     en_cuotas(ana, card, "100.00", 3, "2026-08-25", currency="USD", rate="3.45")
     rate = TodayRate("USD", date(2026, 8, 25), Decimal("3.43"), Decimal("3.45"), False)
-    ids = [card, ana.execute("SELECT system_account('installments')").fetchone()[0]]
+    ids = [card, scalar(ana, "SELECT system_account('installments')")]
     total = sum(m.base for ms in accounts._balances(ana, ids, {"USD": rate}).values() for m in ms)
     assert total == 0
 

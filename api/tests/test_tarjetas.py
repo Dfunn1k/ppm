@@ -6,6 +6,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import account, commit_check, cur, move
 
 HOY = date(2026, 10, 26)   # el último corte fue el 20 oct; el próximo es el 20 nov
@@ -21,13 +22,13 @@ def ana(new_user, as_user):
 
 
 def visa(c, closing_day=20, limit="5000") -> int:
-    return c.execute("SELECT create_credit_card('Visa BBVA', %s, %s, NULL, 'Visa', '4417')",
-                     (closing_day, Decimal(limit))).fetchone()[0]
+    return scalar(c, "SELECT create_credit_card('Visa BBVA', %s, %s, NULL, 'Visa', '4417')",
+                     (closing_day, Decimal(limit)))
 
 
 def bcp(c) -> int:
-    return c.execute("SELECT create_cash_account('Cuenta BCP', %s, 5000, '2026-09-01')",
-                     (cur(c, "PEN"),)).fetchone()[0]
+    return scalar(c, "SELECT create_cash_account('Cuenta BCP', %s, 5000, '2026-09-01')",
+                     (cur(c, "PEN"),))
 
 
 def buy(c, card, amount, when, currency="PEN", rate="1") -> int:
@@ -79,13 +80,13 @@ def test_solo_los_ultimos_4_digitos(ana):
 ])
 def test_el_corte_que_le_toca_a_una_compra(ana, when, closing):
     card = visa(ana)
-    assert ana.execute("SELECT card_closing_for(%s, %s)", (card, when)).fetchone()[0] == date.fromisoformat(closing)
+    assert scalar(ana, "SELECT card_closing_for(%s, %s)", (card, when)) == date.fromisoformat(closing)
 
 
 def test_corte_31_en_febrero_es_el_ultimo_dia(ana):
     card = visa(ana, closing_day=31)
-    assert ana.execute("SELECT card_closing_for(%s, '2027-02-10')", (card,)).fetchone()[0] == date(2027, 2, 28)
-    assert ana.execute("SELECT card_last_closing(%s, '2027-03-10')", (card,)).fetchone()[0] == date(2027, 2, 28)
+    assert scalar(ana, "SELECT card_closing_for(%s, '2027-02-10')", (card,)) == date(2027, 2, 28)
+    assert scalar(ana, "SELECT card_last_closing(%s, '2027-03-10')", (card,)) == date(2027, 2, 28)
 
 
 def test_la_fecha_de_pago_se_copia_del_estado_de_cuenta(ana):
@@ -160,7 +161,7 @@ def test_el_televisor_en_6_cuotas(ana):
     """El ejemplo del documento: S/ 1,200 en 6 cuotas, comprado el 25 sep con corte 20."""
     card = visa(ana)
     tv = buy(ana, card, "1200.00", "2025-09-25")
-    plan = ana.execute("SELECT create_installment_plan(%s, 6)", (tv,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 6)", (tv,))
     assert plan_lines(ana, plan) == [
         (1, date(2025, 10, 20), Decimal("200.00")), (2, date(2025, 11, 20), Decimal("200.00")),
         (3, date(2025, 12, 20), Decimal("200.00")), (4, date(2026, 1, 20), Decimal("200.00")),
@@ -170,7 +171,7 @@ def test_el_televisor_en_6_cuotas(ana):
 def test_la_ultima_cuota_cierra_el_redondeo(ana):
     card = visa(ana)
     m = buy(ana, card, "1000.00", "2026-10-24")
-    plan = ana.execute("SELECT create_installment_plan(%s, 3)", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 3)", (m,))
     assert [p for _, _, p in plan_lines(ana, plan)] == [Decimal("333.33"), Decimal("333.33"), Decimal("333.34")]
 
 
@@ -223,7 +224,7 @@ def test_una_compra_en_cuotas_no_se_edita(ana):
 def test_borrar_la_compra_borra_sus_cuotas(ana):
     card = visa(ana)
     m = buy(ana, card, "1200.00", "2026-10-24")
-    plan = ana.execute("SELECT create_installment_plan(%s, 6)", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 6)", (m,))
     ana.execute("DELETE FROM account_move WHERE id = %s", (m,))
     assert plan_lines(ana, plan) == []
 
@@ -240,15 +241,15 @@ def test_el_plan_va_por_el_monto_de_la_compra(ana):
 def test_cuotas_de_antes_de_ppm(ana):
     """La laptop: faltan 4 cuotas de S/ 250. No es gasto del mes y se factura desde el próximo corte."""
     card = visa(ana)
-    m = ana.execute("SELECT post_card_installments_opening(%s, %s, 250, 4, 'Laptop', 1, %s)",
-                    (card, cur(ana, "PEN"), HOY)).fetchone()[0]
+    m = scalar(ana, "SELECT post_card_installments_opening(%s, %s, 250, 4, 'Laptop', 1, %s)",
+                    (card, cur(ana, "PEN"), HOY))
     commit_check(ana)
     when, ref = ana.execute("SELECT date, ref FROM account_move WHERE id = %s", (m,)).fetchone()
     assert (when, ref) == (date(2026, 10, 20), "Laptop")
-    expense = ana.execute("SELECT count(*) FROM account_move_line l JOIN account_account a ON a.id = l.account_id"
-                          " WHERE l.move_id = %s AND a.account_type = 'expense'", (m,)).fetchone()[0]
+    expense = scalar(ana, "SELECT count(*) FROM account_move_line l JOIN account_account a ON a.id = l.account_id"
+                          " WHERE l.move_id = %s AND a.account_type = 'expense'", (m,))
     assert expense == 0
-    plan = ana.execute("SELECT id FROM account_installment_plan WHERE move_id = %s", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT id FROM account_installment_plan WHERE move_id = %s", (m,))
     assert [d for _, d, _ in plan_lines(ana, plan)] == [
         date(2026, 11, 20), date(2026, 12, 20), date(2027, 1, 20), date(2027, 2, 20)]
     s = status(ana, card)
@@ -263,7 +264,7 @@ def test_cada_uno_ve_solo_sus_tarjetas(new_user, as_user):
     card = visa(ana)
     beto = as_user(new_user("beto@correo.com"))
     beto.execute("SELECT setup_user('PE')")
-    assert beto.execute("SELECT count(*) FROM account_credit_card").fetchone()[0] == 0
-    assert beto.execute("SELECT count(*) FROM credit_card_status()").fetchone()[0] == 0
+    assert scalar(beto, "SELECT count(*) FROM account_credit_card") == 0
+    assert scalar(beto, "SELECT count(*) FROM credit_card_status()") == 0
     with pytest.raises(psycopg.errors.NoDataFound):
         beto.execute("SELECT post_card_opening(%s, 1::smallint, 100)", (card,))

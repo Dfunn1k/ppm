@@ -11,7 +11,7 @@ import psycopg
 
 from app import filestore, google
 from app.config import get_settings
-from app.db import anon_transaction, one, user_transaction
+from app.db import anon_transaction, one, one_as, row_as, scalar, user_transaction
 from app.errors import PPMError
 from app.mail import Mail, Mailer
 from app.security import hash_password, new_token, token_hash, verify_password
@@ -43,8 +43,8 @@ def signup(name: str, email: str, password: str, user_agent: str | None = None) 
     with anon_transaction() as conn:
         try:
             with conn.transaction():
-                user_id = conn.execute("SELECT auth_signup(%s, %s, %s)",
-                                       (name, email, hash_password(password))).fetchone()[0]
+                user_id = scalar(conn, "SELECT auth_signup(%s, %s, %s)",
+                                       (name, email, hash_password(password)))
         except psycopg.errors.UniqueViolation:
             raise EmailTaken from None
         return _open_session(conn, user_id, user_agent)
@@ -62,7 +62,7 @@ def login(email: str, password: str, user_agent: str | None = None) -> NewSessio
 def session_user(token: str) -> int | None:
     """¿De quién es esta cookie? None si no existe o venció."""
     with anon_transaction() as conn:
-        return conn.execute("SELECT auth_session_user(%s)", (token_hash(token),)).fetchone()[0]
+        return scalar(conn, "SELECT auth_session_user(%s)", (token_hash(token),))
 
 
 def logout(token: str) -> None:
@@ -72,14 +72,14 @@ def logout(token: str) -> None:
 
 def logout_everywhere(user_id: int) -> int:
     with user_transaction(user_id) as conn:
-        return conn.execute("SELECT auth_session_delete_all()").fetchone()[0]
+        return scalar(conn, "SELECT auth_session_delete_all()")
 
 
 def change_password(user_id: int, current_token: str, current: str | None, new: str) -> None:
     """Pide la contraseña actual; cierra las demás sesiones y deja viva esta. Quien entró con
     Google y todavía no tiene contraseña la crea sin «actual»."""
     with user_transaction(user_id) as conn:
-        stored = conn.execute("SELECT password FROM res_users").fetchone()[0]
+        stored = scalar(conn, "SELECT password FROM res_users")
         if stored is not None and not verify_password(stored, current or ""):
             raise BadCredentials(400, "La contraseña actual no es correcta")
         conn.execute("SELECT auth_password_set(%s, %s)", (hash_password(new), token_hash(current_token)))
@@ -91,7 +91,7 @@ def request_password_reset(email: str) -> Mail | None:
     token, digest = new_token()
     expires = datetime.now(UTC) + timedelta(minutes=s.reset_minutes)
     with anon_transaction() as conn:
-        exists = conn.execute("SELECT auth_reset_request(%s, %s, %s)", (email, digest, expires)).fetchone()[0]
+        exists = scalar(conn, "SELECT auth_reset_request(%s, %s, %s)", (email, digest, expires))
     if not exists:
         return None
     link = f"{s.app_url}/restablecer?token={token}"
@@ -111,8 +111,8 @@ def request_password_reset(email: str) -> Mail | None:
 def confirm_password_reset(token: str, new: str) -> bool:
     """Pone la contraseña nueva y cierra todas las sesiones. False si el enlace venció o ya se usó."""
     with anon_transaction() as conn:
-        return conn.execute("SELECT auth_reset_confirm(%s, %s)",
-                            (token_hash(token), hash_password(new))).fetchone()[0]
+        return scalar(conn, "SELECT auth_reset_confirm(%s, %s)",
+                            (token_hash(token), hash_password(new)))
 
 
 def send_quietly(mailer: Mailer, mail: Mail) -> None:
@@ -173,8 +173,8 @@ def google_login(who: google.Identity, user_agent: str | None = None) -> GoogleR
             return GoogleResult(pending=token)
         try:
             with conn.transaction():
-                user_id = conn.execute("SELECT auth_oauth_signup(%s, %s, %s, %s)",
-                                       (who.name, google.PROVIDER, who.sub, who.email)).fetchone()[0]
+                user_id = scalar(conn, "SELECT auth_oauth_signup(%s, %s, %s, %s)",
+                                       (who.name, google.PROVIDER, who.sub, who.email))
         except psycopg.errors.UniqueViolation:   # alguien con ese correo o esa Google justo ahora
             raise GoogleInUse from None
         return GoogleResult(session=_open_session(conn, user_id, user_agent))
@@ -188,8 +188,8 @@ class Pending:
 
 def google_pending(token: str) -> Pending | None:
     with anon_transaction() as conn:
-        row = conn.execute("SELECT login, oauth_email FROM auth_oauth_pending(%s)", (token_hash(token),)).fetchone()
-    return Pending(*row) if row else None
+        return row_as(conn, Pending, "SELECT login AS email, oauth_email AS google_email FROM auth_oauth_pending(%s)",
+                      (token_hash(token),))
 
 
 def google_pending_confirm(token: str, password: str, user_agent: str | None = None) -> NewSession:
@@ -198,11 +198,12 @@ def google_pending_confirm(token: str, password: str, user_agent: str | None = N
         row = conn.execute("SELECT user_id, password_hash FROM auth_oauth_pending(%s)", (token_hash(token),)).fetchone()
         if row is None:
             raise PendingExpired
-        if not verify_password(row[1], password):
+        _, password_hash = row
+        if not verify_password(password_hash, password):
             raise BadCredentials(401, "No es la contraseña de esa cuenta")
         try:
             with conn.transaction():
-                user_id = conn.execute("SELECT auth_oauth_pending_confirm(%s)", (token_hash(token),)).fetchone()[0]
+                user_id = scalar(conn, "SELECT auth_oauth_pending_confirm(%s)", (token_hash(token),))
         except psycopg.errors.UniqueViolation:
             raise GoogleInUse from None
         if user_id is None:
@@ -245,12 +246,12 @@ class Deletion:
 
 def deletion_preview(user_id: int) -> Deletion:
     with user_transaction(user_id) as conn:
-        return Deletion(*conn.execute("""
+        return one_as(conn, Deletion, """
             SELECT (SELECT count(*) FROM account_account WHERE active AND account_type IN ('asset', 'liability')
-                                                           AND system_role IS NULL),
-                   (SELECT count(*) FROM account_move),
-                   (SELECT count(*) FROM ir_attachment),
-                   (SELECT count(*) FROM account_recurring)""").fetchone())
+                                                           AND system_role IS NULL) AS accounts,
+                   (SELECT count(*) FROM account_move) AS moves,
+                   (SELECT count(*) FROM ir_attachment) AS attachments,
+                   (SELECT count(*) FROM account_recurring) AS recurring""")
 
 
 def delete_account(user_id: int, password: str | None, email: str | None) -> None:

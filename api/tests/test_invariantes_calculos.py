@@ -83,6 +83,7 @@ def test_por_dias_las_partes_suman_el_total_y_cubren_cada_dia(total, start, larg
         assert d1 + dt.timedelta(days=n1 or 0) == d2                   # cada tramo empieza donde terminó el otro
         assert d2.day == 1                                        # y los siguientes, el primero de su mes
     for d, n, _ in partes:
+        assert n is not None
         fin = d + dt.timedelta(days=n - 1)
         assert (fin.year, fin.month) == (d.year, d.month)         # un tramo no cruza de mes
     # Cada tramo es proporcional a sus días: no se aleja más de un céntimo, salvo el último que cierra

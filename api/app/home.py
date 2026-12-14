@@ -13,7 +13,7 @@ import psycopg
 
 from app import accounts, moves
 from app.accounts import AccountError
-from app.db import user_transaction
+from app.db import rows_as, scalar, user_transaction
 
 ZERO = Decimal("0.00")
 
@@ -93,10 +93,10 @@ def home(user_id: int, ym: str) -> Home:
     o = accounts.overview(user_id)
     m = moves.month(user_id, ym)
     with user_transaction(user_id) as conn:
-        overdue = conn.execute(
-            "SELECT count(*) FROM account_move WHERE state = 'draft' AND date <= user_today()").fetchone()[0]
-        unclassified = conn.execute("SELECT count(DISTINCT move_id) FROM account_move_line"
-                                    " WHERE account_id = system_account('suspense')").fetchone()[0]
+        overdue = scalar(conn,
+            "SELECT count(*) FROM account_move WHERE state = 'draft' AND date <= user_today()")
+        unclassified = scalar(conn, "SELECT count(DISTINCT move_id) FROM account_move_line"
+                                    " WHERE account_id = system_account('suspense')")
         # El gasto del mes por categoría principal (la hija suma a su principal)
         rows = conn.execute("""
             SELECT r.id, r.name, r.icon, r.color, sum(l.balance)
@@ -175,7 +175,7 @@ def spending(user_id: int, ym: str) -> Spending:
     end = _next_month(start)
     prev = dt.date(start.year - (start.month == 1), (start.month - 2) % 12 + 1, 1)
     with user_transaction(user_id) as conn:
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         through = today if start <= today < end else None
         if through:
             cut = min(today.day, (start - prev).days)       # el 31 contra el último día de un mes de 30
@@ -186,29 +186,29 @@ def spending(user_id: int, ym: str) -> Spending:
               FROM account_move_line l
               JOIN account_move mv ON mv.id = l.move_id AND mv.state = 'posted'
               JOIN account_account a ON a.id = l.account_id AND a.account_type = 'expense'"""
-        rows = conn.execute(f"""
+        rows = rows_as(conn, GroupPace, f"""
             SELECT r.id, r.name, r.icon, r.color,
-                   coalesce(sum(l.balance) FILTER (WHERE mv.date >= %(s)s), 0),
-                   coalesce(sum(l.balance) FILTER (WHERE mv.date < %(ps)s), 0)
+                   coalesce(sum(l.balance) FILTER (WHERE mv.date >= %(s)s), 0) AS amount,
+                   coalesce(sum(l.balance) FILTER (WHERE mv.date < %(ps)s), 0) AS previous
               {base}
               JOIN account_account r ON r.id = coalesce(a.parent_id, a.id)
              WHERE (mv.date >= %(s)s AND mv.date < %(e)s) OR (mv.date >= %(p)s AND mv.date < %(ps)s)
              GROUP BY r.id, r.name, r.icon, r.color""",
-            {"s": start, "e": stop, "p": prev, "ps": prev_stop}).fetchall()
+            {"s": start, "e": stop, "p": prev, "ps": prev_stop})
         per_day = dict(conn.execute(f"""
             SELECT mv.date, sum(l.balance) {base}
              WHERE mv.date >= %s AND mv.date < %s GROUP BY mv.date""", (start, stop)).fetchall())
-    groups = sorted((GroupPace(*r) for r in rows if r[4] or r[5]),
+    groups = sorted((g for g in rows if g.amount or g.previous),
                     key=lambda g: (-abs(g.amount - g.previous), g.name))[:6]
     days = [SpendDay(start + dt.timedelta(days=i), per_day.get(start + dt.timedelta(days=i), ZERO))
             for i in range((min(stop, end) - start).days)] if start <= today else []
-    return Spending(ym, through, sum((r[4] for r in rows), ZERO), sum((r[5] for r in rows), ZERO), groups, days)
+    return Spending(ym, through, sum((g.amount for g in rows), ZERO), sum((g.previous for g in rows), ZERO), groups, days)
 
 
 def _ordered(conn: psycopg.Connection, have: list[accounts.AccountRow]) -> list[tuple[accounts.AccountRow, bool]]:
     """Efectivo y bancos en el orden del Inicio (las sin lugar, al final por antigüedad), y si se esconden."""
     cash = [a for a in have if a.kind in ("cash", "bank")]
-    flags = {r[0]: (r[1], r[2]) for r in conn.execute(
+    flags = {acc: (hidden, sequence) for acc, hidden, sequence in conn.execute(
         "SELECT id, home_hidden, home_sequence FROM account_account WHERE id = ANY(%s)", ([a.id for a in cash],))}
     cash.sort(key=lambda a: (flags[a.id][1] is None, flags[a.id][1] or 0, a.id))
     return [(a, flags[a.id][0]) for a in cash]

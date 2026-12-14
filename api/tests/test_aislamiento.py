@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 
-from app.db import user_transaction
+from app.db import scalar, user_transaction
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def test_cada_uno_ve_solo_lo_suyo(ana_y_beto, as_user):
     c = as_user(ana)
     assert {r[0] for r in c.execute("SELECT DISTINCT user_id FROM account_account")} == {ana}
     assert {r[0] for r in c.execute("SELECT id FROM res_users")} == {ana}
-    assert c.execute("SELECT count(*) FROM res_users_currency").fetchone()[0] == 1   # solo PEN
+    assert scalar(c, "SELECT count(*) FROM res_users_currency") == 1   # solo PEN
     # La vista también respeta la regla (security_invoker)
     assert {r[0] for r in c.execute("SELECT DISTINCT user_id FROM account_account_v")} == {ana}
 
@@ -27,8 +27,8 @@ def test_cada_uno_ve_solo_lo_suyo(ana_y_beto, as_user):
 def test_no_puede_tocar_filas_ajenas(ana_y_beto, as_user, conn):
     ana, beto = ana_y_beto
     conn.execute("RESET ROLE")
-    ajena = conn.execute("SELECT id FROM account_account WHERE user_id = %s AND name = 'Efectivo'",
-                         (beto,)).fetchone()[0]
+    ajena = scalar(conn, "SELECT id FROM account_account WHERE user_id = %s AND name = 'Efectivo'",
+                         (beto,))
 
     c = as_user(ana)
     assert c.execute("UPDATE account_account SET name = 'mía' WHERE id = %s", (ajena,)).rowcount == 0
@@ -46,8 +46,8 @@ def test_no_puede_escribir_a_nombre_de_otro(ana_y_beto, as_user):
 def test_lo_nuevo_queda_a_nombre_de_quien_lo_crea(ana_y_beto, as_user):
     ana, _ = ana_y_beto
     c = as_user(ana)
-    owner = c.execute("INSERT INTO res_partner (name) VALUES ('Sandra Machado') RETURNING user_id"
-                      ).fetchone()[0]
+    owner = scalar(c, "INSERT INTO res_partner (name) VALUES ('Sandra Machado') RETURNING user_id"
+                      )
     assert owner == ana
 
 
@@ -71,7 +71,7 @@ def test_no_puede_cambiar_su_correo_ni_contrasena_directo(ana_y_beto, as_user):
 def test_globales_solo_se_leen(ana_y_beto, as_user):
     ana, _ = ana_y_beto
     c = as_user(ana)
-    assert c.execute("SELECT count(*) FROM res_bank").fetchone()[0] >= 4
+    assert scalar(c, "SELECT count(*) FROM res_bank") >= 4
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         c.execute("INSERT INTO res_currency (name, numeric_code, full_name) VALUES ('XXX', '999', 'x')")
 

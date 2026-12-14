@@ -10,6 +10,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import commit_check, cur, move, role
 from tests.test_cuotas_correcciones import ana, asientos_de_cuota, cuadra_cuotas_por_venir, en_cuotas  # noqa: F401
 from tests.test_tarjetas import plan_lines, visa
@@ -37,7 +38,7 @@ def televisor(c):
 
 def cancelar(c, plan, kind, charged=None, when=CANCELA) -> int:
     c.execute("SET CONSTRAINTS ALL DEFERRED")   # el cuadre se revisa al final, como en la API
-    m = c.execute("SELECT cancel_installment_plan(%s, %s, %s, %s)", (plan, kind, when, charged)).fetchone()[0]
+    m = scalar(c, "SELECT cancel_installment_plan(%s, %s, %s, %s)", (plan, kind, when, charged))
     commit_check(c)
     return m
 
@@ -62,7 +63,7 @@ def test_lo_devolvi(ana):
     assert saldo(ana, role(ana, "installments")) == (0, 0)
     assert lineas(ana, m) == [("Cuotas por venir", 0, Decimal("860.00"), Decimal("-860.00")),
                               ("Visa BBVA", Decimal("860.00"), 0, Decimal("860.00"))]
-    assert ana.execute("SELECT cancel_kind FROM account_installment_plan WHERE id = %s", (plan,)).fetchone()[0] == "returned"
+    assert scalar(ana, "SELECT cancel_kind FROM account_installment_plan WHERE id = %s", (plan,)) == "returned"
     cuadra_cuotas_por_venir(ana)
 
 
@@ -75,7 +76,7 @@ def test_pague_lo_que_faltaba(ana):
                               ("Hogar", Decimal("800.00"), 0, Decimal("800.00")),
                               ("Visa BBVA", Decimal("60.00"), 0, Decimal("60.00"))]
     assert saldo(ana, card) == (Decimal("-1230.00"), Decimal("-1230.00"))    # 430 facturado + 800 cobrado
-    assert ana.execute("SELECT date FROM account_move WHERE id = %s", (m,)).fetchone()[0] == date(2026, 11, 10)
+    assert scalar(ana, "SELECT date FROM account_move WHERE id = %s", (m,)) == date(2026, 11, 10)
     cuadra_cuotas_por_venir(ana)
 
 
@@ -134,10 +135,10 @@ def test_deshacer_toma_los_cortes_del_banco(ana):
 def test_borrar_la_compra_se_lleva_la_cancelacion(ana):
     _, plan = televisor(ana)
     m = cancelar(ana, plan, "returned")
-    purchase = ana.execute("SELECT move_id FROM account_installment_plan WHERE id = %s", (plan,)).fetchone()[0]
+    purchase = scalar(ana, "SELECT move_id FROM account_installment_plan WHERE id = %s", (plan,))
     ana.execute("DELETE FROM account_move WHERE id = %s", (purchase,))
     commit_check(ana)
-    assert ana.execute("SELECT count(*) FROM account_move WHERE id = %s", (m,)).fetchone()[0] == 0
+    assert scalar(ana, "SELECT count(*) FROM account_move WHERE id = %s", (m,)) == 0
     assert saldo(ana, role(ana, "installments")) == (0, 0)
 
 
@@ -170,9 +171,9 @@ def test_sin_cuotas_por_facturar_no_hay_que_cancelar(ana):
 def test_solo_compras_tuyas(ana):
     """Las cuotas de antes de PPM y prestar la tarjeta no tienen categoría propia: todavía no."""
     card = visa(ana)
-    m = ana.execute("SELECT post_card_installments_opening(%s, %s, 250, 3, 'Laptop', 1, '2026-11-12')",
-                    (card, cur(ana, "PEN"))).fetchone()[0]
-    plan = ana.execute("SELECT id FROM account_installment_plan WHERE move_id = %s", (m,)).fetchone()[0]
+    m = scalar(ana, "SELECT post_card_installments_opening(%s, %s, 250, 3, 'Laptop', 1, '2026-11-12')",
+                    (card, cur(ana, "PEN")))
+    plan = scalar(ana, "SELECT id FROM account_installment_plan WHERE move_id = %s", (m,))
     with pytest.raises(psycopg.errors.CheckViolation, match="compra tuya"):
         cancelar(ana, plan, "returned")
 
@@ -211,8 +212,8 @@ def test_usar_la_cuota_del_banco_reescribe_la_compra_y_lo_facturado(ana):
     assert [p for *_, p in plan_lines(ana, plan)] == [Decimal("112.40")] * 3
     assert ana.execute("SELECT principal, installment_amount, price FROM account_installment_plan WHERE id = %s",
                        (plan,)).fetchone() == (Decimal("337.20"), Decimal("112.40"), Decimal("300.00"))
-    billed = ana.execute("SELECT sum(l.debit) FROM account_move_line l JOIN account_move m ON m.id = l.move_id"
-                         " WHERE m.installment_plan_id = %s", (plan,)).fetchone()[0]
+    billed = scalar(ana, "SELECT sum(l.debit) FROM account_move_line l JOIN account_move m ON m.id = l.move_id"
+                         " WHERE m.installment_plan_id = %s", (plan,))
     assert billed == Decimal("112.40")
     cuadra_cuotas_por_venir(ana)
 
@@ -250,12 +251,12 @@ def test_la_cancelacion_no_pasa_a_por_confirmar(ana):
 def test_borrar_la_compra_se_lleva_tambien_el_pago(ana):
     card, plan = televisor(ana)
     pen = cur(ana, "PEN")
-    bank = ana.execute("SELECT create_cash_account('Caja', %s, 2000, '2026-01-01')", (pen,)).fetchone()[0]
+    bank = scalar(ana, "SELECT create_cash_account('Caja', %s, 2000, '2026-01-01')", (pen,))
     cancelar(ana, plan, "prepaid", "800.00")
     ana.execute("SET CONSTRAINTS ALL DEFERRED")
     pay = move(ana, [(card, 800, 0, pen, 800), (bank, 0, 800, pen, -800)], date=CANCELA)
     ana.execute("UPDATE account_installment_plan SET cancel_payment_move_id = %s WHERE id = %s", (pay, plan))
-    purchase = ana.execute("SELECT move_id FROM account_installment_plan WHERE id = %s", (plan,)).fetchone()[0]
+    purchase = scalar(ana, "SELECT move_id FROM account_installment_plan WHERE id = %s", (plan,))
     ana.execute("DELETE FROM account_move WHERE id = %s", (purchase,))
     commit_check(ana)
-    assert ana.execute("SELECT count(*) FROM account_move WHERE id = %s", (pay,)).fetchone()[0] == 0
+    assert scalar(ana, "SELECT count(*) FROM account_move WHERE id = %s", (pay,)) == 0

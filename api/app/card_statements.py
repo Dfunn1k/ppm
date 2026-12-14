@@ -18,7 +18,7 @@ import psycopg
 
 from app import card_pdf
 from app.accounts import ZERO, AccountError, TodayRate, _currency_id, _today_rates, _translate
-from app.db import user_transaction
+from app.db import row_as, rows_as, scalar, user_transaction
 
 if TYPE_CHECKING:
     from app.cards import CardRate
@@ -129,7 +129,7 @@ def import_pdf(user_id: int, card_id: int, data: bytes, filename: str | None) ->
         _, _, last4 = _card(conn, card_id)
         if last4 and parsed.last4 and last4 != parsed.last4:
             raise AccountError(400, f"Ese estado de cuenta es de la tarjeta •••• {parsed.last4}, no de esta (•••• {last4})")
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         if parsed.closing_date > today:
             raise AccountError(400, "Ese estado de cuenta cierra después de hoy")
         try:
@@ -169,11 +169,11 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
     for x in p.lines:
         cid = _currency(conn, x.currency)
         if cid is not None and x.amount:
-            line_id = conn.execute("""
+            line_id = scalar(conn, """
                 INSERT INTO account_credit_card_statement_line (card_account_id, closing_date, date, name, amount,
                                                                 currency_id, kind)
                 VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-                                   (*key, x.date, x.name or "Movimiento", x.amount, cid, x.kind)).fetchone()[0]
+                                   (*key, x.date, x.name or "Movimiento", x.amount, cid, x.kind))
             if x.kind == "fee" and x.amount > 0:
                 fees.append((line_id, x))
 
@@ -245,7 +245,10 @@ def _fee_category(conn: psycopg.Connection, name: str) -> tuple[int, str] | None
     row = conn.execute("""
         SELECT a.id FROM account_account a JOIN account_account g ON g.id = a.parent_id
          WHERE a.name = %s AND g.name = 'Gastos financieros' AND a.active""", (cat,)).fetchone()
-    return (row[0], ref) if row else None
+    if row is None:
+        return None
+    (category,) = row
+    return category, ref
 
 
 def _settle_fees(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement,
@@ -286,12 +289,12 @@ def _settle_fees(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedState
              ORDER BY abs(m.date - %(closing)s), m.id LIMIT 1""",
                              {"card": card_id, "cur": cid, "from": p.date_from, "closing": p.closing_date,
                               "claimed": list(claimed), "cat": cat}).fetchone()
-        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        base = scalar(conn, "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
         try:
             with conn.transaction():
                 if draft is not None:
                     move_id = draft[0]
-                    old_ref = conn.execute("SELECT ref FROM account_move WHERE id = %s", (move_id,)).fetchone()[0]
+                    old_ref = scalar(conn, "SELECT ref FROM account_move WHERE id = %s", (move_id,))
                     m = moves.MoveInput(kind="expense", account_id=card_id, amount=f.amount, date=p.closing_date,
                                         ref=old_ref, pending=True, currency=None if f.currency == base else f.currency,
                                         splits=[moves.Split(cat, f.amount)])
@@ -355,7 +358,7 @@ def settle_fee(user_id: int, card_id: int, closing: dt.date, line_id: int, use_b
         if head is None:
             raise AccountError(404, "No encontramos ese movimiento")
         on, ref, cat = head
-        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        base = scalar(conn, "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
         m = moves.MoveInput(kind="expense", account_id=card_id, amount=amount, date=on, ref=ref,
                             currency=None if cur == base else cur, splits=[moves.Split(cat, amount)])
         try:
@@ -466,6 +469,43 @@ class StatementInstallment:
     id: int = 0                  # la fila del «Detalle plan cuotas»
     differs: InstallmentGuess | None = None   # sin par: una compra tuya que casi es, con otra cuota
     not_split: bool = False      # tuya, pero en un periodo cerrado: no se dividió en capital e interés
+
+
+@dataclass(frozen=True)
+class _BankInstallment:
+    """Una fila del «Detalle plan cuotas» guardada, con lo que PPM sabe de su compra."""
+    date: dt.date
+    name: str
+    currency: str
+    price: Decimal
+    sequence: int
+    n_installments: int
+    capital: Decimal
+    interest: Decimal
+    move_id: int | None
+    mine: bool
+    id: int
+    currency_id: int
+    rejected: list[int]          # compras que la persona dijo que no son esta cuota
+    plan_id: int | None          # la compra con la que ya cuadra
+    not_split: bool = False
+
+    def shown(self, differs: InstallmentGuess | None) -> StatementInstallment:
+        return StatementInstallment(self.date, self.name, self.currency, self.price, self.sequence, self.n_installments,
+                                    self.capital, self.interest, self.move_id, self.mine, id=self.id,
+                                    differs=differs, not_split=self.not_split)
+
+
+_BANK_INSTALLMENT_SQL = """
+    SELECT s.date, s.name, trim(c.name) AS currency, s.price, s.sequence, s.n_installments, s.capital, s.interest,
+           p.move_id, coalesce(p.expense_account_id IS NOT NULL, false) AS mine, s.id, s.currency_id,
+           s.rejected_plan_ids AS rejected, s.plan_id,
+           coalesce(p.expense_account_id IS NOT NULL AND pl.interest IS NULL AND s.interest > 0, false) AS not_split
+      FROM account_credit_card_statement_installment s
+      JOIN res_currency c ON c.id = s.currency_id
+      LEFT JOIN account_installment_plan p ON p.id = s.plan_id
+      LEFT JOIN account_installment_plan_line pl ON pl.plan_id = s.plan_id
+                                                AND pl.sequence = s.sequence - p.prior_installments"""
 
 
 @dataclass(frozen=True)
@@ -587,8 +627,8 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
         if st is None:
             raise AccountError(404, "Ese corte no tiene estado de cuenta importado")
         date_from, date_due, filename, limit, used, available, unread = st
-        last = conn.execute("SELECT card_last_closing(%s, user_today())", (card_id,)).fetchone()[0]
-        nxt = conn.execute("SELECT card_closing_for(%s, %s + 1)", (card_id, last)).fetchone()[0]
+        last = scalar(conn, "SELECT card_last_closing(%s, user_today())", (card_id,))
+        nxt = scalar(conn, "SELECT card_closing_for(%s, %s + 1)", (card_id, last))
         cycles = cards._cycles(conn, card_id, last, nxt, {})
         cycle = next((c for c in cycles if c.closing_date == closing), None)
         # Por moneda, lo que dice el banco y el total facturado del estado anterior en PPM (el de justo
@@ -604,16 +644,15 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
              ORDER BY sc.currency_id <> %(cur)s, c.name""",
                                 {"card": card_id, "closing": closing, "cur": limit_cur_id, "from": date_from}).fetchall()
         # Un estado del BCP importado antes de que se leyera el SALDO ANTERIOR: su subtotal igual lo arrastra
-        bcp = conn.execute("""SELECT b.name = 'BCP' FROM account_credit_card cc JOIN res_bank b ON b.id = cc.bank_id
-                              WHERE cc.account_id = %s""", (card_id,)).fetchone()
-        carries_by_bank = bool(bcp and bcp[0])
+        carries_by_bank = scalar(conn, """SELECT EXISTS (SELECT 1 FROM account_credit_card cc JOIN res_bank b ON b.id = cc.bank_id
+                                                          WHERE cc.account_id = %s AND b.name = 'BCP')""", (card_id,))
         # El total facturado según PPM: lo que la tarjeta tenía por pagar en la fecha de corte (sin las
         # cuotas de cortes futuros ni lo de después), por moneda
         billed_ppm = dict(conn.execute("""
             SELECT trim(c.name), s.to_pay FROM credit_card_status(%s) s JOIN res_currency c ON c.id = s.currency_id
              WHERE s.account_id = %s""", (closing, card_id)).fetchall())
         # Lo que debías al empezar sale de tu saldo inicial si antes del ciclo no hay nada más en PPM
-        earlier = {r[0] for r in conn.execute("""
+        earlier = {cur for (cur,) in conn.execute("""
             SELECT DISTINCT trim(c.name) FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
               JOIN res_currency c ON c.id = l.currency_id
@@ -621,7 +660,7 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
                AND NOT EXISTS (SELECT 1 FROM account_move_line x
                                 WHERE x.move_id = m.id AND x.account_id = system_account('opening'))""",
                                                   (card_id, date_from))}
-        openings = {r[0]: r[1] for r in conn.execute(cards._OPENINGS_SQL, (card_id,))}
+        openings = {o.currency: o.amount for o in rows_as(conn, cards.CardOpening, cards._OPENINGS_SQL, (card_id,))}
         before_imported = conn.execute("""SELECT 1 FROM account_credit_card_statement
                                            WHERE card_account_id = %s AND closing_date = %s""",
                                        (card_id, date_from - dt.timedelta(days=1))).fetchone() is not None
@@ -634,29 +673,15 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
               JOIN res_currency c ON c.id = l.currency_id
               LEFT JOIN account_move m ON m.id = l.move_id
              WHERE l.card_account_id = %s AND l.closing_date = %s ORDER BY l.date, l.id""", (card_id, closing)).fetchall()
+        saved = rows_as(conn, _BankInstallment, _BANK_INSTALLMENT_SQL
+                        + " WHERE s.card_account_id = %s AND s.closing_date = %s ORDER BY s.id", (card_id, closing))
+        taken: set[int] = {b.plan_id for b in saved if b.plan_id is not None}
         plans = []
-        taken: set[int] = set()
-        for r in conn.execute("""
-            SELECT s.date, s.name, trim(c.name), s.price, s.sequence, s.n_installments, s.capital, s.interest,
-                   p.move_id, coalesce(p.expense_account_id IS NOT NULL, false), s.id, s.currency_id,
-                   s.rejected_plan_ids, s.plan_id,
-                   p.expense_account_id IS NOT NULL AND pl.interest IS NULL AND s.interest > 0
-              FROM account_credit_card_statement_installment s
-              JOIN res_currency c ON c.id = s.currency_id
-              LEFT JOIN account_installment_plan p ON p.id = s.plan_id
-              LEFT JOIN account_installment_plan_line pl ON pl.plan_id = s.plan_id
-                                                        AND pl.sequence = s.sequence - p.prior_installments
-             WHERE s.card_account_id = %s AND s.closing_date = %s ORDER BY s.id""", (card_id, closing)).fetchall():
-            if r[13] is not None:
-                taken.add(r[13])
-            plans.append(r)
-        out = []
-        for r in plans:
-            guess = None if r[13] is not None else _guess(conn, card_id, r, taken)
+        for b in saved:
+            guess = None if b.plan_id is not None else _guess(conn, card_id, b, taken)
             if guess is not None:
                 taken.add(guess.plan_id)
-            out.append(StatementInstallment(*r[:10], id=r[10], differs=guess, not_split=bool(r[14])))
-        plans = out
+            plans.append(b.shown(guess))
 
     fees = [StatementFee(n, a, c, *rest) for _, n, a, c, k, *rest in rows if k == "fee"]
     bank_lines = [StatementLine(d, n, a, c, payment=k == "payment") for d, n, a, c, k, *_ in rows if k != "fee"]
@@ -716,13 +741,11 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
                           fees, _cents(charges[limit_cur]), plans, explain, lines, unmatched, unread)
 
 
-def _guess(conn: psycopg.Connection, card_id: int, r: tuple, taken: set[int]) -> InstallmentGuess | None:
+def _guess(conn: psycopg.Connection, card_id: int, b: _BankInstallment, taken: set[int]) -> InstallmentGuess | None:
     """Una cuota del banco sin par: la compra tuya en cuotas que lo sería salvo por el monto de la
     cuota (misma tarjeta, moneda y número de cuotas, fecha a 3 días o menos, sin cancelar)."""
-    date, _name, _cur, price, seq, n, capital, interest, *_rest = r
-    cur_id, rejected = r[11], r[12]
-    row = conn.execute("""
-        SELECT p.id, p.move_id, m.ref, pl.principal
+    return row_as(conn, InstallmentGuess, """
+        SELECT p.id AS plan_id, p.move_id, m.ref, pl.principal AS each
           FROM account_installment_plan p
           JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
           JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.sequence + p.prior_installments = %(seq)s
@@ -732,9 +755,9 @@ def _guess(conn: psycopg.Connection, card_id: int, r: tuple, taken: set[int]) ->
            AND abs(m.date - %(date)s) <= %(days)s AND pl.principal <> %(total)s
            AND NOT (p.id = ANY(%(skip)s))
          ORDER BY coalesce(p.price, p.principal) = %(price)s DESC, abs(m.date - %(date)s), p.id
-         LIMIT 1""", {"seq": seq, "card": card_id, "cur": cur_id, "n": n, "date": date, "days": PLAN_DAYS,
-                      "total": capital + interest, "price": price, "skip": list(taken | set(rejected))}).fetchone()
-    return InstallmentGuess(*row) if row else None
+         LIMIT 1""", {"seq": b.sequence, "card": card_id, "cur": b.currency_id, "n": b.n_installments,
+                      "date": b.date, "days": PLAN_DAYS, "total": b.capital + b.interest, "price": b.price,
+                      "skip": list(taken | set(b.rejected))})
 
 
 def use_bank_installment(user_id: int, card_id: int, closing: dt.date, row_id: int) -> None:
@@ -742,14 +765,11 @@ def use_bank_installment(user_id: int, card_id: int, closing: dt.date, row_id: i
     capital e interés."""
     with user_transaction(user_id) as conn:
         _card(conn, card_id)
-        r = conn.execute("""
-            SELECT s.date, s.name, trim(c.name), s.price, s.sequence, s.n_installments, s.capital, s.interest,
-                   NULL, false, s.id, s.currency_id, s.rejected_plan_ids, s.plan_id
-              FROM account_credit_card_statement_installment s JOIN res_currency c ON c.id = s.currency_id
-             WHERE s.id = %s AND s.card_account_id = %s AND s.closing_date = %s""", (row_id, card_id, closing)).fetchone()
+        r = row_as(conn, _BankInstallment, _BANK_INSTALLMENT_SQL
+                   + " WHERE s.id = %s AND s.card_account_id = %s AND s.closing_date = %s", (row_id, card_id, closing))
         if r is None:
             raise AccountError(404, "No encontramos esa cuota del estado de cuenta")
-        if r[13] is not None:
+        if r.plan_id is not None:
             raise AccountError(400, "Esa cuota ya cuadra con su compra")
         taken = {x for (x,) in conn.execute(
             "SELECT plan_id FROM account_credit_card_statement_installment WHERE card_account_id = %s"
@@ -759,8 +779,9 @@ def use_bank_installment(user_id: int, card_id: int, closing: dt.date, row_id: i
             raise AccountError(400, "No encontramos una compra tuya para esa cuota")
         try:
             with conn.transaction():
-                conn.execute("SELECT set_installment_amount(%s, %s)", (guess.plan_id, r[6] + r[7]))
-                conn.execute("SELECT set_installment_detail(%s, %s, %s, %s)", (guess.plan_id, r[4], r[6], r[7]))
+                conn.execute("SELECT set_installment_amount(%s, %s)", (guess.plan_id, r.capital + r.interest))
+                conn.execute("SELECT set_installment_detail(%s, %s, %s, %s)",
+                             (guess.plan_id, r.sequence, r.capital, r.interest))
                 conn.execute("UPDATE account_credit_card_statement_installment SET plan_id = %s WHERE id = %s",
                              (guess.plan_id, row_id))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")

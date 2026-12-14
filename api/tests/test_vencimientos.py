@@ -7,12 +7,13 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import account, commit_check, cur, move, role
 from tests.test_tarjetas import ana, bcp, plan_lines, status, visa  # noqa: F401
 
 
 def partner(c, name="Luis Pérez") -> int:
-    return c.execute("INSERT INTO res_partner (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+    return scalar(c, "INSERT INTO res_partner (name) VALUES (%s) RETURNING id", (name,))
 
 
 def lend(c, who, amount, when, maturity=None) -> int:
@@ -36,7 +37,7 @@ def card_lend(c, card, who, each, n, when) -> tuple[int, int]:
     total = each * n
     lines = [(role(c, "receivable"), each, 0, pen, each, who) for _ in range(n)] + [(card, 0, total, pen, -total)]
     m = move(c, lines, date=when)
-    plan = c.execute("SELECT create_installment_plan(%s, %s)", (m, n)).fetchone()[0]
+    plan = scalar(c, "SELECT create_installment_plan(%s, %s)", (m, n))
     c.execute("SELECT set_plan_maturities(%s)", (plan,))
     return m, plan
 
@@ -81,7 +82,7 @@ def test_una_fecha_puesta_a_mano_manda(ana):
     card, luis = visa(ana), partner(ana)
     m, _ = card_lend(ana, card, luis, "207", 3, "2026-10-26")
     ana.execute("SELECT set_card_due_date(%s, '2026-11-20', '2026-12-05')", (card,))
-    first = ana.execute("SELECT min(id) FROM account_move_line WHERE move_id = %s AND partner_id IS NOT NULL", (m,)).fetchone()[0]
+    first = scalar(ana, "SELECT min(id) FROM account_move_line WHERE move_id = %s AND partner_id IS NOT NULL", (m,))
     ana.execute("UPDATE account_move_line SET date_maturity = '2026-11-30' WHERE id = %s", (first,))   # en cuotas sí se puede
     assert residual(ana, m)[0][1:3] == (date(2026, 11, 30), date(2026, 11, 30))
 
@@ -91,7 +92,7 @@ def test_va_una_parte_por_cuota(ana):
     pen = cur(ana, "PEN")
     m = move(ana, [(role(ana, "receivable"), Decimal("1242"), 0, pen, Decimal("1242"), luis),
                    (card, 0, Decimal("1242"), pen, Decimal("-1242"))], date="2026-10-26")
-    plan = ana.execute("SELECT create_installment_plan(%s, 6)", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 6)", (m,))
     with pytest.raises(psycopg.errors.CheckViolation):
         ana.execute("SELECT set_plan_maturities(%s)", (plan,))
 
@@ -128,7 +129,7 @@ def test_la_cuota_con_interes_es_la_del_cronograma(ana):
     m = move(ana, [(account(ana, "Hogar"), Decimal("1200"), 0, pen, Decimal("1200")),
                    (role(ana, "interest"), Decimal("42"), 0, pen, Decimal("42")),
                    (card, 0, Decimal("1242"), pen, Decimal("-1242"))], date="2026-10-26")
-    plan = ana.execute("SELECT create_installment_plan(%s, 6)", (m,)).fetchone()[0]
+    plan = scalar(ana, "SELECT create_installment_plan(%s, 6)", (m,))
     commit_check(ana)
     assert [p for _, _, p in plan_lines(ana, plan)] == [Decimal("207.00")] * 6
     s = status(ana, card)

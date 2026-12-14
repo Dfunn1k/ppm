@@ -60,7 +60,7 @@ def rangos(c: psycopg.Connection) -> dict[str, tuple[int, int]]:
     out = {}
     for k, t in enumerate(tablas, start=1):
         base = k * RANGO
-        seq = c.execute("SELECT pg_get_serial_sequence(%s, 'id')", (t,)).fetchone()[0]
+        seq = app.db.scalar(c, "SELECT pg_get_serial_sequence(%s, 'id')", (t,))
         last, called = app.db.one(c, sql.SQL("SELECT last_value, is_called FROM {}").format(sql.Identifier(*seq.split("."))))
         if last < base:
             c.execute("SELECT setval(%s, %s, false)", (seq, base))
@@ -73,9 +73,9 @@ def rangos(c: psycopg.Connection) -> dict[str, tuple[int, int]]:
 def gabi() -> Iterator["Gabi"]:
     with psycopg.connect(owner_url(), autocommit=True) as c:
         inicio = rangos(c)
-        usd = c.execute("SELECT id FROM res_currency WHERE name = 'USD'").fetchone()[0]
-        tasas = [c.execute("INSERT INTO res_currency_rate (currency_id, name, rate_buy, rate_sell, source)"
-                           " VALUES (%s, %s, %s, %s, 'manual') RETURNING id", (usd, d, compra, venta)).fetchone()[0]
+        usd = app.db.scalar(c, "SELECT id FROM res_currency WHERE name = 'USD'")
+        tasas = [app.db.scalar(c, "INSERT INTO res_currency_rate (currency_id, name, rate_buy, rate_sell, source)"
+                           " VALUES (%s, %s, %s, %s, 'manual') RETURNING id", (usd, d, compra, venta))
                  for d, compra, venta in [("2026-01-02", "3.690", "3.705"), ("2026-04-01", "3.712", "3.728"),
                                           ("2026-06-12", "3.745", "3.760")]]
     mp = pytest.MonkeyPatch()

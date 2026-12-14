@@ -3,6 +3,8 @@
 import psycopg
 import pytest
 
+from app.db import scalar
+
 
 def test_peru_queda_en_soles_con_dolares(new_user, as_user):
     uid = new_user("ana@correo.com")
@@ -24,8 +26,8 @@ def test_crea_todas_las_cuentas_de_la_plantilla(new_user, as_user):
     c = as_user(new_user("ana@correo.com"))
     c.execute("SELECT setup_user('PE')")
 
-    plantilla = c.execute("SELECT count(*) FROM account_account_template").fetchone()[0]
-    cuentas = c.execute("SELECT count(*) FROM account_account").fetchone()[0]
+    plantilla = scalar(c, "SELECT count(*) FROM account_account_template")
+    cuentas = scalar(c, "SELECT count(*) FROM account_account")
     assert cuentas == plantilla
 
     roles = {r[0] for r in c.execute(
@@ -35,15 +37,15 @@ def test_crea_todas_las_cuentas_de_la_plantilla(new_user, as_user):
                      "prepaid", "unearned"}
 
     # Efectivo en la moneda base; las de personas y Por clasificar, multimoneda y con persona
-    assert c.execute("SELECT display_name FROM account_account_v WHERE name = 'Efectivo'"
-                     ).fetchone()[0] == "Efectivo (PEN)"
+    assert scalar(c, "SELECT display_name FROM account_account_v WHERE name = 'Efectivo'"
+                     ) == "Efectivo (PEN)"
     assert c.execute("SELECT currency_id, partner_required FROM account_account"
                      " WHERE system_role = 'custody'").fetchone() == (None, True)
 
     # Las subcategorías quedan bajo su categoría
-    padre = c.execute(
+    padre = scalar(c,
         "SELECT p.name FROM account_account a JOIN account_account p ON p.id = a.parent_id"
-        " WHERE a.name = 'Restaurantes y delivery'").fetchone()[0]
+        " WHERE a.name = 'Restaurantes y delivery'")
     assert padre == "Comida y bebida"
 
 
@@ -90,5 +92,5 @@ def test_borrar_un_usuario_borra_todo_lo_suyo(conn, new_user, as_user):
     as_user(uid).execute("SELECT setup_user('PE', '{USD}')")
     conn.execute("RESET ROLE")
     conn.execute("DELETE FROM res_users WHERE id = %s", (uid,))
-    assert conn.execute("SELECT count(*) FROM account_account WHERE user_id = %s",
-                        (uid,)).fetchone()[0] == 0
+    assert scalar(conn, "SELECT count(*) FROM account_account WHERE user_id = %s",
+                        (uid,)) == 0

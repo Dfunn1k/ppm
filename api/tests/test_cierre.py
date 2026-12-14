@@ -8,6 +8,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import account, commit_check, cur, move, role
 from tests.test_cancelar_cuotas import cancelar, televisor
 from tests.test_cuotas_correcciones import ana, en_cuotas, estado_de_cuenta  # noqa: F401
@@ -20,7 +21,7 @@ CERRADO = "El periodo está cerrado hasta el 30/09/2026"
 def gasto(c, when, amount="50", state="posted") -> int:
     c.execute("SET CONSTRAINTS ALL DEFERRED")
     pen = cur(c, "PEN")
-    bank = c.execute("SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,)).fetchone()[0] \
+    bank = scalar(c, "SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,)) \
         if not hasattr(c, "caja") else c.caja
     c.caja = bank   # type: ignore[attr-defined]
     return move(c, [(account(c, "Hogar"), Decimal(amount), 0, pen, Decimal(amount)),
@@ -66,7 +67,7 @@ def test_no_se_cierra_con_algo_por_confirmar(ana):
 
 def test_no_se_cierra_con_algo_por_clasificar(ana):
     pen = cur(ana, "PEN")
-    bank = ana.execute("SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,)).fetchone()[0]
+    bank = scalar(ana, "SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,))
     move(ana, [(role(ana, "suspense"), 20, 0, pen, 20), (bank, 0, 20, pen, -20)], date="2026-09-12")
     commit_check(ana)
     falla(ana, "UPDATE res_users SET lock_date = %s", (CIERRE,), match="Hay 1 por clasificar")
@@ -87,8 +88,8 @@ def test_reabrir_siempre_se_puede(ana):
 
 def test_los_vencimientos_no_cambian_saldos(ana):
     pen = cur(ana, "PEN")
-    luis = ana.execute("INSERT INTO res_partner (name) VALUES ('Luis') RETURNING id").fetchone()[0]
-    bank = ana.execute("SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,)).fetchone()[0]
+    luis = scalar(ana, "INSERT INTO res_partner (name) VALUES ('Luis') RETURNING id")
+    bank = scalar(ana, "SELECT create_cash_account('Caja', %s, 1000, '2026-01-01')", (pen,))
     m = move(ana, [(role(ana, "receivable"), 100, 0, pen, 100, luis), (bank, 0, 100, pen, -100)], date="2026-09-05")
     cerrar(ana)
     ana.execute("UPDATE account_move_line SET date_maturity = '2026-12-31' WHERE move_id = %s AND partner_id IS NOT NULL", (m,))
@@ -114,7 +115,7 @@ def test_realinear_no_mueve_una_cuota_cerrada(ana):
     ana.execute("SELECT post_installment_billing('2026-09-25')")
     cerrar(ana)
     estado_de_cuenta(ana, card, "2026-08-19", "2026-09-18")
-    assert ana.execute("SELECT date FROM account_move WHERE installment_plan_id = %s", (plan,)).fetchone()[0] \
+    assert scalar(ana, "SELECT date FROM account_move WHERE installment_plan_id = %s", (plan,)) \
         == date(2026, 9, 20)
 
 
@@ -156,4 +157,4 @@ def test_cancelar_hoy_una_compra_de_un_mes_cerrado(ana):
     _, plan = televisor(ana)
     cerrar(ana)
     m = cancelar(ana, plan, "returned")
-    assert ana.execute("SELECT date FROM account_move WHERE id = %s", (m,)).fetchone()[0] == date(2026, 11, 10)
+    assert scalar(ana, "SELECT date FROM account_move WHERE id = %s", (m,)) == date(2026, 11, 10)

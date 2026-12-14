@@ -8,6 +8,7 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
 from tests.test_asientos import account, bank, commit_check, cur
 from tests.test_importar import ana, bcp, line, statement  # noqa: F401
 
@@ -17,14 +18,14 @@ def recurring(c, name, lines, *, interval="month", days=(5,), start="2026-08-01"
               mode=None, weekday=None, nth=None, lead=0) -> int:
     """Una plantilla con su regla y sus líneas: (cuenta, monto) con + al debe y − al haber."""
     month_mode = mode or ("days" if interval == "month" else None)
-    r = c.execute("""
+    r = scalar(c, """
         INSERT INTO account_recurring (name, currency_id, interval_type, interval_count, month_day_mode,
                                        month_days, weekday, nth, date_start, end_type, max_count, date_end,
                                        amount_type, post_mode, lead_days)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (name, cur(c, "PEN"), interval, every, month_mode,
          list(days) if month_mode == "days" else None, weekday, nth, start, end_type, max_count, date_end,
-         amount_type, post_mode, lead)).fetchone()[0]
+         amount_type, post_mode, lead))
     for acc, amount in lines:
         c.execute("INSERT INTO account_recurring_line (recurring_id, account_id, amount) VALUES (%s, %s, %s)",
                   (r, acc, Decimal(amount)))
@@ -36,7 +37,7 @@ def dates(c, r, until) -> list[date]:
 
 
 def run(c, today) -> int:
-    return c.execute("SELECT account_recurring_run(%s)", (today,)).fetchone()[0]
+    return scalar(c, "SELECT account_recurring_run(%s)", (today,))
 
 
 def generated(c, r) -> list[tuple]:
@@ -98,7 +99,7 @@ def test_una_automatica_se_confirma_y_nunca_se_duplica(ana):
                                  (d("2026-10-05"), d("2026-10-05"), "posted", Decimal("44.90"))]
     assert run(ana, "2026-10-20") == 0
     commit_check(ana)
-    assert ana.execute("SELECT generated_until FROM account_recurring WHERE id = %s", (r,)).fetchone()[0] \
+    assert scalar(ana, "SELECT generated_until FROM account_recurring WHERE id = %s", (r,)) \
         == d("2026-10-05")
 
 
@@ -146,7 +147,7 @@ def test_con_fin_queda_terminada(ana):
                   end_type="count", max_count=2)
     run(ana, "2026-10-20")
     assert len(generated(ana, r)) == 2
-    assert ana.execute("SELECT state FROM account_recurring WHERE id = %s", (r,)).fetchone()[0] == "done"
+    assert scalar(ana, "SELECT state FROM account_recurring WHERE id = %s", (r,)) == "done"
 
 
 def test_una_pausada_no_genera(ana):
@@ -183,8 +184,8 @@ def test_el_flujo_futuro_muestra_lo_que_viene(ana):
 
 def test_un_prestamo_es_una_deuda_con_su_banco_y_su_cuota(ana):
     pen = cur(ana, "PEN")
-    loan = ana.execute("INSERT INTO account_account (name, account_type, currency_id) VALUES"
-                       " ('Préstamo vehicular', 'liability', %s) RETURNING id", (pen,)).fetchone()[0]
+    loan = scalar(ana, "INSERT INTO account_account (name, account_type, currency_id) VALUES"
+                       " ('Préstamo vehicular', 'liability', %s) RETURNING id", (pen,))
     cuota = recurring(ana, "Cuota préstamo vehicular",
                       [(account(ana, "Intereses"), "610"), (loan, "1050"), (bcp(ana), "-1660")], days=(15,),
                       start="2026-10-01", amount_type="variable", end_type="count", max_count=36)
@@ -215,8 +216,8 @@ def test_lo_importado_confirma_el_borrador_variable_con_el_monto_del_banco(ana):
 
 def test_un_borrador_de_tres_lineas_no_se_toca(ana):
     pen = cur(ana, "PEN")
-    loan = ana.execute("INSERT INTO account_account (name, account_type, currency_id) VALUES"
-                       " ('Préstamo', 'liability', %s) RETURNING id", (pen,)).fetchone()[0]
+    loan = scalar(ana, "INSERT INTO account_account (name, account_type, currency_id) VALUES"
+                       " ('Préstamo', 'liability', %s) RETURNING id", (pen,))
     acc = bcp(ana)
     r = recurring(ana, "Cuota", [(account(ana, "Intereses"), "600"), (loan, "1000"), (acc, "-1600")],
                   days=(15,), start="2026-10-01", amount_type="variable")

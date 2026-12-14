@@ -34,6 +34,6 @@ def apps(conn: psycopg.Connection, move_ids: list[int]) -> dict[int, tuple[str, 
     """Qué app anotó cada movimiento (boceto Caso35, 1A) y cuándo."""
     if not move_ids:
         return {}
-    return {r[0]: (r[1], r[2]) for r in conn.execute("""
+    return {move: (app, at) for move, app, at in conn.execute("""
         SELECT m.id, c.name, m.create_date FROM account_move m JOIN oauth_client c ON c.id = m.oauth_client_id
          WHERE m.id = ANY(%s)""", (move_ids,))}

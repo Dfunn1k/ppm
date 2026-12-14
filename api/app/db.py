@@ -11,12 +11,13 @@ La lógica nunca abre conexiones por su cuenta; las pide aquí:
   cookie). Trabaja como `ppm_app` sin usuario: solo puede llamar a las funciones auth_*.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
 import psycopg
 from psycopg.abc import Params, QueryNoTemplate
+from psycopg.rows import class_row, kwargs_row
 from psycopg_pool import ConnectionPool
 
 from app.config import get_settings
@@ -75,3 +76,36 @@ def one(conn: psycopg.Connection, query: QueryNoTemplate, params: Params | None 
     if row is None:
         raise LookupError("La consulta no devolvió ninguna fila")
     return row
+
+
+def scalar(conn: psycopg.Connection, query: QueryNoTemplate, params: Params | None = None) -> Any:
+    """El primer valor de la fila que siempre viene: un `count(*)`, un `RETURNING id`, `system_account(...)`.
+    Si no vino ninguna fila es un error del programa, como en `one`."""
+    return one(conn, query, params)[0]
+
+
+
+def rows_as[T](conn: psycopg.Connection, cls: type[T], query: QueryNoTemplate, params: Params | None = None) -> list[T]:
+    """Las filas armadas en `cls` (una dataclass), columna por nombre: cada columna del SELECT se llama
+    como su campo (`trim(c.name) AS currency`). Si cambia el orden del SELECT, nada se cruza."""
+    return conn.cursor(row_factory=class_row(cls)).execute(query, params).fetchall()
+
+
+def row_as[T](conn: psycopg.Connection, cls: type[T], query: QueryNoTemplate, params: Params | None = None) -> T | None:
+    """La fila armada en `cls`, o None si no vino ninguna (un id que no existe o no es tuyo)."""
+    return conn.cursor(row_factory=class_row(cls)).execute(query, params).fetchone()
+
+
+def one_as[T](conn: psycopg.Connection, cls: type[T], query: QueryNoTemplate, params: Params | None = None) -> T:
+    """La fila que siempre viene (conteos, la fila de la persona), armada en `cls`."""
+    row = row_as(conn, cls, query, params)
+    if row is None:
+        raise LookupError("La consulta no devolvió ninguna fila")
+    return row
+
+
+def rows_with[T](conn: psycopg.Connection, make: Callable[..., T], query: QueryNoTemplate,
+              params: Params | None = None) -> list[T]:
+    """Como `rows_as`, pero cada fila se arma con `make(**columnas)`: para retocar algo al armarla
+    (redondear, agrupar por una columna que no es del objeto)."""
+    return conn.cursor(row_factory=kwargs_row(make)).execute(query, params).fetchall()

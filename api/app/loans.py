@@ -10,31 +10,36 @@ import psycopg
 
 from app import moves
 from app.accounts import AccountError, _currency_id, _translate
-from app.db import user_transaction
+from app.db import one, scalar, user_transaction
 
 ZERO = Decimal("0.00")
 
 
 def _parts_accounts(conn: psycopg.Connection) -> tuple[int, int]:
     """Las categorías del interés y del seguro: Gastos financieros › Intereses y › Seguros."""
-    interest = conn.execute("SELECT system_account('interest')").fetchone()[0]
+    interest = scalar(conn, "SELECT system_account('interest')")
     row = conn.execute("""
         SELECT a.id FROM account_account a JOIN account_account p ON p.id = a.parent_id
          WHERE a.active AND a.name = 'Seguros' AND a.account_type = 'expense'
          ORDER BY (p.id = (SELECT parent_id FROM account_account WHERE id = %s)) DESC, a.id LIMIT 1""",
         (interest,)).fetchone()
-    return interest, row[0] if row else interest
+    if row is None:
+        return interest, interest   # sin «Seguros», el seguro va con el interés
+    (insurance,) = row
+    return interest, insurance
 
 
 def _pay_account(conn: psycopg.Connection, account_id: int, currency_id: int) -> str:
-    row = conn.execute("SELECT name, account_type, currency_id, active FROM account_account WHERE id = %s",
-                       (account_id,)).fetchone()
-    if row is None or not row[3] or row[1] != "asset" \
-            or conn.execute("SELECT system_role FROM account_account WHERE id = %s", (account_id,)).fetchone()[0]:
+    row = conn.execute("SELECT name, account_type, currency_id, active, system_role FROM account_account"
+                       " WHERE id = %s", (account_id,)).fetchone()
+    if row is None:
         raise AccountError(404, "Elige la cuenta de donde pagas la cuota")
-    if row[2] is not None and row[2] != currency_id:
-        raise AccountError(400, f"«{row[0]}» es en otra moneda: la cuota se paga en la moneda del préstamo")
-    return row[0]
+    name, acc_type, acc_currency, active, role = row
+    if not active or acc_type != "asset" or role:
+        raise AccountError(404, "Elige la cuenta de donde pagas la cuota")
+    if acc_currency is not None and acc_currency != currency_id:
+        raise AccountError(400, f"«{name}» es en otra moneda: la cuota se paga en la moneda del préstamo")
+    return name
 
 
 def create(user_id: int, name: str, bank_id: int, currency: str, fresh: bool, amount: Decimal,
@@ -63,27 +68,27 @@ def create(user_id: int, name: str, bank_id: int, currency: str, fresh: bool, am
         interest_acc, insurance_acc = _parts_accounts(conn)
         try:
             with conn.transaction():
-                acc = conn.execute("INSERT INTO account_account (name, account_type, currency_id, icon)"
+                acc = scalar(conn, "INSERT INTO account_account (name, account_type, currency_id, icon)"
                                    " VALUES (%s, 'liability', %s, 'real_estate_agent') RETURNING id",
-                                   (name, cur)).fetchone()[0]
-                today = conn.execute("SELECT user_today()").fetchone()[0]
+                                   (name, cur))
+                today = scalar(conn, "SELECT user_today()")
                 # La deuda en otra moneda se valora al tipo del día (venta), la recién dada y la que ya venías pagando
-                rate = conn.execute("SELECT get_rate(%s, %s, 'sell')", (cur, today)).fetchone()[0]
+                rate = scalar(conn, "SELECT get_rate(%s, %s, 'sell')", (cur, today))
                 if fresh:
                     book = moves._round(amount * rate)
-                    move_id = conn.execute("INSERT INTO account_move (date, ref, state) VALUES (%s, %s, 'posted')"
-                                           " RETURNING id", (today, f"Préstamo {name}")).fetchone()[0]
+                    move_id = scalar(conn, "INSERT INTO account_move (date, ref, state) VALUES (%s, %s, 'posted')"
+                                           " RETURNING id", (today, f"Préstamo {name}"))
                     moves._write(conn, move_id, [(pay_account_id, book, ZERO, cur, amount, None),
                                                  (acc, ZERO, book, cur, -amount, None)])
                     conn.execute("SET CONSTRAINTS ALL DEFERRED")   # el molde de la cuota cuadra al final
                 else:
                     conn.execute("SELECT set_opening_balance(%s, %s, %s, %s)", (acc, amount, today, rate))
                 total = capital + interest + insurance
-                rec = conn.execute("""
+                rec = scalar(conn, """
                     INSERT INTO account_recurring (name, currency_id, interval_type, month_day_mode, month_days,
                            date_start, end_type, max_count, amount_type, post_mode)
                     VALUES (%s, %s, 'month', 'days', %s, %s, 'count', %s, 'variable', 'draft') RETURNING id""",
-                    (f"Cuota {name}", cur, [day], today + dt.timedelta(days=1), left)).fetchone()[0]
+                    (f"Cuota {name}", cur, [day], today + dt.timedelta(days=1), left))
                 lines = [(pay_account_id, -total), (acc, capital), (interest_acc, interest), (insurance_acc, insurance)]
                 for a, amt in lines:
                     if amt:
@@ -181,17 +186,17 @@ def detail(user_id: int, account_id: int) -> Loan:
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")
         acc, name, bank, cur, rec, active = _loan_row(conn, account_id)
-        debt = -(conn.execute("SELECT coalesce(sum(amount_currency), 0) FROM account_move_line l"
+        debt = -(scalar(conn, "SELECT coalesce(sum(amount_currency), 0) FROM account_move_line l"
                               " JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'"
-                              " WHERE l.account_id = %s", (acc,)).fetchone()[0])
-        start = conn.execute("""
+                              " WHERE l.account_id = %s", (acc,)))
+        start = scalar(conn, """
             SELECT coalesce(-sum(l.amount_currency), 0) FROM account_move_line l
               JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
-             WHERE l.account_id = %s AND l.amount_currency < 0""", (acc,)).fetchone()[0]
+             WHERE l.account_id = %s AND l.amount_currency < 0""", (acc,))
         pay_acc, pay_name, nxt, paid, left = None, None, None, [], 0
         if rec is not None:
             pay_acc, est_total, est_parts = _template_parts(conn, rec, acc)
-            pay_name = conn.execute("SELECT name FROM account_account WHERE id = %s", (pay_acc,)).fetchone()[0]
+            pay_name = scalar(conn, "SELECT name FROM account_account WHERE id = %s", (pay_acc,))
             moves_ = conn.execute("SELECT id, date, recurring_date, state = 'posted' FROM account_move"
                                   " WHERE recurring_id = %s ORDER BY recurring_date DESC", (rec,)).fetchall()
             for mid, d, occ, posted in moves_:
@@ -201,15 +206,15 @@ def detail(user_id: int, account_id: int) -> Loan:
                     paid.append(inst)
                 elif nxt is None or occ < nxt.occurrence:
                     nxt = inst
-            r = conn.execute("SELECT state, max_count, generated_until FROM account_recurring WHERE id = %s",
-                             (rec,)).fetchone()
+            state, max_count, until = one(conn, "SELECT state, max_count, generated_until FROM account_recurring"
+                                                " WHERE id = %s", (rec,))
             generated = len(moves_)
-            left = max((r[1] or 0) - len(paid), 0)
-            if nxt is None and r[0] == "active":
-                occ = conn.execute("""
+            left = max((max_count or 0) - len(paid), 0)
+            if nxt is None and state == "active":
+                occ = scalar(conn, """
                     SELECT min(d.occurrence_date) FROM account_recurring_dates(%s, user_today() + 400) d
-                     WHERE d.occurrence_date > %s""", (rec, r[2] or dt.date.min)).fetchone()[0]
-                if occ is not None and generated < (r[1] or 0):
+                     WHERE d.occurrence_date > %s""", (rec, until or dt.date.min))
+                if occ is not None and generated < (max_count or 0):
                     nxt = Installment(None, occ, occ, False, est_total, est_parts)
     return Loan(acc, name, bank, cur, debt, start, len(paid), left, rec, pay_acc, pay_name, nxt, paid, active)
 
@@ -224,15 +229,15 @@ def pay(user_id: int, account_id: int, on: dt.date | None, from_account_id: int,
         acc, name, _bank, _cur, rec, _active = _loan_row(conn, account_id)
         if rec is None:
             raise AccountError(400, "Ese préstamo ya no tiene cuota")
-        cur = conn.execute("SELECT currency_id FROM account_account WHERE id = %s", (acc,)).fetchone()[0]
-        base = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+        cur = scalar(conn, "SELECT currency_id FROM account_account WHERE id = %s", (acc,))
+        base = scalar(conn, "SELECT currency_id FROM res_users")
         _pay_account(conn, from_account_id, cur)
-        today = conn.execute("SELECT user_today()").fetchone()[0]
+        today = scalar(conn, "SELECT user_today()")
         on = on or today
         if on > today:
             raise AccountError(400, "Un pago no puede ser de una fecha que todavía no llega")
         interest_acc, insurance_acc = _parts_accounts(conn)
-        rate = Decimal(1) if cur == base else conn.execute("SELECT get_rate(%s, %s, 'sell')", (cur, on)).fetchone()[0]
+        rate = Decimal(1) if cur == base else scalar(conn, "SELECT get_rate(%s, %s, 'sell')", (cur, on))
         total = capital + interest + insurance
         book = moves._round(total * rate)
         cap_b, int_b = moves._round(capital * rate), moves._round(interest * rate)
@@ -253,17 +258,17 @@ def pay(user_id: int, account_id: int, on: dt.date | None, from_account_id: int,
                     conn.execute("DELETE FROM account_move_line WHERE move_id = %s", (move_id,))
                     conn.execute("UPDATE account_move SET date = %s WHERE id = %s", (on, move_id))
                 else:
-                    occ = conn.execute("""
+                    occ = scalar(conn, """
                         SELECT min(d.occurrence_date) FROM account_recurring r,
                                account_recurring_dates(r.id, user_today() + 400) d
                          WHERE r.id = %s AND d.occurrence_date > coalesce(r.generated_until, '-infinity')
                            AND NOT EXISTS (SELECT 1 FROM account_move m WHERE m.recurring_id = r.id
-                                            AND m.recurring_date = d.occurrence_date)""", (rec,)).fetchone()[0]
+                                            AND m.recurring_date = d.occurrence_date)""", (rec,))
                     if occ is None:
                         raise AccountError(400, "Ya pagaste todas las cuotas")
-                    move_id = conn.execute(
+                    move_id = scalar(conn,
                         "INSERT INTO account_move (date, ref, state, recurring_id, recurring_date)"
-                        " VALUES (%s, %s, 'draft', %s, %s) RETURNING id", (on, f"Cuota {name}", rec, occ)).fetchone()[0]
+                        " VALUES (%s, %s, 'draft', %s, %s) RETURNING id", (on, f"Cuota {name}", rec, occ))
                 moves._write(conn, move_id, lines)
                 conn.execute("UPDATE account_move SET state = 'posted' WHERE id = %s", (move_id,))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")

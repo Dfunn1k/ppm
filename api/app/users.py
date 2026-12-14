@@ -2,12 +2,13 @@
 
 import datetime as dt
 from dataclasses import dataclass, field
+from typing import LiteralString
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from app.config import get_settings
-from app.db import user_transaction
+from app.db import row_as, rows_as, scalar, user_transaction
 from app.errors import PPMError
 
 
@@ -95,11 +96,13 @@ def home_layout(saved: list[dict] | None, refs: dict[str, set[int]] | None = Non
 def _refs(conn) -> dict[str, set[int]]:
     """Lo que un widget que eliges puede mostrar: tus categorías de gasto (y sus grupos), tus etiquetas
     y tus cuentas activas (las de Mis cuentas). La RLS deja ver solo lo tuyo."""
-    one = lambda sql: {r[0] for r in conn.execute(sql).fetchall()}  # noqa: E731
+    def ids(sql: LiteralString) -> set[int]:
+        return {i for (i,) in conn.execute(sql)}
+
     return {
-        "category": one("SELECT id FROM account_account WHERE active AND account_type = 'expense'"),
-        "tag": one("SELECT id FROM account_tag"),
-        "account": one("SELECT id FROM account_account WHERE active AND account_type IN ('asset', 'liability')"
+        "category": ids("SELECT id FROM account_account WHERE active AND account_type = 'expense'"),
+        "tag": ids("SELECT id FROM account_tag"),
+        "account": ids("SELECT id FROM account_account WHERE active AND account_type IN ('asset', 'liability')"
                        " AND system_role IS DISTINCT FROM 'custody'"),
     }
 
@@ -136,36 +139,68 @@ class Me:
     home_layout_custom: bool = False  # False: el Inicio de siempre
 
 
+@dataclass(frozen=True)
+class _MeRow:
+    """La fila de res_users tal como sale de la base; `get_me` la convierte en `Me`."""
+    id: int
+    name: str
+    email: str
+    configured: bool
+    country: str | None
+    currency: str | None
+    lang: str | None
+    tz: str
+    ui_theme: str
+    ui_accent: str
+    currencies: list[str]
+    notice_days: int
+    ui_private: bool
+    home_account_id: int | None
+    lock_date: dt.date | None
+    icons: list[str]
+    formats: list[list[str]]          # [código, símbolo, decimales]
+    google_email: str | None
+    has_password: bool
+    shortcuts: dict[str, str] | None
+    shortcut_hints: bool
+    home_layout: list[dict] | None
+
+
 def get_me(user_id: int) -> Me:
     with user_transaction(user_id) as conn:
-        row = conn.execute("""
-            SELECT u.id, u.name, u.login, u.currency_id IS NOT NULL, co.code, trim(cur.name), l.code,
-                   u.tz, u.ui_theme, u.ui_accent,
+        r = row_as(conn, _MeRow, """
+            SELECT u.id, u.name, u.login AS email, u.currency_id IS NOT NULL AS configured, co.code AS country,
+                   trim(cur.name) AS currency, l.code AS lang, u.tz, u.ui_theme, u.ui_accent,
                    coalesce((SELECT array_agg(trim(c.name) ORDER BY c.id <> u.currency_id, c.name)
                                FROM res_users_currency uc JOIN res_currency c ON c.id = uc.currency_id),
-                            '{}'),
+                            '{}') AS currencies,
                    u.notice_days, u.ui_private,
-                   (SELECT a.id FROM account_account a WHERE a.id = u.home_account_id AND a.active),
+                   (SELECT a.id FROM account_account a WHERE a.id = u.home_account_id AND a.active) AS home_account_id,
                    u.lock_date,
                    coalesce((SELECT array_agg(DISTINCT a.icon ORDER BY a.icon) FROM account_account a
-                              WHERE a.icon IS NOT NULL), '{}'),
+                              WHERE a.icon IS NOT NULL), '{}') AS icons,
                    coalesce((SELECT array_agg(ARRAY[trim(c.name), coalesce(f.symbol, trim(c.name)), c.decimal_places::text]
                                               ORDER BY c.id <> u.currency_id, c.name)
                                FROM res_users_currency uc JOIN res_currency c ON c.id = uc.currency_id
                                LEFT JOIN res_currency_format f ON f.currency_id = c.id AND f.lang_id = u.lang_id),
-                            '{}'),
-                   u.oauth_email, u.password IS NOT NULL, u.ui_shortcuts, u.ui_shortcut_hints, u.home_layout
+                            '{}') AS formats,
+                   u.oauth_email AS google_email, u.password IS NOT NULL AS has_password, u.ui_shortcuts AS shortcuts,
+                   u.ui_shortcut_hints AS shortcut_hints, u.home_layout
               FROM res_users u
               LEFT JOIN res_country co  ON co.id = u.country_id
               LEFT JOIN res_currency cur ON cur.id = u.currency_id
               LEFT JOIN res_lang l      ON l.id = u.lang_id
-        """).fetchone()
-        refs = _refs(conn) if row[21] is not None and any(w.get("id") in CHOSEN for w in row[21]) else None
-    return Me(*row[:10], currencies=list(row[10]), is_admin=row[2].lower() in get_settings().admin_emails,
-              notice_days=row[11], ui_private=row[12], home_account_id=row[13], lock_date=row[14],
-              icons=list(row[15]), formats=[CurrencyFormat(c, s, int(d)) for c, s, d in row[16]],
-              google_email=row[17], has_password=row[18], shortcuts=shortcut_map(row[19]), shortcut_hints=row[20],
-              home_layout=home_layout(row[21], refs), home_layout_custom=row[21] is not None)
+        """)
+        if r is None:
+            raise LookupError("La sesión no tiene persona")   # no pasa: la seguridad por fila deja ver la suya
+        layout = r.home_layout
+        refs = _refs(conn) if layout is not None and any(w.get("id") in CHOSEN for w in layout) else None
+    return Me(r.id, r.name, r.email, r.configured, r.country, r.currency, r.lang, r.tz, r.ui_theme, r.ui_accent,
+              currencies=list(r.currencies), is_admin=r.email.lower() in get_settings().admin_emails,
+              notice_days=r.notice_days, ui_private=r.ui_private, home_account_id=r.home_account_id,
+              lock_date=r.lock_date, icons=list(r.icons), formats=[CurrencyFormat(c, s, int(d)) for c, s, d in r.formats],
+              google_email=r.google_email, has_password=r.has_password, shortcuts=shortcut_map(r.shortcuts),
+              shortcut_hints=r.shortcut_hints, home_layout=home_layout(layout, refs), home_layout_custom=layout is not None)
 
 
 def update(user_id: int, name: str | None, ui_theme: str | None, ui_accent: str | None,
@@ -220,7 +255,7 @@ def set_shortcuts(user_id: int, changes: dict[str, str] | None, hints: bool | No
     changes = {}, volver a las de fábrica. hints prende o apaga las pistas en la pantalla."""
     with user_transaction(user_id) as conn:
         if changes is not None:
-            saved = conn.execute("SELECT ui_shortcuts FROM res_users").fetchone()[0]
+            saved = scalar(conn, "SELECT ui_shortcuts FROM res_users")
             wanted = shortcut_map(saved) if changes else dict(SHORTCUTS)
             for action, key in changes.items():
                 if action not in SHORTCUTS:
@@ -276,16 +311,15 @@ class Catalog:
 
 def get_catalog(user_id: int) -> Catalog:
     with user_transaction(user_id) as conn:
-        q = lambda sql: [Option(*r) for r in conn.execute(sql)]  # noqa: E731
         return Catalog(
-            countries=q("SELECT code, name FROM res_country ORDER BY name"),
-            currencies=[CurrencyOption(*r) for r in conn.execute(
-                "SELECT trim(name), full_name, decimal_places FROM res_currency ORDER BY full_name")],
-            langs=q("SELECT code, name FROM res_lang ORDER BY name"),
-            banks=[Bank(*r) for r in conn.execute(
-                "SELECT b.id, b.name, b.cci_code FROM res_bank b"
-                " WHERE b.country_id = coalesce((SELECT country_id FROM res_users), b.country_id)"
-                " ORDER BY b.name")],
+            countries=rows_as(conn, Option, "SELECT code, name FROM res_country ORDER BY name"),
+            currencies=rows_as(conn, CurrencyOption,
+                               "SELECT trim(name) AS code, full_name AS name, decimal_places AS decimals"
+                               " FROM res_currency ORDER BY full_name"),
+            langs=rows_as(conn, Option, "SELECT code, name FROM res_lang ORDER BY name"),
+            banks=rows_as(conn, Bank, "SELECT b.id, b.name, b.cci_code FROM res_bank b"
+                          " WHERE b.country_id = coalesce((SELECT country_id FROM res_users), b.country_id)"
+                          " ORDER BY b.name"),
         )
 
 

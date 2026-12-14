@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 
 from app.config import get_settings
-from app.db import anon_transaction, user_transaction
+from app.db import anon_transaction, row_as, scalar, user_transaction
 from app.security import new_token, token_hash
 
 SCOPE = "ppm"
@@ -146,9 +146,8 @@ def _client(client_id: str | None) -> Client | None:
     if not client_id or len(client_id) > 200:
         return None
     with anon_transaction() as conn:
-        row = conn.execute("SELECT id, name, redirect_uris, secret_hash FROM oauth_client_get(%s)",
-                           (client_id,)).fetchone()
-    return Client(*row) if row else None
+        return row_as(conn, Client, "SELECT id, name, redirect_uris, secret_hash FROM oauth_client_get(%s)",
+                      (client_id,))
 
 
 def authenticate(client_id: str | None, secret: str | None) -> Client:
@@ -266,8 +265,8 @@ def refresh(client: Client, refresh_token: str | None) -> Tokens:
     if not refresh_token:
         raise OAuthError("invalid_request", "Falta la llave para renovar")
     with anon_transaction() as conn:
-        grant_id = conn.execute("SELECT oauth_refresh_redeem(%s, %s)",
-                                (token_hash(refresh_token), client.id)).fetchone()[0]
+        grant_id = scalar(conn, "SELECT oauth_refresh_redeem(%s, %s)",
+                                (token_hash(refresh_token), client.id))
         if grant_id is None:
             raise OAuthError("invalid_grant", "La llave para renovar no sirve: venció o la desconectaste")
         return _issue(conn, grant_id)
@@ -292,9 +291,8 @@ def caller(access_token: str) -> Caller | None:
     if not access_token or len(access_token) > 200:
         return None
     with anon_transaction() as conn:
-        row = conn.execute("SELECT user_id, client_id, client_name FROM oauth_access_user(%s)",
-                           (token_hash(access_token),)).fetchone()
-    return Caller(*row) if row else None
+        return row_as(conn, Caller, "SELECT user_id, client_id, client_name FROM oauth_access_user(%s)",
+                      (token_hash(access_token),))
 
 
 # --- 4. Apps conectadas -----------------------------------------------------------------------
@@ -312,13 +310,14 @@ class ConnectedApp:
 def apps(user_id: int) -> list[ConnectedApp]:
     with user_transaction(user_id) as conn:
         grants = conn.execute("SELECT id, client_id, name, create_date, last_used_at FROM oauth_grants()").fetchall()
-        counts = {r[0]: (r[1], r[2]) for r in conn.execute("""
+        counts = {client: (moves, pending) for client, moves, pending in conn.execute("""
             SELECT oauth_client_id, count(*), count(*) FILTER (WHERE state = 'draft')
               FROM account_move WHERE oauth_client_id = ANY(%s) GROUP BY oauth_client_id""",
-                                                            ([g[1] for g in grants],))}
-    return [ConnectedApp(g[0], g[2], g[3], g[4], *counts.get(g[1], (0, 0))) for g in grants]
+                                                            ([client for _, client, *_ in grants],))}
+    return [ConnectedApp(gid, name, created, used, *counts.get(client, (0, 0)))
+            for gid, client, name, created, used in grants]
 
 
 def disconnect(user_id: int, grant_id: int) -> bool:
     with user_transaction(user_id) as conn:
-        return conn.execute("SELECT oauth_grant_revoke(%s)", (grant_id,)).fetchone()[0]
+        return scalar(conn, "SELECT oauth_grant_revoke(%s)", (grant_id,))

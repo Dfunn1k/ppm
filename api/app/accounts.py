@@ -10,7 +10,7 @@ from typing import LiteralString
 
 import psycopg
 
-from app.db import user_transaction
+from app.db import row_as, rows_as, scalar, user_transaction
 from app.errors import PPMError
 
 ZERO = Decimal("0.00")
@@ -151,14 +151,15 @@ CURRENCY_NAMES = {"PEN": "soles", "USD": "dólares", "EUR": "euros"}
 
 def _today_rates(conn: psycopg.Connection) -> dict[str, TodayRate]:
     """El tipo de hoy (o el último anterior) de cada moneda que no es la base."""
-    rows = conn.execute("""
-        SELECT trim(c.name), r.name, r.rate_buy, r.rate_sell, user_today() - r.name > 3
+    rows = rows_as(conn, TodayRate, """
+        SELECT trim(c.name) AS currency, r.name AS date, r.rate_buy AS buy, r.rate_sell AS sell,
+               user_today() - r.name > 3 AS stale
           FROM res_currency c
           JOIN res_users u ON c.id <> u.currency_id
           JOIN LATERAL (SELECT name, rate_buy, rate_sell FROM res_currency_rate
                          WHERE currency_id = c.id AND name <= user_today()
-                         ORDER BY name DESC LIMIT 1) r ON true""").fetchall()
-    return {r[0]: TodayRate(*r) for r in rows}
+                         ORDER BY name DESC LIMIT 1) r ON true""")
+    return {r.currency: r for r in rows}
 
 
 def _today(amount: Decimal, book: Decimal, rate: TodayRate | None, owed: bool) -> Decimal:
@@ -201,10 +202,29 @@ def is_money(a: LiteralString) -> LiteralString:
     return f"({a}.account_type IN ('asset', 'liability') AND {a}.system_role IS NULL)"
 
 
+@dataclass(frozen=True)
+class AccountSqlRow:
+    """Una fila de `_ACCOUNTS_SQL`: la cuenta con su banco, su tarjeta o su préstamo."""
+    id: int
+    name: str
+    account_type: str
+    role: str | None
+    icon: str | None
+    currency: str | None
+    acc_kind: str | None         # cuenta de banco: 'savings' o 'checking'
+    bank_name: str | None
+    is_card: bool
+    brand: str | None
+    last4: str | None
+    card_bank: str | None
+    is_loan: bool
+    loan_bank: str | None
+
+
 _ACCOUNTS_SQL = """
-SELECT a.id, a.name, a.account_type, a.system_role, coalesce(a.icon, p.icon), trim(cur.name),
-       b.acc_kind, bk.name, cc.account_id IS NOT NULL, cc.brand, cc.last4, cbk.name,
-       lo.account_id IS NOT NULL, lbk.name
+SELECT a.id, a.name, a.account_type, a.system_role AS role, coalesce(a.icon, p.icon) AS icon, trim(cur.name) AS currency,
+       b.acc_kind, bk.name AS bank_name, cc.account_id IS NOT NULL AS is_card, cc.brand, cc.last4, cbk.name AS card_bank,
+       lo.account_id IS NOT NULL AS is_loan, lbk.name AS loan_bank
   FROM account_account a
   LEFT JOIN account_account p ON p.id = a.parent_id
   LEFT JOIN res_currency cur  ON cur.id = a.currency_id
@@ -227,9 +247,10 @@ def _bank_unless_named(bank: str | None, name: str) -> str | None:
     return None if bank and bank.casefold() in name.casefold() else bank
 
 
-def _row(r: tuple, balances: list[Money]) -> AccountRow:
-    acc_id, name, _type, role, icon, currency, acc_kind, bank_name, is_card, brand, last4, card_bank, \
-        is_loan, loan_bank = r
+def _row(r: AccountSqlRow, balances: list[Money]) -> AccountRow:
+    acc_id, name, _type, role, icon, currency = r.id, r.name, r.account_type, r.role, r.icon, r.currency
+    acc_kind, bank_name, is_card, brand, last4 = r.acc_kind, r.bank_name, r.is_card, r.brand, r.last4
+    card_bank, is_loan, loan_bank = r.card_bank, r.is_loan, r.loan_bank
     if role in ROLE_KIND:
         kind = ROLE_KIND[role]
     elif is_card:
@@ -244,7 +265,7 @@ def _row(r: tuple, balances: list[Money]) -> AccountRow:
         kind = "other"
     subtitle = bank = None
     if kind == "bank":
-        subtitle = f"{KIND_NAMES[acc_kind]} en {CURRENCY_NAMES.get(currency or '', currency)}"
+        subtitle = f"{KIND_NAMES[acc_kind or '']} en {CURRENCY_NAMES.get(currency or '', currency)}"
         bank = _bank_unless_named(bank_name, name)
     elif kind == "cash" and currency and currency != "PEN":
         subtitle = f"En {CURRENCY_NAMES.get(currency, currency)}"
@@ -259,14 +280,14 @@ def _row(r: tuple, balances: list[Money]) -> AccountRow:
 
 def overview(user_id: int) -> Overview:
     with user_transaction(user_id) as conn:
-        base = conn.execute(
-            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
-        rows = conn.execute(
+        base = scalar(conn,
+            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
+        rows = rows_as(conn, AccountSqlRow,
             _ACCOUNTS_SQL + " WHERE a.active AND a.account_type IN ('asset', 'liability')"
-            " AND a.system_role IS DISTINCT FROM 'custody' ORDER BY a.account_type, a.id").fetchall()
+            " AND a.system_role IS DISTINCT FROM 'custody' ORDER BY a.account_type, a.id")
         rates = _today_rates(conn)
-        balances = _balances(conn, [r[0] for r in rows], rates)
-        accounts = [_row(r, balances.get(r[0], [])) for r in rows]
+        balances = _balances(conn, [r.id for r in rows], rates)
+        accounts = [_row(r, balances.get(r.id, [])) for r in rows]
         # Las de sistema (Por cobrar, Por pagar, Por clasificar) solo aparecen si tienen algo
         accounts = [a for a in accounts
                     if a.kind in ("cash", "bank", "card", "loan", "other") or any(m.amount for m in a.balances)]
@@ -320,21 +341,18 @@ def card_briefs(conn: psycopg.Connection) -> dict[int, CardBrief]:
 
 def detail(user_id: int, account_id: int, limit: int = 200) -> AccountDetail:
     with user_transaction(user_id) as conn:
-        r = conn.execute(_ACCOUNTS_SQL + " WHERE a.id = %s AND a.account_type IN ('asset', 'liability')",
-                         (account_id,)).fetchone()
+        r = row_as(conn, AccountSqlRow, _ACCOUNTS_SQL + " WHERE a.id = %s AND a.account_type IN ('asset', 'liability')",
+                   (account_id,))
         if r is None:
             raise AccountError(404, "No encontramos esa cuenta")
         row = _row(r, _balances(conn, [account_id]).get(account_id, []))
         if row.kind == "card":
             row = replace(row, card=card_briefs(conn).get(account_id))
-        role = r[3]
+        role = r.role
 
-        bank = None
-        b = conn.execute(
-            "SELECT b.bank_id, bk.name, b.acc_kind, b.acc_number, b.cci FROM res_partner_bank b"
-            " JOIN res_bank bk ON bk.id = b.bank_id WHERE b.account_id = %s", (account_id,)).fetchone()
-        if b:
-            bank = BankInfo(*b)
+        bank = row_as(conn, BankInfo,
+            "SELECT b.bank_id, bk.name AS bank_name, b.acc_kind, b.acc_number, b.cci FROM res_partner_bank b"
+            " JOIN res_bank bk ON bk.id = b.bank_id WHERE b.account_id = %s", (account_id,))
 
         opening = None
         o = conn.execute("""
@@ -348,8 +366,8 @@ def detail(user_id: int, account_id: int, limit: int = 200) -> AccountDetail:
                             WHERE x.move_id = l.move_id AND x.account_id = system_account('opening'))
              ORDER BY m.date LIMIT 1""", (account_id,)).fetchone()
         if o:
-            sign = -1 if r[2] == "liability" else 1
-            opening = Opening(o[0], o[1] * sign, o[2])
+            on, amount, rate = o
+            opening = Opening(on, amount * (-1 if r.account_type == "liability" else 1), rate)
 
         lines = [
             Line(lid, mid, d, ref, state == "posted", cur, amount, running,
@@ -377,16 +395,15 @@ def detail(user_id: int, account_id: int, limit: int = 200) -> AccountDetail:
         ids = list({x.move_id for x in lines})
         tags, files = move_marks.tags(conn, ids), move_marks.attachments(conn, ids)
         lines = [replace(x, tags=tags.get(x.move_id, []), attachments=files.get(x.move_id, 0)) for x in lines]
-        unclassified = conn.execute("""
+        unclassified = scalar(conn, """
             SELECT count(DISTINCT s.move_id) FROM account_move_line s
               JOIN account_move_line x ON x.move_id = s.move_id AND x.account_id = %s
-             WHERE s.account_id = system_account('suspense')""", (account_id,)).fetchone()[0]
-        last = conn.execute("""
+             WHERE s.account_id = system_account('suspense')""", (account_id,))
+        last = row_as(conn, LastStatement, """
             SELECT s.id, s.name, s.date_to, ch.difference FROM account_bank_statement s
               LEFT JOIN account_bank_statement_check ch ON ch.id = s.id
-             WHERE s.account_id = %s ORDER BY s.date_to DESC NULLS LAST, s.id DESC LIMIT 1""",
-                            (account_id,)).fetchone()
-    return AccountDetail(row, role, bank, opening, lines, unclassified, LastStatement(*last) if last else None)
+             WHERE s.account_id = %s ORDER BY s.date_to DESC NULLS LAST, s.id DESC LIMIT 1""", (account_id,))
+    return AccountDetail(row, role, bank, opening, lines, unclassified, last)
 
 
 # --- Altas y correcciones ---------------------------------------------------------------------
@@ -398,7 +415,8 @@ def _currency_id(conn: psycopg.Connection, code: str) -> int:
         " WHERE c.name = %s", (code.upper(),)).fetchone()
     if row is None:
         raise AccountError(400, f"No usas {code.upper()}. Agrégala primero a tus monedas.")
-    return row[0]
+    (currency_id,) = row
+    return currency_id
 
 
 def _translate(e: psycopg.Error, bank_name: str | None = None, cci_code: str | None = None) -> AccountError:
@@ -433,9 +451,9 @@ def create_cash(user_id: int, name: str, currency: str, amount: Decimal, on: dat
     with user_transaction(user_id) as conn:
         try:
             with conn.transaction():
-                acc = conn.execute(
+                acc = scalar(conn,
                     "SELECT create_cash_account(%s, %s, %s, coalesce(%s, user_today()), %s)",
-                    (name, _currency_id(conn, currency), amount, on, rate)).fetchone()[0]
+                    (name, _currency_id(conn, currency), amount, on, rate))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")   # el cuadre, aquí y no al final
                 return acc
         except psycopg.Error as e:
@@ -448,10 +466,10 @@ def create_bank(user_id: int, name: str, currency: str, bank_id: int, acc_kind: 
         bank_name, cci_code = _bank(conn, bank_id)
         try:
             with conn.transaction():
-                acc = conn.execute(
+                acc = scalar(conn,
                     "SELECT create_bank_account(%s, %s, %s, %s, %s, %s, %s, coalesce(%s, user_today()), %s)",
                     (name, _currency_id(conn, currency), bank_id, acc_kind, acc_number, cci, amount, on,
-                     rate)).fetchone()[0]
+                     rate))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")   # el cuadre, aquí y no al final
                 return acc
         except psycopg.Error as e:
@@ -546,4 +564,4 @@ class Partner:
 
 def partners(user_id: int) -> list[Partner]:
     with user_transaction(user_id) as conn:
-        return [Partner(*r) for r in conn.execute("SELECT id, name FROM res_partner WHERE active ORDER BY name")]
+        return rows_as(conn, Partner, "SELECT id, name FROM res_partner WHERE active ORDER BY name")

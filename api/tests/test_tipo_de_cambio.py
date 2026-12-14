@@ -7,6 +7,8 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+from app.db import scalar
+
 USD = "(SELECT id FROM res_currency WHERE name = 'USD')"
 
 
@@ -39,7 +41,7 @@ def test_manda_el_ultimo_que_se_cargo(admin):
     assert _rate(admin, d) == (Decimal("3.4500"), Decimal("3.4580"), "manual")
     admin.execute("SELECT set_currency_rate('USD', %s, 3.447, 3.455)", (d,))   # SUNAT vuelve a pisarlo
     assert _rate(admin, d) == (Decimal("3.4470"), Decimal("3.4550"), "SUNAT")
-    assert admin.execute("SELECT count(*) FROM res_currency_rate").fetchone()[0] == 1
+    assert scalar(admin, "SELECT count(*) FROM res_currency_rate") == 1
 
 
 def test_la_venta_no_es_menor_que_la_compra(admin):
@@ -55,7 +57,7 @@ def test_el_sol_no_lleva_tipo_de_cambio(admin):
 def test_las_personas_solo_leen(admin, ana):
     admin.execute("SELECT set_currency_rate('USD', '2026-10-24', 3.447, 3.455)")
     c = ana()
-    assert c.execute("SELECT count(*) FROM res_currency_rate").fetchone()[0] == 1
+    assert scalar(c, "SELECT count(*) FROM res_currency_rate") == 1
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         c.execute(f"INSERT INTO res_currency_rate (currency_id, name, rate_buy, rate_sell)"
                   f" VALUES ({USD}, '2026-10-25', 1, 1)")
@@ -71,7 +73,7 @@ def test_get_rate_usa_el_del_dia_o_el_ultimo_anterior(admin, ana):
     admin.execute("SELECT set_currency_rate('USD', '2026-10-23', 3.450, 3.458)")   # viernes
     admin.execute("SELECT set_currency_rate('USD', '2026-10-27', 3.440, 3.449)")   # martes
     c = ana()
-    rate = lambda on, side: c.execute(f"SELECT get_rate({USD}, %s, %s)", (on, side)).fetchone()[0]  # noqa: E731
+    rate = lambda on, side: scalar(c, f"SELECT get_rate({USD}, %s, %s)", (on, side))  # noqa: E731
     assert rate(date(2026, 10, 23), "buy") == Decimal("3.4500")
     assert rate(date(2026, 10, 25), "buy") == Decimal("3.4500")    # domingo: el del viernes
     assert rate(date(2026, 10, 25), "sell") == Decimal("3.4580")
@@ -82,8 +84,8 @@ def test_get_rate_usa_el_del_dia_o_el_ultimo_anterior(admin, ana):
 
 def test_get_rate_de_la_moneda_base_es_uno(ana):
     c = ana()
-    assert c.execute("SELECT get_rate((SELECT id FROM res_currency WHERE name = 'PEN'), '2026-10-25', 'buy')"
-                     ).fetchone()[0] == 1
+    assert scalar(c, "SELECT get_rate((SELECT id FROM res_currency WHERE name = 'PEN'), '2026-10-25', 'buy')"
+                     ) == 1
 
 
 def test_compra_para_lo_que_tienes_y_venta_para_lo_que_debes(conn):
@@ -95,7 +97,7 @@ def test_el_estado_dice_que_monedas_estan_desactualizadas(admin, ana):
     ana()
     admin.execute("RESET ROLE")
     admin.execute("SET ROLE ppm_admin")
-    hoy = admin.execute("SELECT (now() AT TIME ZONE 'America/Lima')::date").fetchone()[0]
+    hoy = scalar(admin, "SELECT (now() AT TIME ZONE 'America/Lima')::date")
     estado = lambda: admin.execute(  # noqa: E731
         "SELECT dias, desactualizado, personas FROM res_currency_rate_status WHERE currency = 'USD'").fetchone()
     assert estado()[1] is True and estado()[2] >= 1    # sin ningún tipo todavía

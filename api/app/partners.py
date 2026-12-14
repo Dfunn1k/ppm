@@ -13,7 +13,7 @@ from decimal import Decimal
 import psycopg
 
 from app.accounts import ZERO, AccountError, Money, _currency_id, _today, _today_rates, _translate
-from app.db import user_transaction
+from app.db import rows_as, rows_with, scalar, user_transaction
 from app.moves import _first, _pairs, owed, reconcile
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -102,8 +102,8 @@ def _pending(r: PartnerRow) -> bool:
 
 def overview(user_id: int) -> PartnersOverview:
     with user_transaction(user_id) as conn:
-        base = conn.execute(
-            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id").fetchone()[0]
+        base = scalar(conn,
+            "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id")
         rows = _rows(conn)
     rows.sort(key=lambda r: (not _pending(r), r.name.lower()))
     return PartnersOverview(
@@ -123,12 +123,13 @@ def detail(user_id: int, partner_id: int) -> PartnerDetail:
         cuotas: dict[tuple[int, int], OpenItem] = {}
         # Una cuota de una compra en cuotas: su parte del capital y, ya facturada, su interés (otro
         # asiento) van juntos, como en el cronograma
-        for _role, _interest, *item in conn.execute("""
-            SELECT a.system_role, mv.installment_plan_id IS NOT NULL, r.id, p.move_id, pm.date, pm.ref,
-                   trim(c.name), abs(r.amount_currency), abs(r.amount_residual), user_today() - pm.date,
-                   r.date_maturity, r.maturity_manual, r.maturity_closing, pl.sequence, p.n_installments,
-                   CASE WHEN mv.installment_plan_id IS NOT NULL THEN abs(r.amount_currency) END,
-                   pl.closing_date <= user_today()
+        for it in rows_as(conn, OpenItem, """
+            SELECT r.id AS line_id, p.move_id, pm.date, pm.ref,
+                   trim(c.name) AS currency, abs(r.amount_currency) AS amount, abs(r.amount_residual) AS open,
+                   user_today() - pm.date AS days, r.date_maturity, r.maturity_manual, r.maturity_closing,
+                   pl.sequence AS part, p.n_installments AS parts,
+                   CASE WHEN mv.installment_plan_id IS NOT NULL THEN abs(r.amount_currency) END AS interest,
+                   pl.closing_date <= user_today() AS billed
               FROM account_move_line_residual r
               JOIN account_move mv ON mv.id = r.move_id
               JOIN account_account a ON a.id = r.account_id
@@ -139,17 +140,19 @@ def detail(user_id: int, partner_id: int) -> PartnerDetail:
               JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.closing_date = r.maturity_closing
              WHERE r.partner_id = %s AND r.amount_residual > 0 AND a.system_role = 'receivable'
              ORDER BY r.maturity_closing, mv.installment_plan_id IS NOT NULL, r.id""", (partner_id,)):
-            key = (item[1], item[11])
-            it = OpenItem(*item)
+            key = (it.move_id, it.part or 0)       # la cuota: su capital y su interés, juntos
             if key in cuotas:
                 was = cuotas[key]
                 it = replace(was, amount=was.amount + it.amount, open=was.open + it.open,
                              interest=(was.interest or ZERO) + (it.interest or ZERO))
             cuotas[key] = it
-        for role, *item in conn.execute("""
-            SELECT a.system_role, r.id, r.move_id, r.date, r.ref, trim(c.name),
-                   abs(r.amount_currency), abs(r.amount_residual), user_today() - r.date,
-                   r.date_maturity, r.maturity_manual, r.maturity_closing, pl.sequence, p.n_installments
+        def with_role(role: str, **item) -> tuple[str, OpenItem]:
+            return role, OpenItem(**item)
+
+        for role, item in rows_with(conn, with_role, """
+            SELECT a.system_role AS role, r.id AS line_id, r.move_id, r.date, r.ref, trim(c.name) AS currency,
+                   abs(r.amount_currency) AS amount, abs(r.amount_residual) AS open, user_today() - r.date AS days,
+                   r.date_maturity, r.maturity_manual, r.maturity_closing, pl.sequence AS part, p.n_installments AS parts
               FROM account_move_line_residual r
               JOIN account_move mv ON mv.id = r.move_id
               JOIN account_account a ON a.id = r.account_id
@@ -162,13 +165,13 @@ def detail(user_id: int, partner_id: int) -> PartnerDetail:
                AND ((a.system_role = 'receivable' AND r.amount_residual > 0)
                  OR (a.system_role = 'payable' AND r.amount_residual < 0))
              ORDER BY coalesce(r.date_maturity, r.maturity_closing, r.date), r.date, r.id""", (partner_id,)):
-            items[role].append(OpenItem(*item))
+            items[role].append(item)
         items["receivable"] += cuotas.values()
         items["receivable"].sort(key=lambda i: (i.date_maturity or i.maturity_closing or i.date, i.date, i.line_id))
-        since = conn.execute("""
+        since = scalar(conn, """
             SELECT min(m.date) FROM account_move_line l JOIN account_move m ON m.id = l.move_id
              WHERE l.partner_id = %s AND l.account_id = system_account('custody') AND m.state = 'posted'""",
-                             (partner_id,)).fetchone()[0]
+                             (partner_id,))
     p = rows[0]
     return PartnerDetail(p, items["receivable"], items["payable"], since if p.keep else None)
 
@@ -189,8 +192,8 @@ def _clean(name: str, phone: str | None, email: str | None) -> tuple[str, str | 
 def create(user_id: int, name: str, phone: str | None = None, email: str | None = None) -> int:
     name, phone, email = _clean(name, phone, email)
     with user_transaction(user_id) as conn:
-        return conn.execute("INSERT INTO res_partner (name, phone, email) VALUES (%s, %s, %s) RETURNING id",
-                            (name, phone, email)).fetchone()[0]
+        return scalar(conn, "INSERT INTO res_partner (name, phone, email) VALUES (%s, %s, %s) RETURNING id",
+                            (name, phone, email))
 
 
 def update(user_id: int, partner_id: int, name: str, phone: str | None, email: str | None) -> None:
@@ -213,18 +216,18 @@ def _opening_args(conn: psycopg.Connection, partner_id: int, side: str, currency
     role = "receivable" if side == "owes_me" else "payable"
     _name(conn, partner_id)
     cur_id = _currency_id(conn, currency)
-    today = conn.execute("SELECT user_today()").fetchone()[0]
+    today = scalar(conn, "SELECT user_today()")
     on = on or today
     if on > today:
         raise AccountError(400, "Un saldo inicial es de hoy o de antes: elige otra fecha")
-    base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+    base_id = scalar(conn, "SELECT currency_id FROM res_users")
     if cur_id == base_id:
         rate = Decimal(1)
     elif rate is None:
         try:
             with conn.transaction():
-                rate = conn.execute("SELECT get_rate(%s, %s, %s)",
-                                    (cur_id, on, "buy" if role == "receivable" else "sell")).fetchone()[0]
+                rate = scalar(conn, "SELECT get_rate(%s, %s, %s)",
+                                    (cur_id, on, "buy" if role == "receivable" else "sell"))
         except psycopg.errors.NoDataFound:
             raise AccountError(400, f"Falta el tipo de cambio de {currency.upper()}: escríbelo") from None
     return role, cur_id, on, rate  # type: ignore[return-value]
@@ -238,10 +241,10 @@ def add_opening(user_id: int, partner_id: int, side: str, currency: str, amount:
         role, cur_id, on, rate = _opening_args(conn, partner_id, side, currency, amount, on, rate)
         try:
             with conn.transaction():
-                move_id = conn.execute("SELECT post_partner_opening(%s, %s, %s, %s, %s, %s, %s)",
-                                       (role, partner_id, cur_id, amount, on, rate, ref)).fetchone()[0]
+                move_id = scalar(conn, "SELECT post_partner_opening(%s, %s, %s, %s, %s, %s, %s)",
+                                       (role, partner_id, cur_id, amount, on, rate, ref))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
-                reconcile(conn, {(partner_id, conn.execute("SELECT system_account(%s)", (role,)).fetchone()[0])})
+                reconcile(conn, {(partner_id, scalar(conn, "SELECT system_account(%s)", (role,)))})
                 return move_id
         except psycopg.Error as e:
             raise _translate(e) from None
@@ -265,8 +268,8 @@ def update_opening(user_id: int, move_id: int, partner_id: int, side: str, curre
         try:
             with conn.transaction():
                 # Se arma de nuevo con la misma función y sus apuntes pasan al movimiento de siempre
-                fresh = conn.execute("SELECT post_partner_opening(%s, %s, %s, %s, %s, %s, %s)",
-                                     (role, partner_id, cur_id, amount, on, rate, ref)).fetchone()[0]
+                fresh = scalar(conn, "SELECT post_partner_opening(%s, %s, %s, %s, %s, %s, %s)",
+                                     (role, partner_id, cur_id, amount, on, rate, ref))
                 conn.execute("DELETE FROM account_move_line WHERE move_id = %s", (move_id,))
                 conn.execute("UPDATE account_move_line SET move_id = %s WHERE move_id = %s", (move_id, fresh))
                 conn.execute("UPDATE account_move m SET date = f.date, ref = f.ref FROM account_move f"
@@ -303,7 +306,8 @@ def _name(conn: psycopg.Connection, partner_id: int) -> str:
     row = conn.execute("SELECT name FROM res_partner WHERE id = %s AND active", (partner_id,)).fetchone()
     if row is None:
         raise AccountError(404, "No encontramos a esa persona")
-    return row[0]
+    (name,) = row
+    return name
 
 
 def offset(user_id: int, partner_id: int) -> int:
@@ -311,16 +315,16 @@ def offset(user_id: int, partner_id: int) -> int:
     No se mueve plata de tus cuentas: Debe Por pagar / Haber Por cobrar."""
     with user_transaction(user_id) as conn:
         name = _name(conn, partner_id)
-        base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
-        receivable, payable = (conn.execute("SELECT system_account(%s)", (r,)).fetchone()[0]
+        base_id = scalar(conn, "SELECT currency_id FROM res_users")
+        receivable, payable = (scalar(conn, "SELECT system_account(%s)", (r,))
                                for r in ("receivable", "payable"))
         lines = []
         for cur_id, _cur in _currencies(conn, partner_id):
             amount = min(owed(conn, "receivable", partner_id, cur_id), owed(conn, "payable", partner_id, cur_id))
             if amount <= 0:
                 continue
-            base = amount if cur_id == base_id else conn.execute(
-                "SELECT round(%s * get_rate(%s, user_today(), 'buy'), 2)", (amount, cur_id)).fetchone()[0]
+            base = amount if cur_id == base_id else scalar(conn,
+                "SELECT round(%s * get_rate(%s, user_today(), 'buy'), 2)", (amount, cur_id))
             lines += [(payable, base, Decimal(0), cur_id, amount), (receivable, Decimal(0), base, cur_id, -amount)]
         if not lines:
             raise AccountError(400, f"Para compensar, {_first(name)} tiene que deberte y tú deberle, en la misma moneda")
@@ -332,8 +336,8 @@ def write_off(user_id: int, partner_id: int) -> int:
     valor en libros. Debe Deudas incobrables / Haber Por cobrar."""
     with user_transaction(user_id) as conn:
         name = _name(conn, partner_id)
-        base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
-        receivable, bad_debt = (conn.execute("SELECT system_account(%s)", (r,)).fetchone()[0]
+        base_id = scalar(conn, "SELECT currency_id FROM res_users")
+        receivable, bad_debt = (scalar(conn, "SELECT system_account(%s)", (r,))
                                 for r in ("receivable", "bad_debt"))
         lines = []
         for cur_id, amount, book in conn.execute("""
@@ -348,11 +352,11 @@ def write_off(user_id: int, partner_id: int) -> int:
 def _post(conn: psycopg.Connection, ref: str, partner_id: int, lines: list[tuple]) -> int:
     try:
         with conn.transaction():
-            move_id = conn.execute(
+            move_id = scalar(conn,
                 "INSERT INTO account_move (date, ref, state) VALUES (user_today(), %s, 'posted') RETURNING id",
-                (ref,)).fetchone()[0]
+                (ref,))
             for acc, debit, credit, cur, amount in lines:
-                role = conn.execute("SELECT system_role FROM account_account WHERE id = %s", (acc,)).fetchone()[0]
+                role = scalar(conn, "SELECT system_role FROM account_account WHERE id = %s", (acc,))
                 conn.execute(
                     "INSERT INTO account_move_line (move_id, account_id, partner_id, debit, credit, currency_id,"
                     " amount_currency) VALUES (%s, %s, %s, %s, %s, %s, %s)",
@@ -360,8 +364,8 @@ def _post(conn: psycopg.Connection, ref: str, partner_id: int, lines: list[tuple
                      debit, credit, cur, amount))
             conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
             reconcile(conn, {(partner_id, acc) for acc, *_ in lines
-                             if conn.execute("SELECT system_role FROM account_account WHERE id = %s",
-                                             (acc,)).fetchone()[0] in ("receivable", "payable")})
+                             if scalar(conn, "SELECT system_role FROM account_account WHERE id = %s",
+                                             (acc,)) in ("receivable", "payable")})
             return move_id
     except psycopg.Error as e:
         raise _translate(e) from None

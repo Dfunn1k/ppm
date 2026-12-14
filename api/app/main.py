@@ -9,7 +9,7 @@ from starlette.routing import Route
 from app import conector, errors
 from app import rates as rates_logic
 from app.config import get_settings
-from app.db import close_pool, get_pool
+from app.db import close_pool, get_pool, scalar
 from app.routes import (
     accounts,
     attachments,
@@ -40,7 +40,7 @@ async def lifespan(_app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="PPM API", version="0.62.6", lifespan=lifespan)
+app = FastAPI(title="PPM API", version="0.62.7", lifespan=lifespan)
 errors.install(app)   # todo PPMError sale como {"detail": mensaje} con su código
 app.include_router(auth.router)
 app.include_router(me.router)
@@ -72,7 +72,7 @@ class HealthOut(BaseModel):
 def health() -> HealthOut:
     """Responde si la API está viva y llega a la base de datos."""
     with get_pool().connection() as conn:
-        version = conn.execute("SHOW server_version").fetchone()[0]
+        version = scalar(conn, "SHOW server_version")
     return HealthOut(status="ok", postgres=version)
 
 

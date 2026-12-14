@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import scalar
 from app.main import app
 from tests.conftest import owner_url
 
@@ -200,7 +201,7 @@ def test_borrar(ana: Ana):
 
 def test_el_saldo_inicial_no_se_edita_ni_borra_aqui(ana: Ana):
     with psycopg.connect(owner_url()) as db:
-        opening = db.execute("SELECT move_id FROM account_move_line WHERE account_id = %s", (ana.bcp,)).fetchone()[0]
+        opening = scalar(db, "SELECT move_id FROM account_move_line WHERE account_id = %s", (ana.bcp,))
     assert ana.c.delete(f"/moves/{opening}").status_code == 400
 
 

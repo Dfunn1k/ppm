@@ -18,6 +18,7 @@ import pytest
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from app.db import scalar
 from app.main import app
 from tests.conftest import owner_url
 from tests.test_movimientos_api import Ana, borrar_usuarios_de_prueba  # noqa: F401
@@ -194,8 +195,8 @@ def test_cerrar_en_todos_lados_tambien_desconecta(ana: Ana):
     conectar(ana)
     assert ana.c.post("/auth/logout-all").status_code in (200, 204)
     with psycopg.connect(owner_url()) as c:
-        assert c.execute("SELECT count(*) FROM oauth_grant g JOIN oauth_client c ON c.id = g.client_id"
-                         " WHERE c.name = 'Claude prueba'").fetchone()[0] == 0
+        assert scalar(c, "SELECT count(*) FROM oauth_grant g JOIN oauth_client c ON c.id = g.client_id"
+                         " WHERE c.name = 'Claude prueba'") == 0
 
 
 # --- El conector -------------------------------------------------------------------------------

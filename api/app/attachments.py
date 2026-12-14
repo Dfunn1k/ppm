@@ -11,7 +11,7 @@ import psycopg
 
 from app import filestore, previews
 from app.accounts import AccountError
-from app.db import user_transaction
+from app.db import row_as, user_transaction
 from app.statements import collect
 
 MAX_BYTES = 5 * 1024 * 1024            # un PDF
@@ -59,12 +59,12 @@ def of_move(user_id: int, move_id: int) -> list[Attachment]:
             SELECT id, name, mimetype, file_size, create_date, page_count, store_fname FROM ir_attachment
              WHERE res_model = 'account.move' AND res_id = %s ORDER BY create_date DESC, id DESC""", (move_id,)).fetchall()
         out = []
-        for *r, fname in rows:
-            if r[2] == "application/pdf" and r[5] is None:      # un PDF de antes: se cuenta una vez
+        for aid, name, mime, size, created, pages, fname in rows:
+            if mime == "application/pdf" and pages is None:      # un PDF de antes: se cuenta una vez
                 data = filestore.read(user_id, fname)
-                r[5] = _pages(data) if data else None
-                conn.execute("UPDATE ir_attachment SET page_count = %s WHERE id = %s", (r[5], r[0]))
-            out.append(Attachment(*r))
+                pages = _pages(data) if data else None
+                conn.execute("UPDATE ir_attachment SET page_count = %s WHERE id = %s", (pages, aid))
+            out.append(Attachment(aid, name, mime, size, created, pages))
     return out
 
 
@@ -94,33 +94,41 @@ def add(user_id: int, move_id: int, content: bytes, name: str | None) -> Attachm
     with user_transaction(user_id) as conn:
         _own_move(conn, move_id)
         stored = filestore.save(user_id, content)
-        row = conn.execute("""
+        new = row_as(conn, Attachment, """
             INSERT INTO ir_attachment (res_model, res_id, name, mimetype, file_size, checksum, store_fname, page_count)
             VALUES ('account.move', %s, %s, %s, %s, %s, %s, %s)
             RETURNING id, name, mimetype, file_size, create_date, page_count""",
-                           (move_id, clean, mime, stored.file_size, stored.checksum, stored.store_fname,
-                            _pages(content) if mime == "application/pdf" else None)).fetchone()
-    return Attachment(*row)
+                     (move_id, clean, mime, stored.file_size, stored.checksum, stored.store_fname,
+                      _pages(content) if mime == "application/pdf" else None))
+    if new is None:
+        raise RuntimeError("El INSERT … RETURNING no devolvió el adjunto")   # no pasa
+    return new
 
 
 def content(user_id: int, attachment_id: int) -> tuple[str, str, bytes]:
     with user_transaction(user_id) as conn:
         row = conn.execute("SELECT name, mimetype, store_fname FROM ir_attachment"
                            " WHERE id = %s AND res_model = 'account.move'", (attachment_id,)).fetchone()
-    data = filestore.read(user_id, row[2]) if row else None
+    if row is None:
+        raise AccountError(404, "No encontramos ese adjunto")
+    name, mime, fname = row
+    data = filestore.read(user_id, fname)
     if data is None:
         raise AccountError(404, "No encontramos ese adjunto")
-    return row[0], row[1], data   # type: ignore[index]
+    return name, mime, data
 
 
 def _source(user_id: int, attachment_id: int) -> tuple[str, str, int | None, bytes]:
     with user_transaction(user_id) as conn:
         row = conn.execute("SELECT checksum, mimetype, page_count, store_fname FROM ir_attachment"
                            " WHERE id = %s AND res_model = 'account.move'", (attachment_id,)).fetchone()
-    data = filestore.read(user_id, row[3]) if row else None
+    if row is None:
+        raise AccountError(404, "No encontramos ese adjunto")
+    checksum, mime, pages, fname = row
+    data = filestore.read(user_id, fname)
     if data is None:
         raise AccountError(404, "No encontramos ese adjunto")
-    return row[0], row[1], row[2], data   # type: ignore[index]
+    return checksum, mime, pages, data
 
 
 def thumbnail(user_id: int, attachment_id: int) -> bytes:

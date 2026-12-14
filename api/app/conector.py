@@ -262,9 +262,10 @@ def _own(move_id: int) -> None:
         row = conn.execute("SELECT oauth_client_id, state FROM account_move WHERE id = %s", (move_id,)).fetchone()
     if row is None:
         raise ToolError("No encontramos ese movimiento")
-    if row[0] != who.client_id:
+    client_id, state = row
+    if client_id != who.client_id:
         raise ToolError("Ese movimiento no lo anotaste tú: solo la persona lo cambia, en PPM")
-    if row[1] != "draft":
+    if state != "draft":
         raise ToolError("Ese movimiento ya está confirmado: solo la persona lo cambia, en PPM")
 
 

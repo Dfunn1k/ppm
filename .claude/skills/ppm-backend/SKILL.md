@@ -12,7 +12,7 @@ PPM es un libro contable de doble partida por dentro. El backend tiene que decir
 1. `CLAUDE.md`: nombres al estilo Odoo, migraciones con dbmate, dataclasses y `Decimal`, Pydantic solo en el borde, psycopg 3 sin ORM, la versión.
 2. `docs/modelo-contable.md`: las decisiones con fecha. Busca las de lo que vas a tocar (por su nombre, su tabla o su función SQL). Si el código y el documento no coinciden, manda el documento.
 3. `api/db/migrations/`: la forma de la base y la lógica que vive en ella (funciones, disparadores, restricciones y la seguridad por fila). Mucho de lo contable está ahí y no en Python.
-4. `api/app/db.py`: cómo se piden las conexiones (`user_transaction`, `anon_transaction`, `admin_transaction`) y `one()`.
+4. `api/app/db.py`: cómo se piden las conexiones (`user_transaction`, `anon_transaction`, `admin_transaction`) y cómo se leen las filas (`scalar`, `one`, `rows_as`, `row_as`, `one_as`, `rows_with`).
 5. El módulo que vas a tocar y su prueba en `api/tests/`.
 
 Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: propón 2 o 3 opciones a Dany, con pros y contras y una analogía, y espera que elija.
@@ -33,7 +33,14 @@ Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: 
 - Solo se arma con texto fijo y parámetros (`%s`, `%(nombre)s`). Lo que viene de la persona nunca entra pegado en el texto.
 - Un pedazo de SQL compartido (`_PLATA`, `is_money("a")`) se anota como `LiteralString`; pyright revisa que nunca entre texto armado en tiempo de ejecución.
 - Un nombre de tabla o columna que sale del catálogo va con `psycopg.sql.Identifier`, nunca entre comillas a mano.
-- Una consulta que siempre devuelve una fila (un agregado, `user_today()`, la fila de la persona) se lee con `one(conn, ...)`: si no vino ninguna, el error es claro y no un `TypeError`.
+- Una consulta que siempre devuelve una fila (un agregado, `user_today()`, la fila de la persona) se lee con `one(conn, ...)`, o con `scalar(conn, ...)` si es un solo valor: si no vino ninguna, el error es claro y no un `TypeError`.
+
+**Las filas, por su nombre**
+- Una fila con varias columnas se lee en su dataclass: `rows_as(conn, Clase, sql, params)` (todas), `row_as` (una o `None`) y `one_as` (una, y si no vino es un error). Las columnas del SELECT llevan el nombre del campo (`trim(c.name) AS currency`).
+- Si hay que calcular algo al armarla, `rows_with(conn, hacer, sql, params)` le pasa las columnas por nombre a una función.
+- Una fila corta se desempaca con nombres: `partner, account = row`, `(name,) = row`.
+- Nunca `r[7]` ni `.fetchone()[0]`: lo vigila `tests/test_filas.py`.
+- Lo que puede no venir se revisa antes de usarlo (`if row is None: raise AccountError(404, ...)`); pyright avisa si falta.
 
 **Los errores**
 - Lo que ve la persona va en sus palabras, con la voz de `design-system/README.md`: `AccountError(400, "Elige la cuenta de donde sale")`. Nunca «Debe/Haber», «asiento» ni el nombre de una tabla.
@@ -45,7 +52,6 @@ Si lo que vas a hacer no está decidido en esas fuentes, **no lo decidas tú**: 
 - Lógica en funciones y dataclasses de Python; Pydantic solo en `app/routes/`, para lo que entra y sale de la API.
 - Cada `# noqa` o `# type: ignore` lleva el motivo al lado. Sin motivo, no se acepta.
 - Comentarios y textos en español, con las palabras de la gente; nombres de código en inglés, al estilo Odoo.
-- Deuda conocida (fase 2 del orden del backend): muchas filas se leen por posición (`r[7]`). Lo nuevo no suma lecturas por posición más allá de desempacar una fila corta.
 
 ## 3. Cómo se prueba
 
@@ -73,8 +79,6 @@ El CI corre los tres; si uno falla, el PR no entra.
 - La decisión nueva quedó en `docs/modelo-contable.md`, con su fecha y su fila en la bitácora, en este mismo PR.
 - Si cambió la forma de la API, el contrato está actualizado y la web regeneró sus tipos (`pnpm gen:api`).
 - Si tocaste una regla contable, la prueba de Hypothesis y el cuaderno la reflejan.
-
-**Apagado por ahora en pyright** (`api/pyproject.toml`): los avisos de «puede ser None» al leer una fila (`reportOptionalSubscript`, `reportOptionalIterable`, `reportOptionalMemberAccess` y `reportOptionalOperand`). Se prenden al terminar la fase 2 (filas con nombre y `one()` en todas partes).
 
 ## 5. Cómo hablarle a Dany
 

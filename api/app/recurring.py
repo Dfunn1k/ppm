@@ -15,7 +15,7 @@ import psycopg
 from app import moves
 from app import tags as tags_
 from app.accounts import AccountError, _translate
-from app.db import one, user_transaction
+from app.db import one, one_as, row_as, rows_as, scalar, user_transaction
 
 MODES = ("auto", "draft", "reminder")
 INTERVALS = ("day", "week", "month", "year")
@@ -47,11 +47,11 @@ def _template(conn: psycopg.Connection, m: moves.MoveInput, today: dt.date) -> t
     if m.installments is not None:
         raise AccountError(400, "Un gasto en cuotas no se repite")
     default_ref, _ = moves._build(conn, replace(m, date=today, pending=False), today)
-    base_id = conn.execute("SELECT currency_id FROM res_users").fetchone()[0]
+    base_id = scalar(conn, "SELECT currency_id FROM res_users")
     sign = -1 if m.kind == "expense" else 1
     if m.paid_by_partner_id is not None:   # gasto que paga o ingreso que cobra otra persona
         role = "payable" if m.kind == "expense" else "receivable"
-        who = conn.execute("SELECT system_account(%s)", (role,)).fetchone()[0]
+        who = scalar(conn, "SELECT system_account(%s)", (role,))
         lines = [(who, sign * m.amount, m.paid_by_partner_id), *((s.category_id, -sign * s.amount, None) for s in m.splits)]
         return (m.ref or "").strip() or default_ref, base_id, lines
     accs = moves._accounts(conn, [x for x in [m.account_id, m.to_account_id] if x is not None])
@@ -65,7 +65,7 @@ def _template(conn: psycopg.Connection, m: moves.MoveInput, today: dt.date) -> t
         lines = [(money.id, -m.amount, None), (dst.id, m.amount, None)]
     else:
         # La parte de otra persona: en un gasto te la debe (Por cobrar), en un ingreso se la debes (Por pagar)
-        person = conn.execute("SELECT system_account(%s)", ("receivable" if m.kind == "expense" else "payable",)).fetchone()[0]
+        person = scalar(conn, "SELECT system_account(%s)", ("receivable" if m.kind == "expense" else "payable",))
         lines = [(money.id, sign * m.amount, None),
                  *((person, -sign * s.amount, s.partner_id) if s.partner_id is not None
                    else (s.category_id, -sign * s.amount, None) for s in m.splits)]
@@ -110,7 +110,7 @@ def _save_tags(conn: psycopg.Connection, rec_id: int, tag_ids: list[int] | None)
     wanted = list(dict.fromkeys(tag_ids))
     if len(wanted) > tags_.MAX_PER_MOVE:
         raise AccountError(400, f"Hasta {tags_.MAX_PER_MOVE} etiquetas por movimiento")
-    if wanted and conn.execute("SELECT count(*) FROM account_tag WHERE id = ANY(%s)", (wanted,)).fetchone()[0] != len(wanted):
+    if wanted and scalar(conn, "SELECT count(*) FROM account_tag WHERE id = ANY(%s)", (wanted,)) != len(wanted):
         raise AccountError(404, "No encontramos esa etiqueta")
     conn.execute("DELETE FROM account_recurring_account_tag_rel WHERE recurring_id = %s", (rec_id,))
     for t in wanted:
@@ -123,15 +123,15 @@ def create(user_id: int, m: moves.MoveInput, rule: Rule, mode: str, bank_charge:
     with user_transaction(user_id) as conn:
         try:
             with conn.transaction():
-                today = conn.execute("SELECT user_today()").fetchone()[0]
+                today = scalar(conn, "SELECT user_today()")
                 name, currency, lines = _template(conn, m, today)
-                rec_id = conn.execute("""
+                rec_id = scalar(conn, """
                     INSERT INTO account_recurring (name, currency_id, interval_type, interval_count,
                            month_day_mode, month_days, weekday, nth, date_start, end_type, date_end, max_count,
                            amount_type, post_mode, bank_charge)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                     (name, currency, *_rule_values(rule, today),
-                     "variable" if mode == "draft" else "fixed", mode, bank_charge)).fetchone()[0]
+                     "variable" if mode == "draft" else "fixed", mode, bank_charge))
                 _save_lines(conn, rec_id, lines)
                 _save_tags(conn, rec_id, m.tag_ids)
                 conn.execute("SELECT account_recurring_run()")
@@ -185,7 +185,7 @@ def update(user_id: int, rec_id: int, m: moves.MoveInput, rule: Rule, mode: str)
         _own(conn, rec_id, loan_ok=False)
         try:
             with conn.transaction():
-                today = conn.execute("SELECT user_today()").fetchone()[0]
+                today = scalar(conn, "SELECT user_today()")
                 name, currency, lines = _template(conn, m, today)
                 conn.execute("""
                     UPDATE account_recurring SET name = %s, currency_id = %s, interval_type = %s,
@@ -207,9 +207,10 @@ def _own(conn: psycopg.Connection, rec_id: int, loan_ok: bool = True) -> str:
                        " FROM account_recurring r WHERE id = %s", (rec_id,)).fetchone()
     if row is None:
         raise AccountError(404, "No encontramos esa recurrente")
-    if row[1] and not loan_ok:
+    state, is_loan = row
+    if is_loan and not loan_ok:
         raise AccountError(400, "La cuota de un préstamo se cambia desde el préstamo")
-    return row[0]
+    return state
 
 
 def set_state(user_id: int, rec_id: int, action: str) -> None:
@@ -226,7 +227,7 @@ def set_state(user_id: int, rec_id: int, action: str) -> None:
                  WHERE id = %s""", (rec_id,))
             conn.execute("SELECT account_recurring_run()")
             # Con fin (una fecha o un número de veces) que ya llegó, no hay desde dónde volver a empezar
-            if conn.execute("SELECT state FROM account_recurring WHERE id = %s", (rec_id,)).fetchone()[0] == "done":
+            if scalar(conn, "SELECT state FROM account_recurring WHERE id = %s", (rec_id,)) == "done":
                 raise AccountError(400, "Esa recurrente ya llegó a su fin: no le quedan fechas")
             return
         if state == "done":
@@ -304,7 +305,8 @@ def reminder_done(user_id: int, rec_id: int, occurrence: dt.date) -> None:
         row = conn.execute("SELECT post_mode FROM account_recurring WHERE id = %s", (rec_id,)).fetchone()
         if row is None:
             raise AccountError(404, "No encontramos esa recurrente")
-        if row[0] != "reminder":
+        (mode,) = row
+        if mode != "reminder":
             raise AccountError(400, "Esa recurrente no es un recordatorio")
         conn.execute("UPDATE account_recurring SET generated_until = greatest(coalesce(generated_until,"
                      " '-infinity'), %s) WHERE id = %s", (occurrence, rec_id))
@@ -317,7 +319,7 @@ def run(user_id: int) -> int:
     Se llama al abrir la app (GET /me) y antes de mostrar recurrentes: sin programador nocturno, para que
     ppm_admin siga sin ver a nadie; lo atrasado sale con su fecha."""
     with user_transaction(user_id) as conn:
-        return conn.execute("SELECT account_recurring_run() + post_installment_billing() + post_deferrals()").fetchone()[0]
+        return scalar(conn, "SELECT account_recurring_run() + post_installment_billing() + post_deferrals()")
 
 
 # --- Ver --------------------------------------------------------------------------------------
@@ -368,12 +370,35 @@ class Overview:
     rows: list[Row]
 
 
+@dataclass(frozen=True)
+class _RecRow:
+    """Una fila de `_ROWS_SQL`: la recurrente y sus líneas como listas paralelas, en el orden de las
+    líneas (la primera es la cuenta de dinero)."""
+    id: int
+    name: str
+    mode: str
+    state: str
+    currency: str
+    accounts: list[int]
+    amounts: list[Decimal]
+    types: list[str]
+    names: list[str]
+    icons: list[str | None]
+    colors: list[int | None]
+    roles: list[str | None]
+    partners: list[int | None]
+    partner_names: list[str | None]
+    loan: int | None
+
+
 _ROWS_SQL = """
-SELECT r.id, r.name, r.post_mode, r.state, trim(c.name), r.generated_until, lo.account_id,
-       array_agg(l.account_id ORDER BY l.id), array_agg(l.amount ORDER BY l.id),
-       array_agg(a.account_type ORDER BY l.id), array_agg(a.name ORDER BY l.id),
-       array_agg(coalesce(a.icon, p.icon) ORDER BY l.id), array_agg(coalesce(a.color, p.color) ORDER BY l.id),
-       array_agg(a.system_role ORDER BY l.id), array_agg(l.partner_id ORDER BY l.id), array_agg(rp.name ORDER BY l.id)
+SELECT r.id, r.name, r.post_mode AS mode, r.state, trim(c.name) AS currency, lo.account_id AS loan,
+       array_agg(l.account_id ORDER BY l.id) AS accounts, array_agg(l.amount ORDER BY l.id) AS amounts,
+       array_agg(a.account_type ORDER BY l.id) AS types, array_agg(a.name ORDER BY l.id) AS names,
+       array_agg(coalesce(a.icon, p.icon) ORDER BY l.id) AS icons,
+       array_agg(coalesce(a.color, p.color) ORDER BY l.id) AS colors,
+       array_agg(a.system_role ORDER BY l.id) AS roles, array_agg(l.partner_id ORDER BY l.id) AS partners,
+       array_agg(rp.name ORDER BY l.id) AS partner_names
   FROM account_recurring r
   JOIN res_currency c ON c.id = r.currency_id
   JOIN account_recurring_line l ON l.recurring_id = r.id
@@ -386,8 +411,8 @@ SELECT r.id, r.name, r.post_mode, r.state, trim(c.name), r.generated_until, lo.a
 
 def _next_dates(conn: psycopg.Connection, rec_id: int, money_amount: Decimal, limit: int,
                 with_skipped: bool) -> list[Next]:
-    total = conn.execute("SELECT sum(amount) FROM account_recurring_line WHERE recurring_id = %s AND amount > 0",
-                         (rec_id,)).fetchone()[0]
+    total = scalar(conn, "SELECT sum(amount) FROM account_recurring_line WHERE recurring_id = %s AND amount > 0",
+                         (rec_id,))
     rows = conn.execute("""
         SELECT d.occurrence_date, e.action, e.new_date, e.new_total
           FROM account_recurring r
@@ -407,12 +432,15 @@ def _next_dates(conn: psycopg.Connection, rec_id: int, money_amount: Decimal, li
     return out
 
 
-def _row(conn: psycopg.Connection, r: tuple) -> Row:
-    rid, name, mode, state, cur, _until, loan, accs, amounts, types, names, icons, colors, roles, partners, pnames = r
+def _row(conn: psycopg.Connection, r: _RecRow) -> Row:
+    rid, name, mode, state, cur, loan = r.id, r.name, r.mode, r.state, r.currency, r.loan
+    accs, amounts, types, names, icons, colors = r.accounts, r.amounts, r.types, r.names, r.icons, r.colors
+    roles, partners, pnames = r.roles, r.partners, r.partner_names
     money = 0
     person = [i for i in range(len(accs)) if roles[i] in moves.RECONCILED_ROLES and partners[i] is not None]
     payer = money if money in person else None
-    shares = [Share(partners[i], pnames[i], abs(amounts[i]), amounts[i] > 0) for i in person]
+    shares = [Share(p, n, abs(amounts[i]), amounts[i] > 0) for i in person
+              if (p := partners[i]) is not None and (n := pnames[i]) is not None]   # una persona tiene id y nombre
     cats = [i for i, t in enumerate(types) if t in ("income", "expense")]
     others = [i for i in range(len(accs)) if i != money and types[i] in ("asset", "liability") and i not in person]
     kind = "transfer" if not cats else "income" if types[cats[0]] == "income" else "expense"
@@ -428,10 +456,10 @@ def _row(conn: psycopg.Connection, r: tuple) -> Row:
 def overview(user_id: int) -> Overview:
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")
-        base = conn.execute("SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id"
-                            ).fetchone()[0]
-        rows = [_row(conn, r) for r in conn.execute(
-            _ROWS_SQL + " WHERE r.state <> 'done' GROUP BY r.id, c.name, lo.account_id ORDER BY r.id").fetchall()]
+        base = scalar(conn, "SELECT trim(c.name) FROM res_users u JOIN res_currency c ON c.id = u.currency_id"
+                            )
+        rows = [_row(conn, r) for r in rows_as(conn, _RecRow,
+            _ROWS_SQL + " WHERE r.state <> 'done' GROUP BY r.id, c.name, lo.account_id ORDER BY r.id")]
         # Lo que entra y sale de tus cuentas en 30 días (las transferencias entre tus cuentas no cuentan)
         flows = conn.execute("""
             SELECT f.recurring_id, f.amount * CASE WHEN f.currency_id = u.currency_id THEN 1
@@ -472,13 +500,14 @@ class Detail:
 def detail(user_id: int, rec_id: int) -> Detail:
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")
-        r = conn.execute(_ROWS_SQL + " WHERE r.id = %s GROUP BY r.id, c.name, lo.account_id", (rec_id,)).fetchone()
+        r = row_as(conn, _RecRow, _ROWS_SQL + " WHERE r.id = %s GROUP BY r.id, c.name, lo.account_id", (rec_id,))
         if r is None:
             raise AccountError(404, "No encontramos esa recurrente")
         row = _row(conn, r)
-        rule = conn.execute("""
-            SELECT interval_type, date_start, interval_count, month_days, weekday, nth, end_type, date_end, max_count
-              FROM account_recurring WHERE id = %s""", (rec_id,)).fetchone()
+        rule = one_as(conn, Rule, """
+            SELECT interval_type AS interval, date_start AS start, interval_count AS every, month_days, weekday, nth,
+                   end_type, date_end, max_count
+              FROM account_recurring WHERE id = %s""", (rec_id,))
         nxt = _next_dates(conn, rec_id, row.amount, 6, True) if row.state != "done" else []
         done = [Done(mid, d, occ, st == "posted", amt, bank)
                 for mid, d, occ, st, amt, bank in conn.execute("""
@@ -488,15 +517,14 @@ def detail(user_id: int, rec_id: int) -> Detail:
                    EXISTS (SELECT 1 FROM account_bank_statement_line sl WHERE sl.move_id = m.id)
               FROM account_move m WHERE m.recurring_id = %s
              ORDER BY m.recurring_date DESC LIMIT 24""", (row.account_id, rec_id)).fetchall()]
-        reminder = conn.execute("SELECT min(occurrence_date) FROM account_recurring_reminder WHERE recurring_id = %s",
-                                (rec_id,)).fetchone()[0]
-        tag_list = [tags_.TagRef(*t) for t in conn.execute("""
+        reminder = scalar(conn, "SELECT min(occurrence_date) FROM account_recurring_reminder WHERE recurring_id = %s",
+                                (rec_id,))
+        tag_list = rows_as(conn, tags_.TagRef, """
             SELECT t.id, t.name, t.color FROM account_recurring_account_tag_rel r JOIN account_tag t ON t.id = r.account_tag_id
-             WHERE r.recurring_id = %s ORDER BY lower(t.name)""", (rec_id,))]
-    accs, amounts, types, names, icons, colors = r[7], r[8], r[9], r[10], r[11], r[12]  # el resto: personas
-    cats = [i for i, t in enumerate(types) if t in ("income", "expense")]
-    return Detail(row, Rule(*rule), [moves.Category(accs[i], names[i], icons[i], colors[i]) for i in cats],
-                  [abs(amounts[i]) for i in cats], nxt, done, reminder, tag_list)
+             WHERE r.recurring_id = %s ORDER BY lower(t.name)""", (rec_id,))
+    cats = [i for i, t in enumerate(r.types) if t in ("income", "expense")]
+    return Detail(row, rule, [moves.Category(r.accounts[i], r.names[i], r.icons[i], r.colors[i]) for i in cats],
+                  [abs(r.amounts[i]) for i in cats], nxt, done, reminder, tag_list)
 
 
 @dataclass(frozen=True)
@@ -522,19 +550,19 @@ def pending(user_id: int) -> Pending:
     """Lo que el Inicio avisa: los recordatorios de hoy (y los atrasados) y lo por confirmar que ya llegó."""
     with user_transaction(user_id) as conn:
         conn.execute("SELECT account_recurring_run()")
-        rows = conn.execute("""
-            SELECT v.recurring_id, v.name, v.occurrence_date, v.date,
+        reminders = rows_as(conn, Reminder, """
+            SELECT v.recurring_id, v.name, v.occurrence_date AS occurrence, v.date,
                    (SELECT l.amount FROM account_recurring_line l WHERE l.recurring_id = v.recurring_id
-                     ORDER BY l.id LIMIT 1),
-                   trim(c.name), v.date < user_today()
+                     ORDER BY l.id LIMIT 1) AS amount,
+                   trim(c.name) AS currency, v.date < user_today() AS late
               FROM account_recurring_reminder v
               JOIN account_recurring r ON r.id = v.recurring_id
               JOIN res_currency c ON c.id = r.currency_id
              WHERE v.date <= user_today()
-             ORDER BY v.date, v.recurring_id""").fetchall()
-        drafts = conn.execute("SELECT count(*) FROM account_move WHERE recurring_id IS NOT NULL AND state = 'draft'"
-                              " AND date <= user_today()").fetchone()[0]
+             ORDER BY v.date, v.recurring_id""")
+        drafts = scalar(conn, "SELECT count(*) FROM account_move WHERE recurring_id IS NOT NULL AND state = 'draft'"
+                              " AND date <= user_today()")
         bank, first = one(conn, """
             SELECT count(*), min(m.id) FROM account_move m JOIN account_recurring r ON r.id = m.recurring_id
              WHERE r.bank_charge AND m.state = 'draft' AND m.date <= user_today()""")
-    return Pending([Reminder(*x) for x in rows], drafts, bank, first)
+    return Pending(reminders, drafts, bank, first)
