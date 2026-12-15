@@ -40,8 +40,8 @@ def _create(conn: psycopg.Connection, m: MoveInput, app_id: int | None = None) -
         _installments(conn, m, move_id)
     if m.deferral is not None:
         _deferral(conn, m, move_id, on)
-    if m.debt_line_id is not None and m.kind in ("collect", "repay"):
-        _settle_first(conn, move_id, m.debt_line_id)
+    if m.chosen_debts and m.kind in ("collect", "repay"):
+        _settle_first(conn, move_id, m.chosen_debts)
     reconcile(conn, _pairs(conn, move_id))
     return move_id
 
@@ -79,8 +79,8 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
                 _write(conn, move_id, lines)
                 if m.tag_ids is not None:
                     tags_.write_tags(conn, move_id, m.tag_ids)
-                if m.debt_line_id is not None and m.kind in ("collect", "repay"):
-                    _settle_first(conn, move_id, m.debt_line_id)
+                if m.chosen_debts and m.kind in ("collect", "repay"):
+                    _settle_first(conn, move_id, m.chosen_debts)
                 reconcile(conn, before | _pairs(conn, move_id))
         except psycopg.Error as e:
             raise _translate(e) from None

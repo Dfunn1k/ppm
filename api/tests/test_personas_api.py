@@ -73,6 +73,75 @@ def test_elegir_otra_deuda(ana: Con):
     assert [i["open"] for i in ana.detail(sandra)["owes_me"]] == ["30.00"]
 
 
+def _cuatro_deudas(ana: Con, quien: int) -> list[int]:
+    """Cuatro préstamos de 10, 20, 30 y 40, del más antiguo al más nuevo."""
+    for dias, monto in ((4, "10.00"), (3, "20.00"), (2, "30.00"), (1, "40.00")):
+        ana.register(kind="lend", account_id=ana.bcp, amount=monto, partner_id=quien,
+                     date=(HOY - timedelta(days=dias)).isoformat())
+    return [i["line_id"] for i in ana.detail(quien)["owes_me"]]
+
+
+def test_marcar_varias_deudas_paga_justo_esas(ana: Con):
+    sandra = ana.person("Sandra")
+    d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    pago = ana.register(kind="collect", account_id=ana.bcp, amount="60.00", partner_id=sandra,
+                        debt_line_ids=[d40, d20])
+    assert sorted(s["amount"] for s in pago["settled"]) == ["20.00", "40.00"]
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == [(d10, "10.00"), (d30, "30.00")]
+
+
+def test_marcar_varias_y_paga_menos_la_ultima_queda_a_medias(ana: Con):
+    sandra = ana.person("Sandra")
+    d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    # Se pagan de la más antigua a la más nueva entre las marcadas, sin importar el orden en que llegan
+    ana.register(kind="collect", account_id=ana.bcp, amount="45.00", partner_id=sandra, debt_line_ids=[d40, d20])
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == \
+        [(d10, "10.00"), (d30, "30.00"), (d40, "15.00")]
+
+
+def test_marcar_varias_y_paga_mas_el_resto_va_a_la_mas_antigua(ana: Con):
+    sandra = ana.person("Sandra")
+    _, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    ana.register(kind="collect", account_id=ana.bcp, amount="45.00", partner_id=sandra, debt_line_ids=[d30])
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == \
+        [(d20, "15.00"), (d40, "40.00")]
+
+
+def test_pagar_varias_deudas_que_tu_debes(ana: Con):
+    maria = ana.person("María")
+    for dias, monto in ((3, "10.00"), (2, "20.00"), (1, "30.00")):
+        ana.register(kind="borrow", account_id=ana.bcp, amount=monto, partner_id=maria,
+                     date=(HOY - timedelta(days=dias)).isoformat())
+    d10, d20, d30 = [i["line_id"] for i in ana.detail(maria)["i_owe"]]
+    ana.register(kind="repay", account_id=ana.bcp, amount="40.00", partner_id=maria, debt_line_ids=[d10, d30])
+    assert [(i["line_id"], i["open"]) for i in ana.detail(maria)["i_owe"]] == [(d20, "20.00")]
+
+
+def test_editar_un_cobro_cambia_las_deudas_marcadas(ana: Con):
+    sandra = ana.person("Sandra")
+    d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    pago = ana.register(kind="collect", account_id=ana.bcp, amount="30.00", partner_id=sandra,
+                        debt_line_ids=[d10, d20])
+    r = ana.c.put(f"/moves/{pago['summary']['id']}", json={
+        "kind": "collect", "account_id": ana.bcp, "amount": "30.00", "partner_id": sandra, "debt_line_ids": [d30]})
+    assert r.status_code == 200, r.text
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == \
+        [(d10, "10.00"), (d20, "20.00"), (d40, "40.00")]
+
+
+def test_marcar_una_deuda_de_otra_persona_no_se_puede(ana: Con):
+    sandra, luis = ana.person("Sandra"), ana.person("Luis")
+    d10, *_ = _cuatro_deudas(ana, sandra)
+    ana.register(kind="lend", account_id=ana.bcp, amount="5.00", partner_id=luis)
+    de_luis = ana.detail(luis)["owes_me"][0]["line_id"]
+    assert ana.fails(kind="collect", account_id=ana.bcp, amount="15.00", partner_id=sandra,
+                     debt_line_ids=[d10, de_luis]) == "Esa deuda no es de esta persona o ya está pagada"
+    assert ana.fails(kind="collect", account_id=ana.bcp, amount="15.00", partner_id=sandra,
+                     debt_line_ids=[d10, 999999]) == "Esa deuda no es de esta persona o ya está pagada"
+    # Nada quedó a medias: el cobro fallido no tocó ninguna deuda
+    assert [i["open"] for i in ana.detail(sandra)["owes_me"]] == ["10.00", "20.00", "30.00", "40.00"]
+
+
 def test_me_prestaron_y_pague(ana: Con):
     maria = ana.person("María López")
     ana.register(kind="borrow", account_id=ana.bcp, amount="300.00", partner_id=maria)

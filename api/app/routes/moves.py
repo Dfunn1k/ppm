@@ -60,7 +60,8 @@ class MoveIn(BaseModel):
     to_account_id: int | None = None     # transferencia
     to_amount: Positive | None = None    # transferencia entre monedas: lo que entró
     partner_id: int | None = None        # con otra persona: con quién
-    debt_line_id: int | None = None      # cobrar o pagar: qué deuda cancela primero («Elegir otra deuda»)
+    debt_line_id: int | None = None      # cobrar o pagar: qué deuda cancela primero (una sola, como antes)
+    debt_line_ids: Annotated[list[int], Field(max_length=500)] | None = None   # cobrar o pagar: las que marcó
     paid_by_partner_id: int | None = None   # un gasto que pagó otra persona
     lines: list[ManualLineIn] = []       # asiento manual
     currency: Annotated[str, Field(min_length=3, max_length=3)] | None = None   # con tarjeta: en qué moneda
@@ -84,7 +85,7 @@ class MoveIn(BaseModel):
             self.debt_currency, self.debt_amount,
             moves.DeferralInput(self.deferral.method, self.deferral.start, self.deferral.end, self.deferral.months)
             if self.deferral else None, self.tag_ids, self.with_partner_id,
-            "with_partner_id" in self.model_fields_set)
+            "with_partner_id" in self.model_fields_set, self.debt_line_ids or [])
 
 
 class PendingIn(BaseModel):
