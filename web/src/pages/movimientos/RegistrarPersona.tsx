@@ -13,7 +13,7 @@ import { Installments } from "@/components/Installments";
 import { RateField, useRateInput } from "@/components/RateField";
 import { CurrencyChoice, Sheet, SheetSelect } from "@/components/Sheet";
 import { DebtCard } from "@/components/DebtCard";
-import { IconButton } from "@/components/Button";
+import { Button, IconButton } from "@/components/Button";
 import { ProgressBar } from "@/components/ProgressBar";
 import { ErrorAlert, Icon, Optional, PrimaryButton, Spinner, SwitchRow } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
@@ -65,8 +65,10 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing?.summary.ref ?? "");
   const [pending, setPending] = useState(editing ? !editing.summary.posted : false);
-  const [debt, setDebt] = useState<{ id: number; ref: string } | null>(fromDebt ? { id: fromDebt, ref: "" } : null);
+  // Las deudas que marcó (opción A, 15-dic): se pagan primero, de la más antigua a la más nueva
+  const [picked, setPicked] = useState<number[]>(fromDebt ? [fromDebt] : []);
   const [choosing, setChoosing] = useState(false);
+  const [draft, setDraft] = useState<number[]>([]);   // lo marcado en la hoja, hasta «Listo»
   const [problem, setProblem] = useState<string | null>(null);
   const [cardCurrency, setCardCurrency] = useState(editing?.summary.currency ?? "");
   const [inInstallments, setInInstallments] = useState(false);
@@ -120,11 +122,28 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const foreign = currency !== base;
   const future = date > todayISO();
   const openDebts = (kind === "collect" ? detail?.owes_me : detail?.i_owe)?.filter((i) => i.currency === debtCur) ?? [];
+  // Las marcadas que siguen abiertas, en el orden de la conciliación (la más antigua primero); sin la
+  // lista todavía, se confía en lo que vino (la deuda de un gasto compartido)
+  const marked = openDebts.filter((i) => picked.includes(i.line_id));
+  const pickedIds = openDebts.length ? marked.map((i) => i.line_id) : picked;
+  const markedSum = marked.reduce((s, i) => add(s, i.open), "0.00");
+  // Qué deudas toca este pago: primero las marcadas y lo que sobra, de la más antigua a la más nueva
+  const touched = (() => {
+    let left = debtValue && Number(debtValue) > 0 ? debtValue : "0.00";
+    const out: typeof openDebts = [];
+    for (const i of [...marked, ...openDebts.filter((x) => !picked.includes(x.line_id))]) {
+      if (Number(left) <= 0) break;
+      out.push(i);
+      left = subtract(left, Number(i.open) < Number(left) ? i.open : left);
+    }
+    return out;
+  })();
 
   const card = (() => {
     if (!person || !value || Number(value) <= 0 || !debtValue || Number(debtValue) <= 0) return null;
     const after = LIMITED.includes(kind) ? subtract(have, debtValue) : add(have, value);
-    const how = debt ? `Se descuenta primero de «${openDebts.find((i) => i.line_id === debt.id)?.ref ?? debt.ref}».` : openDebts[0] ? `Se descuenta de la deuda más antigua: «${openDebts[0].ref}».` : "";
+    const how = marked.length ? `Se descuenta primero de ${marked.length === 1 ? `«${marked[0]!.ref}»` : `las ${marked.length} deudas que marcaste`}.`
+      : openDebts[0] ? `Se descuenta de la deuda más antigua: «${openDebts[0].ref}».` : "";
     const fx = cross ? " La diferencia con lo que valía la deuda va a Ganancia por tipo de cambio o Costo del cambio." : "";
     switch (kind) {
       case "lend": return [`${first} te quedará debiendo ${money(add(have, owed ?? value))}`,
@@ -138,8 +157,25 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
       case "custody_out": return [`Guardas de ${first} ${money(have)}; quedarán ${money(after)}`, "Sale de tu cuenta y baja lo que guardas. No es un gasto tuyo."];
     }
   })();
-  // La deuda que se descuenta: la elegida o la más antigua
-  const chosen = (kind === "collect" || kind === "repay") ? (debt ? openDebts.find((i) => i.line_id === debt.id) : openDebts[0]) : undefined;
+  const SHOWN = 3;   // cuántas tarjetas de «Se descuenta de» se ven; las demás se cuentan
+  const markedNote = !marked.length || !debtValue ? null
+    : Number(debtValue) < Number(markedSum) ? "No alcanza para todas las que marcaste: la última queda a medias."
+      : Number(debtValue) > Number(markedSum) ? "Lo que sobra se descuenta de las otras, de la más antigua a la más nueva." : null;
+  const openChooser = () => { setDraft(marked.map((i) => i.line_id)); setChoosing(true); };
+  const draftSum = openDebts.filter((i) => draft.includes(i.line_id)).reduce((s, i) => add(s, i.open), "0.00");
+  const allOn = openDebts.length > 0 && openDebts.every((i) => draft.includes(i.line_id));
+  // «Listo»: el monto se llena con lo que suman las marcadas (en otra moneda, lo que cancela de la deuda)
+  const confirmChoice = () => {
+    setPicked(draft);
+    if (draft.length) (cross ? setDebtAmount : setAmount)(formatNumber(draftSum, lang));
+    setChoosing(false);
+  };
+  const chooseButton = twoWay && openDebts.length > 1 && (
+    <button type="button" onClick={openChooser}
+      className="flex min-h-control items-center gap-1.5 self-start rounded-full bg-secondary px-4 text-caption font-semibold text-secondary-foreground">
+      <Icon name="checklist" />{marked.length ? "Cambiar las deudas que paga" : "Elegir qué deudas paga"}
+    </button>
+  );
   const down = card && LIMITED.includes(kind) && debtValue && Number(have) > 0 ? (() => {
     const isCustody = kind === "custody_out";
     const show = isCustody ? money : owedMoney;
@@ -167,7 +203,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
     if (cuotas && cuota.trim() && !(Number(cuotaValue) > 0)) return setProblem("Escribe la cuota como 207.00");
     const body: MoveIn = {
       kind, account_id: account.id, amount: value, date, ref: note.trim() || null, pending, later: false,
-      rate: foreign && !cross ? rate.value.trim() : null, partner_id: who, debt_line_id: debt?.id ?? null, splits: [], lines: [],
+      rate: foreign && !cross ? rate.value.trim() : null, partner_id: who, debt_line_ids: twoWay ? pickedIds : [], splits: [], lines: [],
       currency: isCard ? currency : null,
       installments: cuotas ? installments : null,
       installment_amount: cuotas ? cuotaValue : null,
@@ -197,7 +233,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
         </label>
 
         <div className="mt-4">
-          <PersonPicker label={t.who} value={who} onChange={(id) => { setWho(id); setDebt(null); }} only={only} canAdd={!LIMITED.includes(kind)} />
+          <PersonPicker label={t.who} value={who} onChange={(id) => { setWho(id); setPicked([]); }} only={only} canAdd={!LIMITED.includes(kind)} />
         </div>
 
         <div className="mt-2 flex flex-col">
@@ -213,7 +249,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
           )}
           {twoWay && debtCurrencies.length > 1 && (
             <div className="mt-3">
-              <CurrencyChoice label="¿Qué deuda paga?" size="sm" value={debtCur} onChange={(c) => { setDebtPick(c); setDebt(null); }}
+              <CurrencyChoice label="¿Qué deuda paga?" size="sm" value={debtCur} onChange={(c) => { setDebtPick(c); setPicked([]); }}
                 options={debtCurrencies.map(currencyOption)} />
             </div>
           )}
@@ -277,25 +313,28 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
             </span>
             <ProgressBar value={down.share} max={100} size="md" />
             <span className="text-caption text-muted-foreground">{down.text}</span>
-            {chosen && (
+            {twoWay && touched.length > 0 && (
               <>
                 <span className="mt-1 text-label text-muted-foreground">Se descuenta de</span>
-                <DebtCard item={chosen} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected />
-                {openDebts.length > 1 && (
-                  <button type="button" onClick={() => setChoosing(true)}
-                    className="flex min-h-control items-center gap-1.5 self-start rounded-full bg-secondary px-4 text-caption font-semibold text-secondary-foreground">
-                    <Icon name="swap_horiz" />Elegir otra deuda
-                  </button>
+                {touched.slice(0, SHOWN).map((i) => (
+                  <DebtCard key={i.line_id} item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected />
+                ))}
+                {touched.length > SHOWN && (
+                  <span className="text-caption text-muted-foreground">
+                    Y {touched.length - SHOWN === 1 ? "1 deuda más" : `${touched.length - SHOWN} deudas más`}
+                  </span>
                 )}
+                {markedNote && <span className="text-caption text-muted-foreground">{markedNote}</span>}
+                {chooseButton}
               </>
             )}
           </section>
-        ) : card && (
+        ) : card ? (
           <div className="mt-3 flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3 tabular-nums">
             <span className="font-semibold">{card[0]}</span>
             {card[1] && <span className="text-caption text-muted-foreground">{card[1]}</span>}
           </div>
-        )}
+        ) : chooseButton && <div className="mt-3 flex">{chooseButton}</div>}
 
         <div className="min-h-4 flex-1" />
         <div className="flex flex-col gap-3">
@@ -306,19 +345,38 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
         </div>
       </form>
 
-      <Sheet title="¿Qué deuda paga primero?" open={choosing} onClose={() => setChoosing(false)}>
-        {/* Las mismas tarjetas de la persona; la elegida con el acento y su marca en la esquina */}
-        <div role="radiogroup" aria-label="¿Qué deuda paga primero?" className="flex flex-col gap-3 px-1 pt-2.5 pb-1">
-          {openDebts.map((i) => {
-            const on = i.line_id === (debt?.id ?? openDebts[0]?.line_id);
-            return (
-              <button key={i.line_id} type="button" role="radio" aria-checked={on} aria-label={`${i.ref}, ${formatAmount(i.open, symbolOf(i.currency), lang)}`}
-                onClick={() => { setDebt(i !== openDebts[0] ? { id: i.line_id, ref: i.ref } : null); setChoosing(false); }}
-                className="rounded-xl text-left">
-                <DebtCard item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected={on} />
-              </button>
-            );
-          })}
+      <Sheet title="¿Qué deudas paga?" open={choosing} onClose={() => setChoosing(false)}>
+        {/* Las mismas tarjetas de la persona; cada marcada con el acento y su check en la esquina. Arriba,
+            cuántas van y cuánto suman; «Listo» pone ese total como monto */}
+        <div className="flex flex-col gap-3 px-1 pt-2.5 pb-1">
+          <div className="sticky top-0 z-raised -mx-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-card px-1 pb-2">
+            <span aria-live="polite" className="flex flex-col tabular-nums">
+              <span className="text-caption text-muted-foreground">
+                {draft.length ? `${draft.length} de ${openDebts.length} marcadas` : "Ninguna marcada: se paga de la más antigua"}
+              </span>
+              {draft.length > 0 && <span className="font-display text-amount-xl font-extrabold">{owedMoney(draftSum)}</span>}
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => setDraft(allOn ? [] : openDebts.map((i) => i.line_id))}>
+              {allOn ? "Quitar todas" : "Marcar todas"}
+            </Button>
+          </div>
+          <div role="group" aria-label="¿Qué deudas paga?" className="flex flex-col gap-3">
+            {openDebts.map((i) => {
+              const on = draft.includes(i.line_id);
+              return (
+                <button key={i.line_id} type="button" role="checkbox" aria-checked={on} aria-label={`${i.ref}, ${formatAmount(i.open, symbolOf(i.currency), lang)}`}
+                  onClick={() => setDraft(on ? draft.filter((x) => x !== i.line_id) : [...draft, i.line_id])}
+                  className="rounded-xl text-left">
+                  <DebtCard item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected={on} />
+                </button>
+              );
+            })}
+          </div>
+          <div className="sticky bottom-0 z-raised -mx-1 bg-card px-1 pt-2">
+            <Button onClick={confirmChoice} className="w-full">
+              {draft.length ? `Listo, ${kind === "collect" ? "cobrar" : "pagar"} ${owedMoney(draftSum)}` : "Listo"}
+            </Button>
+          </div>
         </div>
       </Sheet>
     </main>

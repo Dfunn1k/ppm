@@ -22,19 +22,33 @@ def reconcile(conn: psycopg.Connection, pairs: set[tuple[int, int]]) -> None:
         conn.execute("SELECT reconcile_partner(%s, %s)", (partner, account))
 
 
-def _settle_first(conn: psycopg.Connection, move_id: int, debt_line_id: int) -> None:
-    """«Elegir otra deuda»: el cobro o el pago cancela primero la deuda que eligió la persona."""
+def _settle_first(conn: psycopg.Connection, move_id: int, debt_line_ids: list[int]) -> None:
+    """«Elegir qué deudas paga»: el cobro o el pago cancela primero las deudas que marcó la persona, de la
+    más antigua a la más nueva (con el mismo orden que la conciliación automática). Si alcanza para todas,
+    lo que sobra lo reparte después `reconcile`, también de la más antigua a la más nueva; si no, la
+    última marcada queda a medias."""
     mine = conn.execute("""
         SELECT r.id, r.account_id, r.partner_id, r.currency_id, r.amount_residual
           FROM account_move_line_residual r WHERE r.move_id = %s""", (move_id,)).fetchone()
-    debt = conn.execute("""
-        SELECT id, account_id, partner_id, currency_id, amount_residual
-          FROM account_move_line_residual WHERE id = %s""", (debt_line_id,)).fetchone()
     if mine is None:
         return   # por confirmar: se concilia al confirmarlo
-    if debt is None or debt[1:4] != mine[1:4] or debt[0] == mine[0] or (debt[4] > 0) == (mine[4] > 0) or not debt[4]:
+    line, account, partner, currency, left = mine
+    debts = conn.execute("""
+        SELECT id, account_id, partner_id, currency_id, amount_residual
+          FROM account_move_line_residual WHERE id = ANY(%s)
+         ORDER BY coalesce(date_maturity, maturity_closing, date), date, id""",
+                         (list(dict.fromkeys(debt_line_ids)),)).fetchall()
+    if len(debts) != len(set(debt_line_ids)):
         raise AccountError(400, "Esa deuda no es de esta persona o ya está pagada")
-    amount = min(abs(debt[4]), abs(mine[4]))
-    d, c = (debt[0], mine[0]) if debt[4] > 0 else (mine[0], debt[0])
-    conn.execute("INSERT INTO account_partial_reconcile (debit_move_line_id, credit_move_line_id, amount)"
-                 " VALUES (%s, %s, %s)", (d, c, amount))
+    for debt, d_account, d_partner, d_currency, d_open in debts:
+        if ((d_account, d_partner, d_currency) != (account, partner, currency) or debt == line
+                or (d_open > 0) == (left > 0) or not d_open):
+            raise AccountError(400, "Esa deuda no es de esta persona o ya está pagada")
+    for debt, _, _, _, d_open in debts:
+        if not left:
+            break
+        amount = min(abs(d_open), abs(left))
+        d, c = (debt, line) if d_open > 0 else (line, debt)
+        conn.execute("INSERT INTO account_partial_reconcile (debit_move_line_id, credit_move_line_id, amount)"
+                     " VALUES (%s, %s, %s)", (d, c, amount))
+        left += amount if left < 0 else -amount

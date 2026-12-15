@@ -6380,6 +6380,21 @@
             ],
             "title": "Debt Line Id"
           },
+          "debt_line_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debt Line Ids"
+          },
           "deferral": {
             "anyOf": [
               {

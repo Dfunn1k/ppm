@@ -3859,6 +3859,8 @@ export interface components {
             partner_id?: number | null;
             /** Debt Line Id */
             debt_line_id?: number | null;
+            /** Debt Line Ids */
+            debt_line_ids?: number[] | null;
             /** Paid By Partner Id */
             paid_by_partner_id?: number | null;
             /**

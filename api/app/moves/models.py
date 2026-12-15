@@ -58,6 +58,12 @@ class MoveInput:
     tag_ids: list[int] | None = None                     # etiquetas; None al editar = las que tenía
     with_partner_id: int | None = None                   # gasto o ingreso: con quién fue (solo informativo)
     with_partner_set: bool = True                        # False al editar = se queda el que tenía
+    debt_line_ids: list[int] = field(default_factory=list)   # cobrar o pagar: las deudas que marcó
+
+    @property
+    def chosen_debts(self) -> list[int]:
+        """Las deudas que cancela primero: las marcadas, o la única elegida (como antes)."""
+        return self.debt_line_ids or ([self.debt_line_id] if self.debt_line_id is not None else [])
 
 
 @dataclass(frozen=True)

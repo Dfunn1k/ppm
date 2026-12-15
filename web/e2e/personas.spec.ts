@@ -304,7 +304,7 @@ test("cobrar en soles lo que te deben en dólares", async ({ page }) => {
   await expect(fx).toContainText("La deuda valía");
 });
 
-test("al cobrar se elige la deuda con sus tarjetas y la elegida se marca", async ({ page }) => {
+test("al cobrar se marcan varias deudas con sus tarjetas y el monto es lo que suman", async ({ page }) => {
   await readyUser(page);
   const bcp = ((await (await page.request.get("/api/manual-accounts")).json()) as { id: number; name: string }[]).find((a) => a.name === "BCP")!.id;
   const sandra = (await (await page.request.post("/api/partners", { data: { name: "Sandra Machado" } })).json()).id as number;
@@ -312,6 +312,7 @@ test("al cobrar se elige la deuda con sus tarjetas y la elegida se marca", async
     kind: "lend", account_id: bcp, amount, partner_id: sandra, ref,
     date: new Date(Date.now() - days * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Lima" }) } });
   await lend("Pago de servicios internet", "154.80", 120);
+  await lend("Almuerzo del lunes", "18.00", 10);
   await lend("Regalo para Andrea", "23.00", 7);
 
   // En la persona, una tarjeta por deuda; la vieja dice cuánto tiempo lleva
@@ -319,16 +320,39 @@ test("al cobrar se elige la deuda con sus tarjetas y la elegida se marca", async
   await expect(page.getByRole("listitem").filter({ hasText: "Pago de servicios internet" })).toContainText("Hace 3 meses");
   await expect(page.getByRole("listitem").filter({ hasText: "Regalo para Andrea" })).toContainText("Hace 1 semana");
 
-  // Al cobrar se descuenta de la más antigua; se cambia desde la hoja
+  // Sin marcar nada, se descuenta de la más antigua
   await page.goto(`/registrar/persona/collect?persona=${sandra}`);
   await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("10");
   await chooseAccount(page, "Entra a", "BCP");
   const baja = page.getByRole("region", { name: "Sandra te debe" });
   await expect(baja).toContainText("Pago de servicios internet");
-  await baja.getByRole("button", { name: "Elegir otra deuda" }).click();
-  const hoja = page.getByRole("dialog", { name: "¿Qué deuda paga primero?" });
-  await expect(hoja.getByRole("radio", { name: /Pago de servicios internet/ })).toHaveAttribute("aria-checked", "true");
-  await hoja.getByRole("radio", { name: /Regalo para Andrea/ }).click();
+
+  // Marca dos: arriba dice cuántas y cuánto suman, y «Listo» pone ese monto
+  await baja.getByRole("button", { name: "Elegir qué deudas paga" }).click();
+  const hoja = page.getByRole("dialog", { name: "¿Qué deudas paga?" });
+  await expect(hoja.getByRole("checkbox", { name: /Pago de servicios internet/ })).toHaveAttribute("aria-checked", "false");
+  await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
+  await hoja.getByRole("checkbox", { name: /Regalo para Andrea/ }).click();
+  await expect(hoja).toContainText("2 de 3 marcadas");
+  await hoja.getByRole("button", { name: "Listo, cobrar S/ 41.00" }).click();
+  await expect(page.getByRole("textbox", { name: "¿Cuánto te pagaron?" })).toHaveValue("41.00");
+  await expect(baja).toContainText("Almuerzo del lunes");
   await expect(baja).toContainText("Regalo para Andrea");
   await expect(baja).not.toContainText("Pago de servicios internet");
+
+  // «Marcar todas» y «Quitar todas»
+  await baja.getByRole("button", { name: "Cambiar las deudas que paga" }).click();
+  await hoja.getByRole("button", { name: "Marcar todas" }).click();
+  await expect(hoja).toContainText("3 de 3 marcadas");
+  await hoja.getByRole("button", { name: "Quitar todas" }).click();
+  await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
+  await hoja.getByRole("checkbox", { name: /Regalo para Andrea/ }).click();
+  await hoja.getByRole("button", { name: "Listo, cobrar S/ 41.00" }).click();
+
+  // Se guarda y se pagan justo esas dos
+  await page.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page).toHaveURL(new RegExp(`/personas/${sandra}$`));
+  await expect(page.getByRole("listitem").filter({ hasText: "Pago de servicios internet" })).toContainText("154.80");
+  await expect(page.getByRole("listitem").filter({ hasText: "Almuerzo del lunes" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Regalo para Andrea" })).toHaveCount(0);
 });
