@@ -403,3 +403,16 @@ def test_saldo_inicial_con_persona_reglas(ana: Con):
                                                      "rate": "3.70"})
     assert r.status_code == 201, r.text
     assert ana.detail(luis)["partner"]["owes_me"][0]["currency"] == "USD"
+
+
+def test_cobro_de_250_para_10_20_y_870_la_ultima_queda_a_medias(ana: Con):
+    """El caso de Dany (15-dic): le devuelven S/ 250 y marca, en orden, las de 10, 20 y 870."""
+    sandra = ana.person("Sandra")
+    for dias, monto in ((3, "870.00"), (2, "10.00"), (1, "20.00")):
+        ana.register(kind="lend", account_id=ana.bcp, amount=monto, partner_id=sandra,
+                     date=(HOY - timedelta(days=dias)).isoformat())
+    d870, d10, d20 = [i["line_id"] for i in ana.detail(sandra)["owes_me"]]
+    pago = ana.register(kind="collect", account_id=ana.bcp, amount="250.00", partner_id=sandra,
+                        debt_line_ids=[d10, d20, d870])
+    assert pago["summary"]["amount"] == "250.00"
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == [(d870, "650.00")]

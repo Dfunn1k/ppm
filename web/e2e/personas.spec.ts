@@ -327,9 +327,10 @@ test("al cobrar se marcan varias deudas en orden y el monto es lo que suman", as
   const baja = page.getByRole("region", { name: "Sandra te debe" });
   await expect(baja).toContainText("Pago de servicios internet");
 
-  // Marca dos, la más nueva primero: cada una lleva su número, arriba dice cuántas y cuánto suman,
-  // y «Listo» pone ese monto
-  await baja.getByRole("button", { name: "Elegir qué deudas paga" }).click();
+  // Sin monto escrito, marca dos, la más nueva primero: cada una lleva su número, arriba dice cuántas
+  // y cuánto suman, y «Listo» pone ese monto
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("");
+  await page.getByRole("button", { name: "Elegir qué deudas paga" }).click();
   const hoja = page.getByRole("dialog", { name: "¿Qué deudas paga?" });
   await expect(hoja).toContainText("Márcalas en el orden en que se pagan");
   await expect(hoja.getByRole("checkbox", { name: /Pago de servicios internet/ })).toHaveAttribute("aria-checked", "false");
@@ -357,7 +358,16 @@ test("al cobrar se marcan varias deudas en orden y el monto es lo que suman", as
   await hoja.getByRole("button", { name: "Quitar todas" }).click();
   await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
   await hoja.getByRole("checkbox", { name: /Regalo para Andrea/ }).click();
-  await hoja.getByRole("button", { name: "Listo, cobrar S/ 41.00" }).click();
+  await hoja.getByRole("button", { name: "Listo, cobrar S/ 41.00" }).click();   // es el mismo 41: no cambia nada
+
+  // Si ya escribió cuánto le pagaron, «Listo» no lo cambia: la última marcada recibe lo que sobra
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("30");
+  await baja.getByRole("button", { name: "Cambiar las deudas que paga" }).click();
+  await expect(hoja).toContainText("Te pagó S/ 30.00; la última queda a medias");
+  await hoja.getByRole("button", { name: "Listo", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "¿Cuánto te pagaron?" })).toHaveValue("30.00");
+  await expect(baja).toContainText("No alcanza para todas las que marcaste");
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("41");
 
   // Se guarda y se pagan justo esas dos
   await page.getByRole("button", { name: "Registrar cobro" }).click();
