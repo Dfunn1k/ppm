@@ -1,8 +1,8 @@
 // Una deuda con una persona, como tarjeta (decisión «La persona que te debe», opción C2): a la izquierda
 // la hoja de calendario con el día y el mes en que nació, ámbar si ya tiene 3 meses; al lado el nombre,
 // lo que falta, cuánto tiempo lleva, lo ya pagado en una barra y el vencimiento. La misma tarjeta va en
-// la persona, en «Me pagó» y en la hoja para elegir qué deuda paga; la elegida se pinta con el acento y
-// una marca en la esquina que no mueve nada.
+// la persona, en «Me pagó» y en la hoja para elegir qué deudas paga; la elegida se pinta con el acento y
+// una marca en la esquina que no mueve nada: un check o, si se pagan en orden, su número (opción B, 15-dic).
 import type { ReactNode } from "react";
 
 import type { OpenItem } from "@/api/hooks";
@@ -54,8 +54,8 @@ export function DueChip({ item, onClick }: { item: OpenItem; onClick?: () => voi
 
 /** La tarjeta. «paid» dice «Te pagó» o «Le pagaste»; el título y el monto pueden venir armados (una compra
  *  en cuotas muestra su total); lo de adentro va al pie (las cuotas, el vencimiento con su botón). */
-export function DebtCard({ item, lang, paid, selected, title, amount, detail, due = true, children }: {
-  item: OpenItem; lang: string; paid: string; selected?: boolean; title?: ReactNode; amount?: string;
+export function DebtCard({ item, lang, paid, selected, order, title, amount, detail, due = true, children }: {
+  item: OpenItem; lang: string; paid: string; selected?: boolean; order?: number; title?: ReactNode; amount?: string;
   detail?: ReactNode; due?: boolean; children?: ReactNode;
 }) {
   const old = item.days >= OLD_DEBT_DAYS;
@@ -67,7 +67,7 @@ export function DebtCard({ item, lang, paid, selected, title, amount, detail, du
       selected ? "border-transparent bg-primary/15 ring-2 ring-primary" : "border-border bg-card")}>
       {selected && (
         <span aria-hidden="true" className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground ring-3 ring-card">
-          <Icon name="check" size="sm" />
+          {order ? <span className="text-caption font-bold tabular-nums">{order}</span> : <Icon name="check" size="sm" />}
         </span>
       )}
       <DayTile date={item.date} old={old} />

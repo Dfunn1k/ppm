@@ -40,7 +40,7 @@ async def lifespan(_app: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="PPM API", version="0.68.0", lifespan=lifespan)
+app = FastAPI(title="PPM API", version="0.69.0", lifespan=lifespan)
 errors.install(app)   # todo PPMError sale como {"detail": mensaje} con su código
 registro.configurar()   # los registros de PPM, una línea JSON cada uno
 app.add_middleware(registro.Registro)   # cada pedido, con su código; lo inesperado, con su traza
