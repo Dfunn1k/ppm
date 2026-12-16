@@ -69,6 +69,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const [picked, setPicked] = useState<number[]>(fromDebt ? [fromDebt] : []);
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<number[]>([]);   // lo marcado en la hoja, hasta «Listo»
+  const [filled, setFilled] = useState<string | null>(null);   // el monto que puso «Listo», si no lo cambió
   const [problem, setProblem] = useState<string | null>(null);
   const [cardCurrency, setCardCurrency] = useState(editing?.summary.currency ?? "");
   const [inInstallments, setInInstallments] = useState(false);
@@ -165,10 +166,18 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const openChooser = () => { setDraft(marked.map((i) => i.line_id)); setChoosing(true); };
   const draftSum = openDebts.filter((i) => draft.includes(i.line_id)).reduce((s, i) => add(s, i.open), "0.00");
   const allOn = openDebts.length > 0 && openDebts.every((i) => draft.includes(i.line_id));
-  // «Listo»: el monto se llena con lo que suman las marcadas (en otra moneda, lo que cancela de la deuda)
+  // «Listo»: si aún no escribió cuánto le pagaron, el monto se llena con lo que suman las marcadas (en
+  // otra moneda, lo que cancela de la deuda). Lo que escribió no se toca: con 250 para 10, 20 y 870,
+  // la de 870 recibe lo que sobra y queda a medias (15-dic)
+  const typed = cross ? debtAmount : amount;
+  const keepTyped = typed.trim() !== "" && typed !== filled && Number(debtValue) > 0;
   const confirmChoice = () => {
     setPicked(draft);
-    if (draft.length) (cross ? setDebtAmount : setAmount)(formatNumber(draftSum, lang));
+    if (draft.length && !keepTyped) {
+      const text = formatNumber(draftSum, lang);
+      (cross ? setDebtAmount : setAmount)(text);
+      setFilled(text);
+    }
     setChoosing(false);
   };
   const chooseButton = twoWay && openDebts.length > 1 && (
@@ -348,7 +357,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
 
       <Sheet title="¿Qué deudas paga?" open={choosing} onClose={() => setChoosing(false)}>
         {/* Las mismas tarjetas de la persona; cada marcada con el acento y su check en la esquina. Arriba,
-            cuántas van y cuánto suman; «Listo» pone ese total como monto */}
+            cuántas van y cuánto suman; «Listo» pone ese total como monto si aún no escribió uno */}
         <div className="flex flex-col gap-3 px-1 pt-2.5 pb-1">
           <div className="sticky top-0 z-raised -mx-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-card px-1 pb-2">
             <span aria-live="polite" className="flex flex-col tabular-nums">
@@ -356,6 +365,12 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
                 {draft.length ? `${draft.length} de ${openDebts.length}, en este orden` : "Márcalas en el orden en que se pagan"}
               </span>
               {draft.length > 0 && <span className="font-display text-amount-xl font-extrabold">{owedMoney(draftSum)}</span>}
+              {draft.length > 0 && keepTyped && (
+                <span className="text-caption text-muted-foreground">
+                  {kind === "collect" ? "Te pagó" : "Le pagaste"} {owedMoney(debtValue!)}
+                  {Number(debtValue) < Number(draftSum) ? "; la última queda a medias" : ""}
+                </span>
+              )}
             </span>
             <Button variant="secondary" size="sm" onClick={() => setDraft(allOn ? [] : openDebts.map((i) => i.line_id))}>
               {allOn ? "Quitar todas" : "Marcar todas"}
@@ -377,7 +392,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
           </div>
           <div className="sticky bottom-0 z-raised -mx-1 bg-card px-1 pt-2">
             <Button onClick={confirmChoice} className="w-full">
-              {draft.length ? `Listo, ${kind === "collect" ? "cobrar" : "pagar"} ${owedMoney(draftSum)}` : "Listo"}
+              {draft.length && !keepTyped ? `Listo, ${kind === "collect" ? "cobrar" : "pagar"} ${owedMoney(draftSum)}` : "Listo"}
             </Button>
           </div>
         </div>
