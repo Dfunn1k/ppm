@@ -65,7 +65,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const [dateOpen, setDateOpen] = useState(false);
   const [note, setNote] = useState(editing?.summary.ref ?? "");
   const [pending, setPending] = useState(editing ? !editing.summary.posted : false);
-  // Las deudas que marcó (opción A, 15-dic): se pagan primero, de la más antigua a la más nueva
+  // Las deudas que marcó: se pagan primero, en el orden en que las marcó (opción B, 15-dic)
   const [picked, setPicked] = useState<number[]>(fromDebt ? [fromDebt] : []);
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState<number[]>([]);   // lo marcado en la hoja, hasta «Listo»
@@ -122,9 +122,10 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   const foreign = currency !== base;
   const future = date > todayISO();
   const openDebts = (kind === "collect" ? detail?.owes_me : detail?.i_owe)?.filter((i) => i.currency === debtCur) ?? [];
-  // Las marcadas que siguen abiertas, en el orden de la conciliación (la más antigua primero); sin la
-  // lista todavía, se confía en lo que vino (la deuda de un gasto compartido)
-  const marked = openDebts.filter((i) => picked.includes(i.line_id));
+  // Las marcadas que siguen abiertas, en el orden en que las marcó; sin la lista todavía, se confía en
+  // lo que vino (la deuda de un gasto compartido)
+  const marked = picked.flatMap((id) => openDebts.filter((i) => i.line_id === id));
+  const orderOf = (id: number) => (marked.length > 1 ? marked.findIndex((i) => i.line_id === id) + 1 || undefined : undefined);
   const pickedIds = openDebts.length ? marked.map((i) => i.line_id) : picked;
   const markedSum = marked.reduce((s, i) => add(s, i.open), "0.00");
   // Qué deudas toca este pago: primero las marcadas y lo que sobra, de la más antigua a la más nueva
@@ -159,7 +160,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
   })();
   const SHOWN = 3;   // cuántas tarjetas de «Se descuenta de» se ven; las demás se cuentan
   const markedNote = !marked.length || !debtValue ? null
-    : Number(debtValue) < Number(markedSum) ? "No alcanza para todas las que marcaste: la última queda a medias."
+    : Number(debtValue) < Number(markedSum) ? "No alcanza para todas las que marcaste: se pagan en tu orden y la última queda a medias."
       : Number(debtValue) > Number(markedSum) ? "Lo que sobra se descuenta de las otras, de la más antigua a la más nueva." : null;
   const openChooser = () => { setDraft(marked.map((i) => i.line_id)); setChoosing(true); };
   const draftSum = openDebts.filter((i) => draft.includes(i.line_id)).reduce((s, i) => add(s, i.open), "0.00");
@@ -317,7 +318,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
               <>
                 <span className="mt-1 text-label text-muted-foreground">Se descuenta de</span>
                 {touched.slice(0, SHOWN).map((i) => (
-                  <DebtCard key={i.line_id} item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected />
+                  <DebtCard key={i.line_id} item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected order={orderOf(i.line_id)} />
                 ))}
                 {touched.length > SHOWN && (
                   <span className="text-caption text-muted-foreground">
@@ -352,7 +353,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
           <div className="sticky top-0 z-raised -mx-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-card px-1 pb-2">
             <span aria-live="polite" className="flex flex-col tabular-nums">
               <span className="text-caption text-muted-foreground">
-                {draft.length ? `${draft.length} de ${openDebts.length} marcadas` : "Ninguna marcada: se paga de la más antigua"}
+                {draft.length ? `${draft.length} de ${openDebts.length}, en este orden` : "Márcalas en el orden en que se pagan"}
               </span>
               {draft.length > 0 && <span className="font-display text-amount-xl font-extrabold">{owedMoney(draftSum)}</span>}
             </span>
@@ -363,11 +364,13 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
           <div role="group" aria-label="¿Qué deudas paga?" className="flex flex-col gap-3">
             {openDebts.map((i) => {
               const on = draft.includes(i.line_id);
+              const n = draft.indexOf(i.line_id) + 1;   // su lugar en el orden; al quitar una, las demás suben
               return (
-                <button key={i.line_id} type="button" role="checkbox" aria-checked={on} aria-label={`${i.ref}, ${formatAmount(i.open, symbolOf(i.currency), lang)}`}
+                <button key={i.line_id} type="button" role="checkbox" aria-checked={on}
+                  aria-label={`${i.ref}, ${formatAmount(i.open, symbolOf(i.currency), lang)}${on ? `, se paga ${n}.ª` : ""}`}
                   onClick={() => setDraft(on ? draft.filter((x) => x !== i.line_id) : [...draft, i.line_id])}
                   className="rounded-xl text-left">
-                  <DebtCard item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected={on} />
+                  <DebtCard item={i} lang={lang} paid={kind === "collect" ? "Te pagó" : "Le pagaste"} selected={on} order={on ? n : undefined} />
                 </button>
               );
             })}

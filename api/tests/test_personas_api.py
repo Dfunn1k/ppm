@@ -93,8 +93,17 @@ def test_marcar_varias_deudas_paga_justo_esas(ana: Con):
 def test_marcar_varias_y_paga_menos_la_ultima_queda_a_medias(ana: Con):
     sandra = ana.person("Sandra")
     d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
-    # Se pagan de la más antigua a la más nueva entre las marcadas, sin importar el orden en que llegan
+    # Se pagan en el orden en que se marcaron: primero la de 40 (más nueva), y a la de 20 le tocan 5
     ana.register(kind="collect", account_id=ana.bcp, amount="45.00", partner_id=sandra, debt_line_ids=[d40, d20])
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == \
+        [(d10, "10.00"), (d20, "15.00"), (d30, "30.00")]
+
+
+def test_el_orden_en_que_se_marcan_decide(ana: Con):
+    sandra = ana.person("Sandra")
+    d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    # Las mismas dos, al revés: primero la de 20 y a la de 40 le tocan 25
+    ana.register(kind="collect", account_id=ana.bcp, amount="45.00", partner_id=sandra, debt_line_ids=[d20, d40])
     assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == \
         [(d10, "10.00"), (d30, "30.00"), (d40, "15.00")]
 

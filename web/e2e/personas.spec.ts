@@ -304,7 +304,7 @@ test("cobrar en soles lo que te deben en dólares", async ({ page }) => {
   await expect(fx).toContainText("La deuda valía");
 });
 
-test("al cobrar se marcan varias deudas con sus tarjetas y el monto es lo que suman", async ({ page }) => {
+test("al cobrar se marcan varias deudas en orden y el monto es lo que suman", async ({ page }) => {
   await readyUser(page);
   const bcp = ((await (await page.request.get("/api/manual-accounts")).json()) as { id: number; name: string }[]).find((a) => a.name === "BCP")!.id;
   const sandra = (await (await page.request.post("/api/partners", { data: { name: "Sandra Machado" } })).json()).id as number;
@@ -327,15 +327,25 @@ test("al cobrar se marcan varias deudas con sus tarjetas y el monto es lo que su
   const baja = page.getByRole("region", { name: "Sandra te debe" });
   await expect(baja).toContainText("Pago de servicios internet");
 
-  // Marca dos: arriba dice cuántas y cuánto suman, y «Listo» pone ese monto
+  // Marca dos, la más nueva primero: cada una lleva su número, arriba dice cuántas y cuánto suman,
+  // y «Listo» pone ese monto
   await baja.getByRole("button", { name: "Elegir qué deudas paga" }).click();
   const hoja = page.getByRole("dialog", { name: "¿Qué deudas paga?" });
+  await expect(hoja).toContainText("Márcalas en el orden en que se pagan");
   await expect(hoja.getByRole("checkbox", { name: /Pago de servicios internet/ })).toHaveAttribute("aria-checked", "false");
-  await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
   await hoja.getByRole("checkbox", { name: /Regalo para Andrea/ }).click();
-  await expect(hoja).toContainText("2 de 3 marcadas");
+  await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
+  await expect(hoja.getByRole("checkbox", { name: /Regalo para Andrea.*se paga 1\.ª/ })).toBeVisible();
+  await expect(hoja.getByRole("checkbox", { name: /Almuerzo del lunes.*se paga 2\.ª/ })).toBeVisible();
+  await expect(hoja).toContainText("2 de 3, en este orden");
   await hoja.getByRole("button", { name: "Listo, cobrar S/ 41.00" }).click();
   await expect(page.getByRole("textbox", { name: "¿Cuánto te pagaron?" })).toHaveValue("41.00");
+
+  // Si paga menos, se cubre primero la que marcó primero
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("23");
+  await expect(baja).toContainText("Regalo para Andrea");
+  await expect(baja).not.toContainText("Almuerzo del lunes");
+  await page.getByRole("textbox", { name: "¿Cuánto te pagaron?" }).fill("41");
   await expect(baja).toContainText("Almuerzo del lunes");
   await expect(baja).toContainText("Regalo para Andrea");
   await expect(baja).not.toContainText("Pago de servicios internet");
@@ -343,7 +353,7 @@ test("al cobrar se marcan varias deudas con sus tarjetas y el monto es lo que su
   // «Marcar todas» y «Quitar todas»
   await baja.getByRole("button", { name: "Cambiar las deudas que paga" }).click();
   await hoja.getByRole("button", { name: "Marcar todas" }).click();
-  await expect(hoja).toContainText("3 de 3 marcadas");
+  await expect(hoja).toContainText("3 de 3, en este orden");
   await hoja.getByRole("button", { name: "Quitar todas" }).click();
   await hoja.getByRole("checkbox", { name: /Almuerzo del lunes/ }).click();
   await hoja.getByRole("checkbox", { name: /Regalo para Andrea/ }).click();

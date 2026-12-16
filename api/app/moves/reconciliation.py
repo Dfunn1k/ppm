@@ -23,21 +23,20 @@ def reconcile(conn: psycopg.Connection, pairs: set[tuple[int, int]]) -> None:
 
 
 def _settle_first(conn: psycopg.Connection, move_id: int, debt_line_ids: list[int]) -> None:
-    """«Elegir qué deudas paga»: el cobro o el pago cancela primero las deudas que marcó la persona, de la
-    más antigua a la más nueva (con el mismo orden que la conciliación automática). Si alcanza para todas,
-    lo que sobra lo reparte después `reconcile`, también de la más antigua a la más nueva; si no, la
-    última marcada queda a medias."""
+    """«Elegir qué deudas paga»: el cobro o el pago cancela primero las deudas que marcó la persona, en el
+    orden en que las marcó (opción B, 15-dic). Si alcanza para todas, lo que sobra lo reparte después
+    `reconcile`, de la más antigua a la más nueva; si no, la última marcada queda a medias."""
     mine = conn.execute("""
         SELECT r.id, r.account_id, r.partner_id, r.currency_id, r.amount_residual
           FROM account_move_line_residual r WHERE r.move_id = %s""", (move_id,)).fetchone()
     if mine is None:
         return   # por confirmar: se concilia al confirmarlo
     line, account, partner, currency, left = mine
+    ids = list(dict.fromkeys(debt_line_ids))   # sin repetidas, en el orden en que llegaron
     debts = conn.execute("""
         SELECT id, account_id, partner_id, currency_id, amount_residual
-          FROM account_move_line_residual WHERE id = ANY(%s)
-         ORDER BY coalesce(date_maturity, maturity_closing, date), date, id""",
-                         (list(dict.fromkeys(debt_line_ids)),)).fetchall()
+          FROM account_move_line_residual WHERE id = ANY(%s::bigint[])
+         ORDER BY array_position(%s::bigint[], id)""", (ids, ids)).fetchall()
     if len(debts) != len(set(debt_line_ids)):
         raise AccountError(400, "Esa deuda no es de esta persona o ya está pagada")
     for debt, d_account, d_partner, d_currency, d_open in debts:
