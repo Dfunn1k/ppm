@@ -39,6 +39,7 @@ import { Reembolso } from "./Reembolso";
 import { RegistrarPersona } from "./RegistrarPersona";
 import { YaDebia } from "@/pages/personas/YaDebia";
 import { useStartFocus } from "@/lib/desktop";
+import { useLeaveTo } from "@/lib/history";
 import { accountOption } from "@/components/AccountSub";
 import { FilterChip } from "@/components/Chip";
 
@@ -91,6 +92,7 @@ export function Registrar({ editing, recurring, reminder }: {
   reminder?: { detail: RecurringDetail; occurrence: string };
 }) {
   const navigate = useNavigate();
+  const leaveTo = useLeaveTo();
   const location = useLocation();
   const back = useBack();
   const me = useMe().data;
@@ -331,7 +333,8 @@ export function Registrar({ editing, recurring, reminder }: {
           // El movimiento ya quedó: el detalle deja volver a adjuntar lo que faltó
           return navigate(`/movimientos/${d.summary.id}`, { replace: true });
         }
-        navigate(editing ? `/movimientos/${d.summary.id}` : afterRegister(location.state), { replace: true });
+        if (editing) leaveTo(`/movimientos/${d.summary.id}`);
+        else navigate(afterRegister(location.state), { replace: true });
       },
     });
   };

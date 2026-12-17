@@ -155,6 +155,9 @@ test("Editar se abre en el panel de Registrar, sobre el movimiento, y al guardar
   await expect(panel).toBeHidden();
   await expect(page).toHaveURL(movimiento);
   await expect(page.getByText("− S/ 30.00").first()).toBeVisible();
+  // Guardar no deja otra copia del movimiento en el historial: atrás vuelve a la lista
+  await page.goBack();
+  await expect(page).toHaveURL("/movimientos");
 });
 
 test("en un gasto compartido, «Registrar que te pagó» se abre en el panel y al guardar sigues en el gasto", async ({ page }) => {

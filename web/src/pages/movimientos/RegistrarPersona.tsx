@@ -23,6 +23,7 @@ import { amountInput } from "@/lib/amountInput";
 import { add, CURRENCY_NAME, currencyOption, decimalsOf, divide, formatAmount, formatNumber, multiply, parseAmount, rateText, subtract, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { useStartFocus } from "@/lib/desktop";
+import { useLeaveTo } from "@/lib/history";
 import { accountOption } from "@/components/AccountSub";
 
 const TEXT: Record<PersonKind, { ask: string; who: string; into: boolean; submit: string; role: "owes_me" | "i_owe" | "keep" }> = {
@@ -45,6 +46,7 @@ export function RegistrarPersona({ editing }: { editing?: MoveDetail }) {
 
 function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: MoveDetail; initialPerson: number | null }) {
   const navigate = useNavigate();
+  const leaveTo = useLeaveTo();
   const back = useBack();
   const [search] = useSearchParams();
   const me = useMe().data;
@@ -221,7 +223,7 @@ function Form({ kind, editing, initialPerson }: { kind: PersonKind; editing?: Mo
       debt_amount: cross ? debtValue : null,
     };
     // Si vino de un gasto compartido, vuelve a él (ya con la persona marcada)
-    save.mutate(body, { onSuccess: (d) => (fromDebt && !editing ? back() : navigate(editing ? `/movimientos/${d.summary.id}` : `/personas/${who}`, { replace: true })) });
+    save.mutate(body, { onSuccess: (d) => (fromDebt && !editing ? back() : (editing ? leaveTo(`/movimientos/${d.summary.id}`) : navigate(`/personas/${who}`, { replace: true }))) });
   };
 
   return (

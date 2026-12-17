@@ -256,6 +256,14 @@ test("importar el PDF del estado de cuenta: la foto del banco y la cuota en capi
     if (!(await estado.isVisible())) await page.getByRole("button", { name: "Ciclo anterior" }).click();
     await expect(estado).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
+
+  // La flecha del estado vuelve en el historial a la tarjeta tal como la dejaste, en ese mismo ciclo
+  // (antes abría la tarjeta de nuevo y el atrás del celular rebotaba entre las dos)
+  await estado.click();
+  await expect(page.getByRole("heading", { name: "Estado de cuenta" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver a Visa Qore" }).click();
+  await expect(page).toHaveURL(`/tarjetas/${card}`);
+  await expect(estado).toBeVisible();
 });
 
 test("el estado del BCP con deuda anterior y un pago de más cuadra y dice de dónde sale", async ({ page }) => {
@@ -351,4 +359,47 @@ test("corregir lo que debías al empezar: desde el menú de la tarjeta y desde �
   await hoja.getByRole("button", { name: "Guardar" }).click();
   await expect(page).not.toHaveURL(`/movimientos/${opening.move_id}`);
   await expect(page.getByText("S/ 175.50").first()).toBeVisible();
+});
+
+test("volver en la tarjeta: el ciclo que mirabas se queda al abrir un movimiento, editarlo y volver", async ({ page }) => {
+  await readyUser(page);
+  const id = await card(page);
+  const groups = (await (await page.request.get("/api/categories?kind=expense")).json()).groups as { children: { id: number; name: string }[] }[];
+  const hogar = groups.flatMap((g) => g.children).find((k) => k.name === "Hogar")!.id;
+  // Una compra del ciclo que ya cerró (el corte fue hace 3 días) y otra del ciclo abierto
+  for (const [date, ref] of [[lima(-10), "Ferretería"], [lima(0), "Panadería"]]) {
+    await page.request.post("/api/moves", {
+      data: { kind: "expense", account_id: id, amount: "80.00", date, ref, splits: [{ category_id: hogar, amount: "80.00" }] },
+    });
+  }
+
+  await page.goto("/cuentas");
+  await page.getByRole("link", { name: /Visa BBVA/ }).first().click();
+  await expect(page).toHaveURL(`/tarjetas/${id}`);
+  const compra = page.getByRole("link", { name: /Ferretería/ });
+  await expect(page.getByRole("link", { name: /Panadería/ })).toBeVisible();   // empieza en el ciclo abierto
+  await expect(compra).toHaveCount(0);
+  await page.getByRole("button", { name: "Ciclo anterior" }).click();
+  await compra.click();
+  await expect(page).toHaveURL(/\/movimientos\/\d+$/);
+
+  // Volver del movimiento: la tarjeta, en el ciclo donde estabas
+  await page.getByRole("button", { name: "Volver" }).click();
+  await expect(page).toHaveURL(`/tarjetas/${id}`);
+  await expect(compra).toBeVisible();
+
+  // Editarlo: al guardar quedas en el movimiento, y su flecha te regresa a la tarjeta (no a otra copia del movimiento)
+  await compra.click();
+  await page.getByRole("link", { name: "Editar" }).click();
+  await page.getByRole("textbox", { name: "¿Cuánto gastaste?" }).fill("85");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(/\/movimientos\/\d+$/);
+  await expect(page.getByText("− S/ 85.00")).toBeVisible();
+  await page.getByRole("button", { name: "Volver" }).click();
+  await expect(page).toHaveURL(`/tarjetas/${id}`);
+  await expect(compra).toContainText("85.00");
+
+  // La flecha de la tarjeta te regresa a Cuentas, de donde llegaste
+  await page.getByRole("link", { name: /^Volver/ }).first().click();
+  await expect(page).toHaveURL("/cuentas");
 });

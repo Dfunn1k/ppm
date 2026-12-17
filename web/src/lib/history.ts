@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 import { opensInPanel } from "./panel";
+import { useBack } from "./transitions";
 
 export type Previous = { path: string; search: string; title: string | null };
 
@@ -113,4 +114,18 @@ export function useEntryState<T>(name: string, initial: T): [T, (v: T | ((prev: 
     return next;
   }), [id]);
   return [value, set];
+}
+
+/** Salir de un formulario guardado a `path` (al editar, el detalle del movimiento). Si llegaste desde
+ *  esa misma pantalla, vuelve en el historial: así no queda una copia del detalle encima de la otra y
+ *  su flecha te regresa a donde estabas antes (la tarjeta, la cuenta). Si no, la reemplaza. */
+export function useLeaveTo(): (path: string) => void {
+  const navigate = useNavigate();
+  const back = useBack();
+  const { key } = useLocation();
+  return useCallback((path: string) => {
+    const prev = read()[key];
+    if (prev && prev.path + prev.search === path) back();
+    else navigate(path, { replace: true });
+  }, [back, key, navigate]);
 }
