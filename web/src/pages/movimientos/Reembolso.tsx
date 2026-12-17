@@ -20,9 +20,11 @@ import { amountInput } from "@/lib/amountInput";
 import { currencyOption, decimalsOf, formatAmount, formatNumber, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
 import { useStartFocus } from "@/lib/desktop";
+import { useLeaveTo } from "@/lib/history";
 
 export function Reembolso({ editing }: { editing?: MoveDetail }) {
   const navigate = useNavigate();
+  const leaveTo = useLeaveTo();
   const location = useLocation();
   const back = useBack();
   const [search] = useSearchParams();
@@ -65,7 +67,7 @@ export function Reembolso({ editing }: { editing?: MoveDetail }) {
     save.mutate({
       kind: "refund", account_id: account.id, amount: value, date, ref: note.trim() || null, pending: false, later: false,
       currency: card ? currency : null, rate: foreign ? rate.value.trim() : null, splits: [{ category_id: category.id, amount: value }], lines: [],
-    }, { onSuccess: (d) => navigate(editing ? `/movimientos/${d.summary.id}` : afterRegister(location.state), { replace: true }) });
+    }, { onSuccess: (d) => (editing ? leaveTo(`/movimientos/${d.summary.id}`) : navigate(afterRegister(location.state), { replace: true })) });
   };
 
   return (

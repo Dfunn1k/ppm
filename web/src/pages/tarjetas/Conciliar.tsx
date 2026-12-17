@@ -7,11 +7,11 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation, useSettleFee } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
 import { CardOpeningSheet } from "@/components/CardOpeningSheet";
+import { BackLink } from "@/components/PageHeader";
 import { Pill } from "@/components/Pill";
 import { ErrorAlert, Facts, Icon, Screen, Segments, Spinner, Status } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
 import { add, formatAmount, formatNumber, isNegative, multiply, subtract, symbolOf } from "@/lib/money";
-import { FormHeader } from "@/pages/cuentas/Nueva";
 import { Button } from "@/components/Button";
 
 /** Subir el PDF del estado de cuenta: al leerlo, abre su conciliación. */
@@ -78,7 +78,12 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
 
   return (
     <Screen className="pt-4">
-      <FormHeader back={`/tarjetas/${id}`} label={name} />
+      {/* La flecha vuelve en el historial a la tarjeta, tal como la dejaste (en su ciclo); con un enlace
+          nuevo, la tarjeta ya no sabría de dónde venías y el atrás del celular rebotaría entre las dos */}
+      <div className="-mx-2.5 flex items-center justify-between">
+        <BackLink to={`/tarjetas/${id}`} label={`Volver a ${name}`} />
+        <span className="pr-2.5 text-label text-muted-foreground">{name}</span>
+      </div>
       <h1 className="mt-2 text-title-hero">Estado de cuenta</h1>
       <Facts className="mt-2" items={[["Ciclo", `${shortDate(r.date_from)} al ${shortDate(r.closing_date)}`], r.date_due && ["Pagar antes del", shortDate(r.date_due)]]} />
       {r.filename && <span className="text-caption text-muted-foreground">{r.filename}</span>}

@@ -14,6 +14,7 @@ import { todayISO } from "@/lib/dates";
 import { amountInput } from "@/lib/amountInput";
 import { formatAmount, formatNumber, fromCents, parseAmount, symbolOf } from "@/lib/money";
 import { useBack } from "@/lib/transitions";
+import { useLeaveTo } from "@/lib/history";
 
 type Line = { account: ManualAccount | null; partner: number | null; debit: string; credit: string };
 const TYPE: Record<ManualAccount["type"], string> = {
@@ -23,6 +24,7 @@ const NAME: Record<string, string> = { receivable: "Me deben", payable: "Debo a 
 
 export function AsientoManual({ editing }: { editing?: MoveDetail }) {
   const navigate = useNavigate();
+  const leaveTo = useLeaveTo();
   const back = useBack();
   const me = useMe().data;
   const all = useManualAccounts().data;
@@ -60,7 +62,7 @@ export function AsientoManual({ editing }: { editing?: MoveDetail }) {
         account_id: l.account!.id, partner_id: l.partner,
         debit: parseAmount(l.debit || "0", lang) ?? "0", credit: parseAmount(l.credit || "0", lang) ?? "0",
       })),
-    }, { onSuccess: (d) => navigate(editing ? `/movimientos/${d.summary.id}` : "/movimientos", { replace: true }) });
+    }, { onSuccess: (d) => (editing ? leaveTo(`/movimientos/${d.summary.id}`) : navigate("/movimientos", { replace: true })) });
   };
 
   const cell = "h-control w-full min-w-0 border-0 bg-transparent p-0 text-right font-semibold tabular-nums";

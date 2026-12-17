@@ -27,6 +27,7 @@ import { amountInput } from "@/lib/amountInput";
 import { decimalsOf, formatAmount, formatNumber, fromCents, isNegative, isZero, parseAmount, rateText, symbolOf } from "@/lib/money";
 import { DetailSkeleton } from "@/components/Skeleton";
 import { useDesktop } from "@/lib/desktop";
+import { useEntryState } from "@/lib/history";
 
 type Menu = null | "open" | "rename" | "edit" | "due" | "archive" | "charge" | "rate" | "reminder" | "opening";
 type Item = CardDetail["cycles"][number]["items"][number];
@@ -37,7 +38,8 @@ export function Tarjeta() {
   const me = useMe().data;
   const card = useCard(id);
   const [menu, setMenu] = useState<Menu>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  // El ciclo que miras se queda en esta entrada del historial: al volver de un movimiento, sigues en él
+  const [picked, setPicked] = useEntryState<string | null>("ciclo", null);
   const table = useDesktop();
   if (!me?.currency || card.isPending) return <DetailSkeleton back="/cuentas" />;
   if (card.isError) {
