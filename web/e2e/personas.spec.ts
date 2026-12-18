@@ -376,3 +376,35 @@ test("al cobrar se marcan varias deudas en orden y el monto es lo que suman", as
   await expect(page.getByRole("listitem").filter({ hasText: "Almuerzo del lunes" })).toHaveCount(0);
   await expect(page.getByRole("listitem").filter({ hasText: "Regalo para Andrea" })).toHaveCount(0);
 });
+
+test("dar por perdida una sola deuda: las demás siguen en «me deben»", async ({ page }) => {
+  await readyUser(page);
+  const bcp = ((await (await page.request.get("/api/manual-accounts")).json()) as { id: number; name: string }[]).find((a) => a.name === "BCP")!.id;
+  const luis = (await (await page.request.post("/api/partners", { data: { name: "Luis Pérez" } })).json()).id as number;
+  const lend = (ref: string, amount: string, days: number) => page.request.post("/api/moves", { data: {
+    kind: "lend", account_id: bcp, amount, partner_id: luis, ref,
+    date: new Date(Date.now() - days * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Lima" }) } });
+  await lend("Préstamo para el viaje", "250.00", 20);
+  await lend("Cena de cumpleaños", "70.00", 5);
+
+  // Al abrir vienen todas marcadas: perder todo sigue siendo un toque
+  await page.goto(`/personas/${luis}`);
+  await page.getByRole("button", { name: "Dar por perdido lo que te debe" }).click();
+  const hoja = page.getByRole("dialog", { name: "¿Qué deudas das por perdidas?" });
+  await expect(hoja).toContainText("2 de 2 marcadas");
+  await expect(hoja.getByRole("button", { name: "Dar por perdido S/ 320.00" })).toBeVisible();
+
+  // Sin ninguna marcada, el botón se apaga
+  await hoja.getByRole("button", { name: "Quitar todas" }).click();
+  await expect(hoja).toContainText("Ninguna marcada");
+  await expect(hoja.getByRole("button", { name: "Dar por perdido", exact: true })).toBeDisabled();
+
+  // Marca solo la de 70 y la pierde; la de 250 se queda
+  await hoja.getByRole("checkbox", { name: /Cena de cumpleaños/ }).click();
+  await expect(hoja).toContainText("1 de 2 marcadas");
+  await hoja.getByRole("button", { name: "Dar por perdido S/ 70.00" }).click();
+  await expect(hoja).toBeHidden();
+  await expect(page.getByRole("listitem").filter({ hasText: "Préstamo para el viaje" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Cena de cumpleaños" })).toHaveCount(0);
+  await expect(page.getByText("S/ 250.00").first()).toBeVisible();
+});

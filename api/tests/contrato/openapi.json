@@ -11332,6 +11332,27 @@
         "title": "WithPartnerIn",
         "type": "object"
       },
+      "WriteOffIn": {
+        "properties": {
+          "debt_line_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debt Line Ids"
+          }
+        },
+        "title": "WriteOffIn",
+        "type": "object"
+      },
       "app__routes__accounts__BankOut": {
         "properties": {
           "acc_kind": {
@@ -18078,6 +18099,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/WriteOffIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -18100,7 +18138,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Dar por perdido lo que te debe",
+        "summary": "Dar por perdido lo que te debe, o solo las deudas que marcó",
         "tags": [
           "personas"
         ]

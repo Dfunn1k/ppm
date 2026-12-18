@@ -263,6 +263,71 @@ def test_dar_por_perdido(ana: Con):
                                                              "amount": "1.00", "partner_id": luis}).status_code == 400
 
 
+def test_dar_por_perdida_solo_una_deuda(ana: Con):
+    """El caso de Dany (17-dic): le deben 70 y 250 y solo pierde la de 70."""
+    luis = ana.person("Luis")
+    ana.register(kind="lend", account_id=ana.bcp, amount="250.00", partner_id=luis, date=ANTEAYER)
+    ana.register(kind="lend", account_id=ana.bcp, amount="70.00", partner_id=luis, date=AYER)
+    d250, d70 = [i["line_id"] for i in ana.detail(luis)["owes_me"]]
+    r = ana.c.post(f"/partners/{luis}/write-off", json={"debt_line_ids": [d70]})
+    assert r.status_code == 201, r.text
+    m = ana.c.get(f"/moves/{r.json()['move_id']}").json()
+    assert m["summary"]["kind"] == "write_off" and m["summary"]["amount"] == "70.00"
+    assert [(s["line_id"], s["amount"]) for s in m["settled"]] == [(d70, "70.00")]
+    assert [(i["line_id"], i["open"]) for i in ana.detail(luis)["owes_me"]] == [(d250, "250.00")]
+    assert ana.c.get("/moves", params={"month": MES}).json()["expense_total"] == "70.00"
+    assert ana.c.delete(f"/moves/{r.json()['move_id']}").status_code == 204   # borrarlo la devuelve
+    assert [i["open"] for i in ana.detail(luis)["owes_me"]] == ["250.00", "70.00"]
+
+
+def test_dar_por_perdidas_varias_cada_una_por_lo_que_falta(ana: Con):
+    sandra = ana.person("Sandra")
+    d10, d20, d30, d40 = _cuatro_deudas(ana, sandra)
+    ana.register(kind="collect", account_id=ana.bcp, amount="5.00", partner_id=sandra)   # la de 10 queda en 5
+    r = ana.c.post(f"/partners/{sandra}/write-off", json={"debt_line_ids": [d40, d10]})
+    assert r.status_code == 201, r.text
+    assert ana.c.get(f"/moves/{r.json()['move_id']}").json()["summary"]["amount"] == "45.00"
+    assert [(i["line_id"], i["open"]) for i in ana.detail(sandra)["owes_me"]] == [(d20, "20.00"), (d30, "30.00")]
+
+
+def test_dar_por_perdido_marcando_todas_es_como_sin_elegir(ana: Con):
+    sandra = ana.person("Sandra")
+    ids = _cuatro_deudas(ana, sandra)
+    r = ana.c.post(f"/partners/{sandra}/write-off", json={"debt_line_ids": ids})
+    assert ana.c.get(f"/moves/{r.json()['move_id']}").json()["summary"]["amount"] == "100.00"
+    assert ana.detail(sandra)["owes_me"] == []
+
+
+def test_dar_por_perdido_deudas_que_no_valen(ana: Con):
+    sandra, luis = ana.person("Sandra"), ana.person("Luis")
+    d10, *_ = _cuatro_deudas(ana, sandra)
+    ana.register(kind="lend", account_id=ana.bcp, amount="15.00", partner_id=luis)
+    (de_luis,) = [i["line_id"] for i in ana.detail(luis)["owes_me"]]
+    ana.register(kind="collect", account_id=ana.bcp, amount="10.00", partner_id=sandra, debt_line_ids=[d10])
+    def falla(ids: list[int]) -> tuple[int, str]:
+        r = ana.c.post(f"/partners/{sandra}/write-off", json={"debt_line_ids": ids})
+        return r.status_code, r.json()["detail"]
+    assert falla([]) == (400, "Marca al menos una deuda")
+    assert falla([de_luis]) == (400, "Esa deuda no es de esta persona o ya está pagada")
+    assert falla([d10]) == (400, "Esa deuda no es de esta persona o ya está pagada")      # ya pagada
+    assert [i["open"] for i in ana.detail(sandra)["owes_me"]] == ["20.00", "30.00", "40.00"]  # nada cambió
+
+
+def test_dar_por_perdida_una_deuda_en_dolares_va_por_su_valor_en_libros(ana: Con):
+    luis = ana.person("Luis")
+    for monto, tc in (("10", "3.70"), ("30", "3.80")):
+        r = ana.c.post(f"/partners/{luis}/opening", json={"side": "owes_me", "currency": "USD", "amount": monto,
+                                                         "rate": tc})
+        assert r.status_code == 201, r.text
+    d10, _d30 = [i["line_id"] for i in ana.detail(luis)["owes_me"]]
+    r = ana.c.post(f"/partners/{luis}/write-off", json={"debt_line_ids": [d10]})
+    assert r.status_code == 201, r.text
+    lineas = ana.c.get(f"/moves/{r.json()['move_id']}").json()["lines"]
+    assert sorted((ln["debit"], ln["credit"], ln["currency"], ln["amount"]) for ln in lineas) == [
+        ("0.00", "37.00", "USD", "-10.00"), ("37.00", "0.00", "PEN", "37.00")]
+    assert [i["open"] for i in ana.detail(luis)["owes_me"]] == ["30.00"]
+
+
 def test_borrar_o_editar_el_cobro_devuelve_la_deuda(ana: Con):
     sandra = ana.person("Sandra")
     ana.register(kind="lend", account_id=ana.bcp, amount="40.00", partner_id=sandra)

@@ -942,7 +942,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dar por perdido lo que te debe */
+        /** Dar por perdido lo que te debe, o solo las deudas que marcó */
         post: operations["write_off_partners__partner_id__write_off_post"];
         delete?: never;
         options?: never;
@@ -5382,6 +5382,11 @@ export interface components {
             /** Partner Id */
             partner_id: number | null;
         };
+        /** WriteOffIn */
+        WriteOffIn: {
+            /** Debt Line Ids */
+            debt_line_ids?: number[] | null;
+        };
         /** BankOut */
         app__routes__accounts__BankOut: {
             /** Bank Id */
@@ -7734,7 +7739,11 @@ export interface operations {
                 ppm_session?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WriteOffIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {

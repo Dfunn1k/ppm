@@ -331,25 +331,60 @@ def offset(user_id: int, partner_id: int) -> int:
         return _post(conn, f"Compensación con {_first(name)}", partner_id, lines)
 
 
-def write_off(user_id: int, partner_id: int) -> int:
+def write_off(user_id: int, partner_id: int, debt_line_ids: list[int] | None = None) -> int:
     """Dar por perdido (CON-05): lo que te debe pasa a Deudas incobrables, un gasto de hoy, por su
-    valor en libros. Debe Deudas incobrables / Haber Por cobrar."""
+    valor en libros. Debe Deudas incobrables / Haber Por cobrar.
+
+    Con `debt_line_ids` se pierden solo esas deudas, cada una por lo que falta pagar (17-dic): como
+    sacar del sobre un pagaré y guardar los demás. En otra moneda, cada una va por su propio valor en
+    libros (el tipo de cambio de su día); si se marcan todas, da lo mismo que sin elegir."""
     with user_transaction(user_id) as conn:
         name = _name(conn, partner_id)
         base_id = scalar(conn, "SELECT currency_id FROM res_users")
         receivable, bad_debt = (scalar(conn, "SELECT system_account(%s)", (r,))
                                 for r in ("receivable", "bad_debt"))
-        lines = []
-        for cur_id, amount, book in conn.execute("""
+        totals = conn.execute("""
             SELECT currency_id, amount_currency, balance FROM res_partner_balance
-             WHERE partner_id = %s AND system_role = 'receivable' AND amount_currency > 0""", (partner_id,)):
+             WHERE partner_id = %s AND system_role = 'receivable' AND amount_currency > 0
+             ORDER BY currency_id""", (partner_id,)).fetchall()
+        chosen = None if debt_line_ids is None else _chosen_debts(conn, partner_id, receivable, debt_line_ids)
+        lines = []
+        for cur_id, total, total_book in totals:
+            amount, book = (total, total_book) if chosen is None else chosen.get(cur_id, (Decimal(0), Decimal(0)))
+            if amount == total:
+                book = total_book        # todas las de esa moneda: el valor en libros de siempre
+            if amount <= 0:
+                continue
             lines += [(bad_debt, book, Decimal(0), base_id, book), (receivable, Decimal(0), book, cur_id, -amount)]
         if not lines:
             raise AccountError(400, f"{_first(name)} no te debe nada")
-        return _post(conn, f"Deuda de {_first(name)} dada por perdida", partner_id, lines)
+        return _post(conn, f"Deuda de {_first(name)} dada por perdida", partner_id, lines,
+                     settle=list(dict.fromkeys(debt_line_ids or [])))
 
 
-def _post(conn: psycopg.Connection, ref: str, partner_id: int, lines: list[tuple]) -> int:
+def _chosen_debts(conn: psycopg.Connection, partner_id: int, receivable: int,
+                  debt_line_ids: list[int]) -> dict[int, tuple[Decimal, Decimal]]:
+    """Lo que falta pagar de las deudas marcadas y su valor en libros, sumados por moneda. Cada una
+    tiene que ser de esta persona, de lo que te debe, y seguir abierta."""
+    ids = list(dict.fromkeys(debt_line_ids))
+    if not ids:
+        raise AccountError(400, "Marca al menos una deuda")
+    found = conn.execute("""
+        SELECT r.currency_id, r.amount_residual, round(l.balance * r.amount_residual / l.amount_currency, 2)
+          FROM account_move_line_residual r JOIN account_move_line l ON l.id = r.id
+         WHERE r.id = ANY(%s::bigint[]) AND r.partner_id = %s AND r.account_id = %s AND r.amount_residual > 0""",
+                         (ids, partner_id, receivable)).fetchall()
+    if len(found) != len(ids):
+        raise AccountError(400, "Esa deuda no es de esta persona o ya está pagada")
+    by_currency: dict[int, tuple[Decimal, Decimal]] = {}
+    for cur_id, left, book in found:
+        amount, books = by_currency.get(cur_id, (Decimal(0), Decimal(0)))
+        by_currency[cur_id] = (amount + left, books + book)
+    return by_currency
+
+
+def _post(conn: psycopg.Connection, ref: str, partner_id: int, lines: list[tuple],
+          settle: list[int] | None = None) -> int:
     try:
         with conn.transaction():
             move_id = scalar(conn,
@@ -363,9 +398,26 @@ def _post(conn: psycopg.Connection, ref: str, partner_id: int, lines: list[tuple
                     (move_id, acc, partner_id if role in ("receivable", "payable") else None,
                      debit, credit, cur, amount))
             conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            if settle:
+                _settle(conn, move_id, settle)
             reconcile(conn, {(partner_id, acc) for acc, *_ in lines
                              if scalar(conn, "SELECT system_role FROM account_account WHERE id = %s",
                                              (acc,)) in ("receivable", "payable")})
             return move_id
     except psycopg.Error as e:
         raise _translate(e) from None
+
+
+def _settle(conn: psycopg.Connection, move_id: int, debt_line_ids: list[int]) -> None:
+    """Dar por perdidas las deudas marcadas: la línea de cada moneda cancela justo esas, antes de que
+    `reconcile` concilie lo demás de la más antigua a la más nueva."""
+    for line, currency in conn.execute("""
+        SELECT l.id, l.currency_id FROM account_move_line l
+          JOIN account_account a ON a.id = l.account_id AND a.system_role = 'receivable'
+         WHERE l.move_id = %s""", (move_id,)).fetchall():
+        for debt, left in conn.execute("""
+            SELECT id, amount_residual FROM account_move_line_residual
+             WHERE id = ANY(%s::bigint[]) AND currency_id = %s AND amount_residual > 0
+             ORDER BY array_position(%s::bigint[], id)""", (debt_line_ids, currency, debt_line_ids)).fetchall():
+            conn.execute("INSERT INTO account_partial_reconcile (debit_move_line_id, credit_move_line_id, amount)"
+                         " VALUES (%s, %s, %s)", (debt, line, left))
