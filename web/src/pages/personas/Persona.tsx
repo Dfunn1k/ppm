@@ -1,5 +1,6 @@
 // C6 · Una persona: lo que queda entre ustedes, cada deuda abierta con su antigüedad y lo ya pagado,
-// lo que guardas suyo, y las acciones: registrar un pago, compensar, devolver y dar por perdido.
+// lo que guardas suyo, y las acciones: registrar un pago, compensar, devolver y dar por perdido
+// (todo o solo las deudas que marcas, en PerdidoSheet).
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
@@ -19,6 +20,7 @@ import { formatAmount, isNegative, isZero, subtract, symbolOf } from "@/lib/mone
 import { useBack } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
 
+import { PerdidoSheet } from "./PerdidoSheet";
 import { PersonaSheet } from "./PersonaForm";
 import { joinMoney, moneyList } from "./Personas";
 import { DetailSkeleton } from "@/components/Skeleton";
@@ -202,10 +204,9 @@ export function Persona() {
           action={`Compensar ${formatAmount(both.amount, symbolOf(both.currency), lang)}`} icon="compare_arrows"
           pending={offset.isPending} onConfirm={() => offset.mutate(undefined, { onSuccess: () => setHoja(null) })} />
       )}
-      <Confirm open={hoja === "perdido"} onClose={() => setHoja(null)} title="Dar por perdido" destructive
-        text={`Los ${joinMoney(p.owes_me, lang)} que te debe pasan a Deudas incobrables: cuentan como un gasto de este mes y dejan de aparecer en «me deben».`}
-        action={`Dar por perdido ${joinMoney(p.owes_me, lang)}`} icon="money_off"
-        pending={writeOff.isPending} onConfirm={() => writeOff.mutate(undefined, { onSuccess: () => setHoja(null) })} />
+      <PerdidoSheet open={hoja === "perdido"} onClose={() => setHoja(null)} items={d.owes_me} lang={lang}
+        pending={writeOff.isPending} error={writeOff.error?.message}
+        onConfirm={(ids) => writeOff.mutate(ids, { onSuccess: () => setHoja(null) })} />
       {(owes || owe || keep) && <CompartirCuentas open={hoja === "compartir"} onClose={() => setHoja(null)} detail={d} />}
       <PersonaSheet key={`${hoja}-${p.name}`} open={hoja === "editar"} onClose={() => setHoja(null)} editing={p} />
     </main>

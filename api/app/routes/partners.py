@@ -82,6 +82,10 @@ class PartnerOpeningEditIn(PartnerOpeningIn):
     partner_id: int                      # con quién (se puede cambiar)
 
 
+class WriteOffIn(BaseModel):
+    debt_line_ids: Annotated[list[int], Field(max_length=500)] | None = None   # las que marcó; sin ellas, todo
+
+
 class MovedOut(BaseModel):
     move_id: int
 
@@ -109,9 +113,10 @@ def offset(partner_id: int, session: CurrentSession = Depends(current_session)) 
 
 
 @router.post("/partners/{partner_id}/write-off", status_code=status.HTTP_201_CREATED,
-             summary="Dar por perdido lo que te debe")
-def write_off(partner_id: int, session: CurrentSession = Depends(current_session)) -> MovedOut:
-    return MovedOut(move_id=partners.write_off(session.user_id, partner_id))
+             summary="Dar por perdido lo que te debe, o solo las deudas que marcó")
+def write_off(partner_id: int, body: WriteOffIn | None = None,
+              session: CurrentSession = Depends(current_session)) -> MovedOut:
+    return MovedOut(move_id=partners.write_off(session.user_id, partner_id, body.debt_line_ids if body else None))
 
 
 @router.post("/partners/{partner_id}/opening", status_code=status.HTTP_201_CREATED,

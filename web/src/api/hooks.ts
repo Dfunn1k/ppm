@@ -488,11 +488,12 @@ export function useEditOpening(moveId: number) {
 export function usePartnerAction(id: number, action: "offset" | "write-off") {
   const changed = useMovesChanged();
   return useMutation({
-    mutationFn: async () => {
+    // Dar por perdido: con `debtLineIds`, solo esas deudas; sin ellas, todo lo que te debe
+    mutationFn: async (debtLineIds?: number[]) => {
       const opts = { params: { path: { partner_id: id } } };
       const { data, error, response } = action === "offset"
         ? await api.POST("/partners/{partner_id}/offset", opts)
-        : await api.POST("/partners/{partner_id}/write-off", opts);
+        : await api.POST("/partners/{partner_id}/write-off", { ...opts, body: { debt_line_ids: debtLineIds ?? null } });
       if (!data) fail(response, error);
       return data;
     },
