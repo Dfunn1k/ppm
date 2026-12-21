@@ -10,6 +10,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAccounts, useDeleteMove, useMe, useMove, useSetMoveState } from "@/api/hooks";
 import { MoveAttachments } from "@/components/Attachments";
 import { CancelPlanSheet } from "@/components/CancelPlanSheet";
+import { PrepaymentNote, PrepayPlanSheet } from "@/components/PrepayPlanSheet";
 import { CategoryChip } from "@/components/CategorySheet";
 import { ClassifySheet } from "@/components/ClassifySheet";
 import { DeferralSection, deferralCaption } from "@/components/Deferral";
@@ -24,6 +25,7 @@ import { DebtParts, type Line as DebtLine, SharedDebtSheet, SharedDebts } from "
 import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { Sheet } from "@/components/Sheet";
 import { Pill } from "@/components/Pill";
+import { Chip } from "@/components/Chip";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { momentParts, shortDate } from "@/lib/dates";
 import { KIND_NAME, flow, isPersonKind, tone as toneOf } from "@/lib/kinds";
@@ -53,6 +55,7 @@ export function DetalleMovimiento() {
   const remove = useDeleteMove(id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [canceling, setCanceling] = useState(false);
+  const [prepaying, setPrepaying] = useState(false);
   const undoCancel = useDeleteMove(move.data?.plan?.canceled?.move_id ?? 0);
   const [classifying, setClassifying] = useState(false);
   const [dating, setDating] = useState<(Maturity & { owesMe: boolean; who?: string | null }) | null>(null);
@@ -110,6 +113,9 @@ export function DetalleMovimiento() {
   const canceled = plan?.canceled;
   // Solo una compra tuya (con su categoría) que aún tiene cuotas por facturar
   const cancelable = !!plan && transfer && !!plan.category && !canceled && Number(plan.remaining) > 0 && s.posted;   // aunque la compra esté en un mes cerrado: la cancelación va con su propia fecha
+  // Pago dirigido (Caso44): compras sin interés, tuyas o prestadas, con cuotas por facturar
+  const prepayable = !!plan?.can_prepay && s.posted;
+  const prepays = d.prepays;
   // Saldo inicial con una persona: lo que ya había antes de PPM (te debía, o le debías)
   const opening = s.kind === "opening" && s.partner
     ? d.lines.some((l) => l.partner_id && Number(l.debit) > 0) ? `${s.partner} ya te debía esto cuando empezaste a usar PPM.` : `Ya le debías esto a ${s.partner} cuando empezaste a usar PPM.`
@@ -174,6 +180,13 @@ export function DetalleMovimiento() {
         <Link to={`/movimientos/${cancels.move_id}`} className="mt-3 flex items-center gap-3 rounded-lg bg-muted py-2 pr-2 pl-4 hover:bg-accent">
           <Icon name="event_busy" />
           <span className="flex-1 text-body-sm">Cancela las cuotas que faltaban de «{cancels.ref}». Para deshacerla, bórrala.</span>
+          <Icon name="chevron_right" size="md" className="text-muted-foreground" />
+        </Link>
+      )}
+      {prepays && (
+        <Link to={`/movimientos/${prepays.move_id}`} className="mt-3 flex items-center gap-3 rounded-lg bg-muted py-2 pr-2 pl-4 hover:bg-accent">
+          <Icon name="call_split" />
+          <span className="flex-1 text-body-sm">Pago dirigido a las cuotas de «{prepays.ref}». Para deshacerlo, bórralo.</span>
           <Icon name="chevron_right" size="md" className="text-muted-foreground" />
         </Link>
       )}
@@ -361,7 +374,16 @@ export function DetalleMovimiento() {
               </span>
               {x.billed && <span className="text-caption font-semibold text-income">Facturada</span>}
               {x.canceled && <span className="text-caption font-semibold text-muted-foreground">Cancelada</span>}
-              <span className={`w-24 text-right font-medium tabular-nums ${x.canceled ? "text-muted-foreground line-through" : ""}`}>{formatAmount(x.principal, symbolOf(plan.currency), lang)}</span>
+              {!x.billed && paidAhead(x) && <Chip tone="income">Pagada</Chip>}
+              {!x.billed && Number(x.prepaid ?? 0) > 0 && !paidAhead(x) ? (
+                // Pago dirigido: lo de antes tachado y lo que el banco aún cobra
+                <span className="flex w-24 flex-col items-end tabular-nums">
+                  <span className="text-caption-sm text-muted-foreground line-through">{formatAmount(x.principal, symbolOf(plan.currency), lang)}</span>
+                  <span className="font-medium">{formatAmount(subtract(x.principal, x.prepaid ?? "0"), symbolOf(plan.currency), lang)}</span>
+                </span>
+              ) : !x.billed && paidAhead(x) ? null : (
+                <span className={`w-24 text-right font-medium tabular-nums ${x.canceled ? "text-muted-foreground line-through" : ""}`}>{formatAmount(x.principal, symbolOf(plan.currency), lang)}</span>
+              )}
             </div>
           ))}
           <p className="mt-3 text-caption text-muted-foreground">
@@ -371,6 +393,11 @@ export function DetalleMovimiento() {
               ? "No es tu gasto: te debe todas las cuotas y cada una vence con su corte."
               : "Una compra de antes de PPM: no es un gasto de este mes. Si te equivocaste, bórrala y vuelve a anotarla desde la tarjeta."}
           </p>
+          {plan.prepayments.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {plan.prepayments.map((p) => <PrepaymentNote key={p.move_id} p={p} currency={plan.currency} lang={lang} />)}
+            </div>
+          )}
           {canceled && (
             <div className="mt-3 flex flex-col gap-1 rounded-lg bg-muted p-3.5">
               <span className="font-semibold">
@@ -437,6 +464,9 @@ export function DetalleMovimiento() {
       <div className="min-h-6 flex-1" />
       <div className="flex flex-col gap-2">
         {(state.error || remove.error) && <ErrorAlert>{(state.error ?? remove.error)?.message}</ErrorAlert>}
+        {prepayable && (
+          <Button variant="secondary" start="call_split" onClick={() => setPrepaying(true)}>Pago dirigido a las cuotas</Button>
+        )}
         {cancelable && (
           <>
             <Button variant="secondary" start="event_busy" onClick={() => setCanceling(true)}>Cancelar las cuotas que faltan</Button>
@@ -475,6 +505,7 @@ export function DetalleMovimiento() {
       </div>
 
       {plan && cancelable && <CancelPlanSheet plan={plan} title={s.ref} open={canceling} onClose={() => setCanceling(false)} />}
+      {plan && prepayable && <PrepayPlanSheet plan={plan} since={s.date} open={prepaying} onClose={() => setPrepaying(false)} />}
 
       {unclassified && classifying && (
         <ClassifySheet open onClose={() => setClassifying(false)} items={[{
@@ -522,6 +553,11 @@ export function DetalleMovimiento() {
       </Sheet>
     </main>
   );
+}
+
+/** Una cuota que ya le pagaste toda al banco con un pago dirigido. */
+function paidAhead(x: { principal: string; prepaid?: string }) {
+  return Number(x.prepaid ?? 0) > 0 && Number(x.prepaid) >= Number(x.principal);
 }
 
 function billedText(n: number) {

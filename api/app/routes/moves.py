@@ -194,6 +194,15 @@ class PlanLineOut(BaseModel):
     billed: bool
     interest: Decimal | None             # del estado de cuenta; None = sin dato
     canceled: bool = False               # salió del calendario al cancelar las cuotas que faltaban
+    prepaid: Decimal = Decimal(0)        # lo que ya le pagaste al banco por adelantado (pago dirigido)
+
+
+class PlanPrepaymentOut(BaseModel):
+    move_id: int                         # el pago de la tarjeta: borrarlo lo deshace
+    date: dt.date
+    amount: Decimal
+    mode: Literal["next", "fewer", "smaller"]   # adelanta las próximas | menos cuotas | cuotas más chicas
+    account: str                         # de qué cuenta salió
 
 
 class PlanCancelOut(BaseModel):
@@ -223,6 +232,8 @@ class PlanOut(BaseModel):
     category: str | None
     canceled: PlanCancelOut | None = None
     prior: int = 0                       # de antes de PPM: cuántas cuotas se facturaron antes (ya en n_installments)
+    prepayments: list[PlanPrepaymentOut] = []   # pagos dirigidos, del más nuevo al más viejo
+    can_prepay: bool = False             # se le puede hacer un pago dirigido: sin interés y con cuotas por facturar
 
 
 class DeferralPartOut(BaseModel):
@@ -289,6 +300,7 @@ class MoveDetailOut(BaseModel):
     plan: PlanOut | None = None      # una compra en cuotas: su calendario
     bank: list[BankLineOut] = []     # si vino de un extracto: lo que dijo el banco
     cancels: CancelOfOut | None = None   # cancela las cuotas que faltaban de esta compra
+    prepays: CancelOfOut | None = None   # un pago dirigido a las cuotas de esta compra
     locked: bool = False                 # en un periodo cerrado: no se cambia ni se borra
     deferral: DeferralOut | None = None      # repartido en el tiempo: su calendario
     deferral_of: DeferralOfOut | None = None   # una parte de un reparto o su cancelación
@@ -410,6 +422,19 @@ class CancelPlanIn(BaseModel):
 @router.post("/plans/{plan_id}/cancel", summary="Cancelar las cuotas que faltan: lo devolví o pagué lo que faltaba")
 def cancel_plan(plan_id: int, body: CancelPlanIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
     purchase = moves.cancel_plan(session.user_id, plan_id, body.kind, body.date, body.charged, body.account_id)
+    return _detail(session.user_id, purchase)
+
+
+class PrepayPlanIn(BaseModel):
+    amount: Positive                       # lo que pagaste, en la moneda de la compra
+    account_id: int                        # de qué cuenta
+    mode: Literal["next", "fewer", "smaller"]   # cómo lo aplicó el banco
+    date: dt.date | None = None            # None = hoy
+
+
+@router.post("/plans/{plan_id}/prepay", summary="Pago dirigido a las cuotas: un pago a la tarjeta para esta compra")
+def prepay_plan(plan_id: int, body: PrepayPlanIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
+    purchase = moves.prepay_plan(session.user_id, plan_id, body.amount, body.date, body.account_id, body.mode)
     return _detail(session.user_id, purchase)
 
 

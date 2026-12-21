@@ -15,7 +15,7 @@ from app.db import rows_as, scalar, user_transaction
 from app.moves.common import PERSON_KINDS, PERSON_ROLES, RECONCILED_ROLES, ZERO, _first, _round, _round6
 from app.moves.deferrals import _deferral_detail, _deferral_of
 from app.moves.models import BankLine, Category, Day, LineOut, Month, MoveDetail, MoveSummary, Settled, SplitOut
-from app.moves.plans import _canceled_plan_of, _plan_detail
+from app.moves.plans import _canceled_plan_of, _plan_detail, _prepaid_plan_of
 
 
 @dataclass(frozen=True)
@@ -278,12 +278,15 @@ def detail(user_id: int, move_id: int) -> MoveDetail:
               FROM account_bank_statement_line b JOIN account_bank_statement s ON s.id = b.statement_id
              WHERE b.move_id = %s ORDER BY b.id""", (move_id,))
         of = _canceled_plan_of(conn, move_id)
+        prepays = _prepaid_plan_of(conn, move_id)
         locked = scalar(conn, "SELECT coalesce((SELECT m.date <= u.lock_date FROM account_move m"
                               " JOIN res_users u ON u.id = m.user_id WHERE m.id = %s), false)", (move_id,))
     if locked:
         d = replace(d, locked=True)
     if of is not None:
         d = replace(d, cancels=of)
+    if prepays is not None:
+        d = replace(d, prepays=prepays)
     with user_transaction(user_id) as conn:
         d = replace(d, deferral=_deferral_detail(conn, move_id), deferral_of=_deferral_of(conn, move_id))
         tag_list, inherited = tags_.move_tags(conn, move_id)

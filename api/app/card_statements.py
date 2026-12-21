@@ -203,7 +203,8 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
                                                    AND pl.sequence + p.prior_installments = %(seq)s
              WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s
                AND p.n_installments + p.prior_installments = %(n)s
-               AND pl.principal = %(total)s AND NOT (p.id = ANY(%(taken)s))
+               -- Con un pago dirigido, el banco puede mostrar la cuota entera o lo que quedó de ella
+               AND %(total)s IN (pl.principal, pl.principal - pl.prepaid) AND NOT (p.id = ANY(%(taken)s))
                -- Por la fecha de la compra; una de antes de PPM no la tiene (su fecha es la del saldo
                -- inicial): por el corte en que se factura esa cuota
                AND (abs(m.date - %(date)s) <= %(days)s
@@ -752,6 +753,7 @@ def _guess(conn: psycopg.Connection, card_id: int, b: _BankInstallment, taken: s
          WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s
            AND p.n_installments + p.prior_installments = %(n)s
            AND p.expense_account_id IS NOT NULL AND p.cancel_move_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM account_installment_prepayment x WHERE x.plan_id = p.id)
            AND abs(m.date - %(date)s) <= %(days)s AND pl.principal <> %(total)s
            AND NOT (p.id = ANY(%(skip)s))
          ORDER BY coalesce(p.price, p.principal) = %(price)s DESC, abs(m.date - %(date)s), p.id

@@ -12,7 +12,15 @@ from app.moves.build import _build, _state, _write
 from app.moves.common import PERSON_ROLES, RECONCILED_ROLES, _limit_message, _partner, owed
 from app.moves.deferrals import DEFERRAL_NOT_EDITABLE, _deferral, _deferral_link
 from app.moves.models import MoveInput
-from app.moves.plans import CANCEL_NOT_EDITABLE, PLAN_NOT_EDITABLE, _canceled_plan_of, _has_plan, _installments
+from app.moves.plans import (
+    CANCEL_NOT_EDITABLE,
+    PLAN_NOT_EDITABLE,
+    PREPAY_NOT_EDITABLE,
+    _canceled_plan_of,
+    _has_plan,
+    _installments,
+    _prepaid_plan_of,
+)
 from app.moves.read import _kind_of
 from app.moves.reconciliation import _pairs, _settle_first, reconcile
 
@@ -61,6 +69,8 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
             raise AccountError(400, PLAN_NOT_EDITABLE)
         if _canceled_plan_of(conn, move_id) is not None:
             raise AccountError(400, CANCEL_NOT_EDITABLE)
+        if _prepaid_plan_of(conn, move_id) is not None:
+            raise AccountError(400, PREPAY_NOT_EDITABLE)
         link = _deferral_link(conn, move_id)
         if link is not None:
             raise AccountError(400, DEFERRAL_NOT_EDITABLE[link])
@@ -119,6 +129,8 @@ def set_pending(user_id: int, move_id: int, pending: bool) -> None:
             raise AccountError(404, "No encontramos ese movimiento")
         if pending and _canceled_plan_of(conn, move_id) is not None:
             raise AccountError(400, "Una cancelación de cuotas no pasa a por confirmar: bórrala para deshacerla")
+        if pending and _prepaid_plan_of(conn, move_id) is not None:
+            raise AccountError(400, "Un pago dirigido no pasa a por confirmar: bórralo para deshacerlo")
         if pending and _deferral_link(conn, move_id) is not None:
             raise AccountError(400, "Lo repartido en el tiempo no pasa a por confirmar: bórralo si te equivocaste")
         try:

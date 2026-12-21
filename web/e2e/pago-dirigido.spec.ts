@@ -1,0 +1,70 @@
+// Pago dirigido a las cuotas (boceto Caso44): la cocina que Mamá sacó con tu tarjeta, S/ 1,450.23 en 6
+// cuotas sin interés. Pagas S/ 580 desde el BCP para esas cuotas: el cronograma se queda, cada cuota
+// muestra lo que el banco aún cobra y «Deshacer» lo devuelve todo.
+import { expect, type Page, test } from "@playwright/test";
+
+const lima = (offsetDays: number) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+const CORTE_DIA = Number(lima(-3).slice(8));
+
+async function readyUser(page: Page) {
+  await page.goto("/crear-cuenta");
+  await page.getByLabel("¿Cómo te llamamos?").fill("Ana");
+  await page.getByLabel("Correo").fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@prueba.ppm`);
+  await page.getByLabel("Contraseña", { exact: true }).fill("pan-para-mayo-2026");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByRole("heading", { name: "¿Usas otras monedas?" })).toBeVisible();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await page.getByLabel("Lo que hay hoy en Efectivo").fill("500");
+  await page.getByRole("button", { name: "Guardar y empezar" }).click();
+  await expect(page).toHaveURL("/inicio");
+  const banks = (await (await page.request.get("/api/catalog")).json()).banks as { id: number; name: string }[];
+  await page.request.post("/api/accounts/bank", {
+    data: { name: "BCP", currency: "PEN", bank_id: banks.find((b) => b.name === "BCP")!.id, opening: { amount: "3000" } },
+  });
+}
+
+async function cocina(page: Page) {
+  const card = await page.request.post("/api/cards", {
+    data: { name: "Visa Qore", closing_day: CORTE_DIA, credit_limit: "5000", brand: "Visa", last4: "4917", to_pay: [] },
+  });
+  expect(card.status()).toBe(201);
+  const cardId = (await card.json()).account.id as number;
+  const mama = (await (await page.request.post("/api/partners", { data: { name: "Mamá" } })).json()).id as number;
+  const r = await page.request.post("/api/moves", {
+    data: { kind: "lend", account_id: cardId, amount: "1450.23", date: lima(-1), ref: "Cocina Samsung",
+            partner_id: mama, installments: 6 },
+  });
+  expect(r.status()).toBe(201);
+  return (await r.json()).summary.id as number;
+}
+
+test("pago dirigido a las cuotas de la cocina, y deshacerlo", async ({ page }) => {
+  await readyUser(page);
+  const id = await cocina(page);
+  await page.goto(`/movimientos/${id}`);
+  await page.getByRole("button", { name: "Pago dirigido a las cuotas" }).click();
+  const hoja = page.getByRole("dialog", { name: "Pago dirigido a las cuotas" });
+  await hoja.getByLabel("Lo que pagaste").fill("580");
+  await expect(hoja).toContainText("Faltan S/ 870.23");
+  await expect(hoja.getByRole("listitem", { name: /pagada/ })).toHaveCount(2);
+  await hoja.getByRole("radio", { name: /Cuotas más chicas/ }).check();
+  await expect(hoja.getByRole("listitem", { name: /pagada/ })).toHaveCount(0);
+  await hoja.getByRole("radio", { name: /Adelanta las próximas/ }).check();
+  await page.screenshot({ path: "test-results/pago-dirigido-hoja.png" });
+  await hoja.getByRole("button", { name: "Registrar el pago" }).click();
+
+  await expect(page.getByText(/Pago dirigido del/)).toBeVisible();
+  await expect(page.getByText("Pagada", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Quedan S/ 870.23")).toBeVisible();
+  await page.screenshot({ path: "test-results/pago-dirigido-hecho.png", fullPage: true });
+  let have = (await (await page.request.get("/api/accounts")).json()).have as { name: string; balances: { amount: string }[] }[];
+  expect(have.find((a) => a.name === "BCP")!.balances[0]!.amount).toBe("2420.00");
+
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(page.getByText(/Pago dirigido del/)).toHaveCount(0);
+  await expect(page.getByText("Quedan S/ 1,450.23")).toBeVisible();
+  have = (await (await page.request.get("/api/accounts")).json()).have as { name: string; balances: { amount: string }[] }[];
+  expect(have.find((a) => a.name === "BCP")!.balances[0]!.amount).toBe("3000.00");
+});

@@ -12,6 +12,7 @@ Partido por tema (orden del backend, fase 3), de abajo hacia arriba; cada uno us
 - `plans`: compras en cuotas. `deferrals`: repartos en el tiempo. `people`: con otra persona.
 - `build`: armar los apuntes. `reconciliation`: conciliar deudas y pagos. `save`: guardar, editar y borrar.
 - `read`: la lista por mes y el detalle. `cancel`: cancelar cuotas o repartos.
+- `prepay`: el pago dirigido a las cuotas.
 - `choices`: las categorías y las cuentas para elegir.
 Desde fuera se usa como antes: `from app import moves` y `moves.create(...)`."""
 
@@ -34,6 +35,7 @@ from app.moves.common import (
 from app.moves.deferrals import _add_months, deferral_schedule
 from app.moves.models import Category, DeferralInput, ManualLine, MoveInput, MoveSummary, Split
 from app.moves.plans import _installment_total, _parts
+from app.moves.prepay import prepay_plan, split_prepayment
 from app.moves.read import detail, month, summaries
 from app.moves.reconciliation import _pairs, reconcile
 from app.moves.save import _create, create, delete, set_maturity, set_pending, set_with_partner, update
@@ -43,6 +45,6 @@ __all__ = [
     "MoveSummary", "Split", "_accounts", "_add_months", "_build", "_create", "_first", "_installment_total",
     "_limit_message", "_pairs", "_partner", "_parts", "_round", "_state", "_use_currency", "_write",
     "cancel_deferral", "cancel_plan", "categories", "create", "create_category", "deferral_schedule",
-    "delete", "detail", "fmt", "manual_accounts", "month", "owed", "reconcile", "set_maturity", "set_pending",
-    "set_with_partner", "summaries", "update",
+    "delete", "detail", "fmt", "manual_accounts", "month", "owed", "prepay_plan", "reconcile", "set_maturity", "set_pending",
+    "set_with_partner", "split_prepayment", "summaries", "update",
 ]

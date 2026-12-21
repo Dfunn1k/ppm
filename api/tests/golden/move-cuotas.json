@@ -43,6 +43,7 @@
   "paid_by_partner_id": null,
   "partner_id": null,
   "plan": {
+    "can_prepay": true,
     "canceled": null,
     "card_id": "account_account#74",
     "category": "Hogar",
@@ -54,6 +55,7 @@
         "canceled": false,
         "closing_date": "2026-05-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.83",
         "sequence": 1
       },
@@ -62,6 +64,7 @@
         "canceled": false,
         "closing_date": "2026-06-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.83",
         "sequence": 2
       },
@@ -70,6 +73,7 @@
         "canceled": false,
         "closing_date": "2026-07-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.83",
         "sequence": 3
       },
@@ -78,6 +82,7 @@
         "canceled": false,
         "closing_date": "2026-08-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.83",
         "sequence": 4
       },
@@ -86,6 +91,7 @@
         "canceled": false,
         "closing_date": "2026-09-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.83",
         "sequence": 5
       },
@@ -94,17 +100,20 @@
         "canceled": false,
         "closing_date": "2026-10-20",
         "interest": null,
+        "prepaid": "0.00",
         "principal": "249.85",
         "sequence": 6
       }
     ],
     "n_installments": 6,
     "plan_id": "account_installment_plan#1",
+    "prepayments": [],
     "price": "1499.00",
     "principal": "1499.00",
     "prior": 0,
     "remaining": "1249.17"
   },
+  "prepays": null,
   "rate": null,
   "settled": [],
   "splits": [],
