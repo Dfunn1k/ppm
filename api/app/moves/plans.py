@@ -6,9 +6,9 @@ from decimal import Decimal
 import psycopg
 
 from app.accounts import AccountError
-from app.db import row_as, scalar
+from app.db import row_as, rows_as, scalar
 from app.moves.common import ZERO, _accounts, _round
-from app.moves.models import CancelOf, MoveInput, PlanCancel, PlanDetail, PlanLine
+from app.moves.models import CancelOf, MoveInput, PlanCancel, PlanDetail, PlanLine, PlanPrepayment
 
 
 def _installment_total(m: MoveInput) -> Decimal:
@@ -56,6 +56,9 @@ PLAN_NOT_EDITABLE = "Una compra en cuotas no se edita: bórrala y regístrala de
 CANCEL_NOT_EDITABLE = "Una cancelación de cuotas no se edita: bórrala para deshacerla y vuelve a cancelar"
 
 
+PREPAY_NOT_EDITABLE = "Un pago dirigido no se edita: bórralo para deshacerlo y vuelve a registrarlo"
+
+
 def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
     head = conn.execute("""
         SELECT p.id, p.card_account_id, trim(c.name), p.n_installments, p.principal,
@@ -68,8 +71,9 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
         return None
     plan_id, card, cur, n, principal, last, each, price, category, prior = head
     # De antes de PPM, cada cuota con su número real: la de adentro más las facturadas antes (0048)
-    lines = [PlanLine(seq + prior, closing, amount, closing <= last, interest) for seq, closing, amount, interest in
-             conn.execute("SELECT sequence, closing_date, principal, interest FROM account_installment_plan_line"
+    lines = [PlanLine(seq + prior, closing, amount, closing <= last, interest, prepaid=prepaid)
+             for seq, closing, amount, interest, prepaid in
+             conn.execute("SELECT sequence, closing_date, principal, interest, prepaid FROM account_installment_plan_line"
                           " WHERE plan_id = %s ORDER BY sequence", (plan_id,))]
     canceled = None
     row = conn.execute("""
@@ -88,8 +92,33 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
                                            Decimal(str(x["principal"])), False,
                                            None if x["interest"] is None else Decimal(str(x["interest"])), True)
                                   for x in gone or [])], key=lambda x: x.sequence)
-    remaining = sum((x.principal for x in lines if not x.billed and not x.canceled), ZERO)
-    return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior)
+    # Lo que falta: lo que el banco aún va a facturar (sin lo pagado por adelantado)
+    remaining = sum((x.principal - x.prepaid for x in lines if not x.billed and not x.canceled), ZERO)
+    prepayments = _prepayments(conn, plan_id)
+    can = canceled is None and remaining > 0 and _no_interest(principal, price, lines)
+    return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior,
+                      prepayments, can)
+
+
+def _no_interest(principal: Decimal, price: Decimal | None, lines: list[PlanLine]) -> bool:
+    """Una compra sin interés: las cuotas suman el precio y ninguna trae interés del banco."""
+    return (price is None or price == principal) and not any(x.interest for x in lines)
+
+
+def _prepayments(conn: psycopg.Connection, plan_id: int) -> list[PlanPrepayment]:
+    return rows_as(conn, PlanPrepayment, """
+        SELECT x.move_id, m.date, x.amount, x.mode,
+               (SELECT a.name FROM account_move_line l JOIN account_account a ON a.id = l.account_id
+                 WHERE l.move_id = m.id AND l.credit > 0 ORDER BY l.id LIMIT 1) AS account
+          FROM account_installment_prepayment x JOIN account_move m ON m.id = x.move_id
+         WHERE x.plan_id = %s ORDER BY m.date DESC, x.id DESC""", (plan_id,))
+
+
+def _prepaid_plan_of(conn: psycopg.Connection, move_id: int) -> CancelOf | None:
+    """Si el movimiento es un pago dirigido: la compra en cuotas (su id y su nota)."""
+    return row_as(conn, CancelOf, "SELECT m.id AS move_id, m.ref FROM account_installment_prepayment x"
+                                  " JOIN account_installment_plan p ON p.id = x.plan_id"
+                                  " JOIN account_move m ON m.id = p.move_id WHERE x.move_id = %s", (move_id,))
 
 
 def _canceled_plan_of(conn: psycopg.Connection, move_id: int) -> CancelOf | None:

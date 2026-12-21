@@ -6202,6 +6202,16 @@
               }
             ]
           },
+          "prepays": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancelOfOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rate": {
             "anyOf": [
               {
@@ -8236,6 +8246,11 @@
             ],
             "title": "Interest"
           },
+          "prepaid": {
+            "default": "0",
+            "title": "Prepaid",
+            "type": "string"
+          },
           "principal": {
             "title": "Principal",
             "type": "string"
@@ -8257,6 +8272,11 @@
       },
       "PlanOut": {
         "properties": {
+          "can_prepay": {
+            "default": false,
+            "title": "Can Prepay",
+            "type": "boolean"
+          },
           "canceled": {
             "anyOf": [
               {
@@ -8319,6 +8339,14 @@
             ],
             "title": "Plan Id"
           },
+          "prepayments": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlanPrepaymentOut"
+            },
+            "title": "Prepayments",
+            "type": "array"
+          },
           "price": {
             "anyOf": [
               {
@@ -8357,6 +8385,45 @@
           "category"
         ],
         "title": "PlanOut",
+        "type": "object"
+      },
+      "PlanPrepaymentOut": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "next",
+              "fewer",
+              "smaller"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "move_id": {
+            "title": "Move Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "move_id",
+          "date",
+          "amount",
+          "mode",
+          "account"
+        ],
+        "title": "PlanPrepaymentOut",
         "type": "object"
       },
       "PlanRowOut": {
@@ -8435,6 +8502,54 @@
           "opening"
         ],
         "title": "PlanRowOut",
+        "type": "object"
+      },
+      "PrepayPlanIn": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "mode": {
+            "enum": [
+              "next",
+              "fewer",
+              "smaller"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "account_id",
+          "mode"
+        ],
+        "title": "PrepayPlanIn",
         "type": "object"
       },
       "PreviewRowOut": {
@@ -18367,6 +18482,74 @@
           }
         },
         "summary": "Cancelar las cuotas que faltan: lo devolví o pagué lo que faltaba",
+        "tags": [
+          "movimientos"
+        ]
+      }
+    },
+    "/plans/{plan_id}/prepay": {
+      "post": {
+        "operationId": "prepay_plan_plans__plan_id__prepay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "ppm_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ppm Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepayPlanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pago dirigido a las cuotas: un pago a la tarjeta para esta compra",
         "tags": [
           "movimientos"
         ]

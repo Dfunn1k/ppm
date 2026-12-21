@@ -665,6 +665,19 @@ export function useCancelPlan(planId: number) {
   });
 }
 
+/** Pago dirigido a las cuotas: un pago a la tarjeta para esta compra (como «Dirigir Pago» del BCP). */
+export function usePrepayPlan(planId: number) {
+  const changed = useMovesChanged();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["PrepayPlanIn"]) => {
+      const { data, error, response } = await api.POST("/plans/{plan_id}/prepay", { params: { path: { plan_id: planId } }, body });
+      if (!data) fail(response, error);
+      return data;
+    },
+    onSuccess: (d) => changed(d),
+  });
+}
+
 /** Cancelar lo que falta de un movimiento repartido en el tiempo: con lo que te devolvieron (o devolviste). */
 export function useCancelDeferral(moveId: number) {
   const changed = useMovesChanged();

@@ -88,6 +88,7 @@
   "paid_by_partner_id": null,
   "partner_id": null,
   "plan": null,
+  "prepays": null,
   "rate": null,
   "settled": [
     {

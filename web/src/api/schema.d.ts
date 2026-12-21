@@ -864,6 +864,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans/{plan_id}/prepay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pago dirigido a las cuotas: un pago a la tarjeta para esta compra */
+        post: operations["prepay_plan_plans__plan_id__prepay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/moves/{move_id}/deferral/cancel": {
         parameters: {
             query?: never;
@@ -3800,6 +3817,7 @@ export interface components {
              */
             bank: components["schemas"]["BankLineOut"][];
             cancels?: components["schemas"]["CancelOfOut"] | null;
+            prepays?: components["schemas"]["CancelOfOut"] | null;
             /**
              * Locked
              * @default false
@@ -4382,6 +4400,11 @@ export interface components {
              * @default false
              */
             canceled: boolean;
+            /**
+             * Prepaid
+             * @default 0
+             */
+            prepaid: string;
         };
         /** PlanOut */
         PlanOut: {
@@ -4411,6 +4434,35 @@ export interface components {
              * @default 0
              */
             prior: number;
+            /**
+             * Prepayments
+             * @default []
+             */
+            prepayments: components["schemas"]["PlanPrepaymentOut"][];
+            /**
+             * Can Prepay
+             * @default false
+             */
+            can_prepay: boolean;
+        };
+        /** PlanPrepaymentOut */
+        PlanPrepaymentOut: {
+            /** Move Id */
+            move_id: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "next" | "fewer" | "smaller";
+            /** Account */
+            account: string;
         };
         /** PlanRowOut */
         PlanRowOut: {
@@ -4436,6 +4488,20 @@ export interface components {
             next_closing: string | null;
             /** Opening */
             opening: boolean;
+        };
+        /** PrepayPlanIn */
+        PrepayPlanIn: {
+            /** Amount */
+            amount: number | string;
+            /** Account Id */
+            account_id: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "next" | "fewer" | "smaller";
+            /** Date */
+            date?: string | null;
         };
         /** PreviewRowOut */
         PreviewRowOut: {
@@ -7536,6 +7602,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CancelPlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepay_plan_plans__plan_id__prepay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: number;
+            };
+            cookie?: {
+                ppm_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepayPlanIn"];
             };
         };
         responses: {

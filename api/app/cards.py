@@ -172,9 +172,10 @@ def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
                p.n_installments + p.prior_installments AS n_installments,
                count(*) FILTER (WHERE pl.closing_date <= %(last)s) + p.prior_installments AS billed,
                p.principal,
-               coalesce(sum(pl.principal) FILTER (WHERE pl.closing_date > %(last)s), 0) AS remaining,
-               (array_agg(pl.principal ORDER BY pl.sequence) FILTER (WHERE pl.closing_date > %(last)s))[1]
-                 AS next_installment,
+               -- Sin lo pagado por adelantado (pago dirigido): lo que el banco aún va a facturar
+               coalesce(sum(pl.principal - pl.prepaid) FILTER (WHERE pl.closing_date > %(last)s), 0) AS remaining,
+               (array_agg(pl.principal - pl.prepaid ORDER BY pl.sequence)
+                  FILTER (WHERE pl.closing_date > %(last)s AND pl.principal > pl.prepaid))[1] AS next_installment,
                min(pl.closing_date) FILTER (WHERE pl.closing_date > %(last)s) AS next_closing,
                EXISTS (SELECT 1 FROM account_move_line x WHERE x.move_id = p.move_id
                                                          AND x.account_id = system_account('opening')) AS opening
@@ -185,6 +186,7 @@ def _plans(conn: psycopg.Connection, card_id: int, last: dt.date) -> list[Plan]:
          WHERE p.card_account_id = %(card)s
          GROUP BY p.id, m.ref, c.name, m.date
         HAVING max(pl.closing_date) > %(last)s
+           AND sum(pl.principal - pl.prepaid) FILTER (WHERE pl.closing_date > %(last)s) > 0
          ORDER BY m.date, p.id""", {"card": card_id, "last": last})
 
 
@@ -241,7 +243,7 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
                                                     m.date)) END AS date,
                m.ref, true AS posted,
                CASE WHEN o.role = 'opening' THEN 'opening' ELSE 'installment' END AS kind,
-               trim(c.name) AS currency, pl.principal AS amount, o.name AS counterpart, o.icon AS counterpart_icon,
+               trim(c.name) AS currency, pl.principal - pl.prepaid AS amount, o.name AS counterpart, o.icon AS counterpart_icon,
                o.color AS counterpart_color, pl.sequence + p.prior_installments AS sequence,
                p.n_installments + p.prior_installments AS n_installments, pl.interest
           FROM account_installment_plan_line pl
@@ -260,6 +262,7 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
                     AND a.id IN (SELECT x.account_id FROM account_move_line x
                                   WHERE x.move_id = m.id AND x.account_id <> p.card_account_id))) o
          WHERE p.card_account_id = %(card)s AND pl.closing_date > %(oldest)s AND pl.closing_date <= %(next)s
+           AND pl.principal > pl.prepaid               -- una cuota pagada por adelantado ya no la cobra el banco
          ORDER BY pl.closing_date DESC, m.date DESC""", {"card": card_id, "oldest": oldest, "next": nxt}):
         items[closing].append(item)
 
@@ -297,7 +300,7 @@ def detail(user_id: int, card_id: int) -> CardDetail:
             (card_id,)).fetchall()
         last, nxt, date_due = rows[0][4], rows[0][5], rows[0][6]
         later = dict(conn.execute("""
-            SELECT trim(c.name), sum(pl.principal)                 -- cuotas de después del próximo corte
+            SELECT trim(c.name), sum(pl.principal - pl.prepaid)    -- cuotas de después del próximo corte
               FROM account_installment_plan_line pl
               JOIN account_installment_plan p ON p.id = pl.plan_id
               JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'

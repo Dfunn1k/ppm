@@ -164,6 +164,17 @@ class PlanLine:
     billed: bool                 # ya llegó en un estado de cuenta (su corte ya pasó)
     interest: Decimal | None = None  # del «Detalle plan cuotas» del estado de cuenta; None = sin dato
     canceled: bool = False       # salió del calendario al cancelar las cuotas que faltaban
+    prepaid: Decimal = Decimal(0)    # lo que ya le pagaste al banco por adelantado (pago dirigido)
+
+
+@dataclass(frozen=True)
+class PlanPrepayment:
+    """Un pago dirigido a las cuotas: el pago de la tarjeta y cómo lo aplicó el banco."""
+    move_id: int                 # el pago: borrarlo lo deshace
+    date: dt.date
+    amount: Decimal              # en la moneda de la compra
+    mode: str                    # 'next' adelanta las próximas | 'fewer' menos cuotas | 'smaller' cuotas más chicas
+    account: str                 # de qué cuenta salió
 
 
 @dataclass(frozen=True)
@@ -197,6 +208,8 @@ class PlanDetail:
     category: str | None = None                 # tuya: adónde va cada cuota
     canceled: PlanCancel | None = None          # las cuotas que faltaban, canceladas
     prior: int = 0                              # de antes de PPM: cuántas se facturaron antes (ya en n_installments)
+    prepayments: list[PlanPrepayment] = field(default_factory=list)   # pagos dirigidos, del más nuevo al más viejo
+    can_prepay: bool = False                    # sin interés, sin cancelar y con cuotas por facturar
 
 
 @dataclass(frozen=True)
@@ -271,6 +284,7 @@ class MoveDetail:
     plan: PlanDetail | None = None                       # una compra en cuotas: su calendario
     bank: list[BankLine] = field(default_factory=list)   # lo que dijo el banco, si vino de un extracto
     cancels: CancelOf | None = None                      # cancela las cuotas que faltaban de esta compra
+    prepays: CancelOf | None = None                      # un pago dirigido a las cuotas de esta compra
     locked: bool = False                                 # en un periodo cerrado: no se cambia ni se borra
     deferral: DeferralDetail | None = None               # repartido en el tiempo: su calendario
     deferral_of: DeferralOf | None = None                # una parte de un reparto o su cancelación
