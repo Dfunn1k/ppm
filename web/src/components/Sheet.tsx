@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { hasCloseWatcher, useBackCloses } from "@/lib/backCloses";
+
 import { Icon } from "./ui";
 
 export function Sheet({ title, open, onClose, children }: {
@@ -17,6 +19,7 @@ export function Sheet({ title, open, onClose, children }: {
   const close = useRef(onClose);
   close.current = onClose;
   const titleId = useId();
+  useBackCloses(open, onClose);   // atrás del celular la cierra, como Escape
   // Al cerrarse sigue montada un momento, mientras baja
   const [leaving, setLeaving] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
@@ -36,7 +39,8 @@ export function Sheet({ title, open, onClose, children }: {
     // El foco va a la opción elegida o a la hoja: nunca a la búsqueda (en el celular abriría el teclado)
     const selected = panel.current?.querySelector<HTMLElement>("[aria-checked='true']");
     (selected ?? panel.current)?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    // Con CloseWatcher, Escape ya llega por ahí (useBackCloses)
+    const onKey = (e: KeyboardEvent) => !hasCloseWatcher && e.key === "Escape" && close.current();
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);

@@ -10,6 +10,10 @@ import { EmptyState } from "./EmptyState";
 
 const ListContext = createContext<ReactNode>(null);
 
+/** En qué panel de escritorio está una pantalla: la lista, el detalle o ninguno (el celular). */
+const PaneContext = createContext<"list" | "detail" | null>(null);
+export const usePane = () => useContext(PaneContext);
+
 /** Ruta-marco: en escritorio, `list` a la izquierda y la ruta hija a la derecha. */
 export function Split({ list }: { list: ReactNode }) {
   const desktop = useDesktop();
@@ -19,8 +23,8 @@ export function Split({ list }: { list: ReactNode }) {
   return (
     <ListContext.Provider value={list}>
       <div className={desktop ? "flex h-dvh" : "contents"}>
-        {desktop && <div className="pane pane-list w-80 flex-none overflow-y-auto border-r border-border xl:w-100 2xl:w-110">{list}</div>}
-        <div className={desktop ? "pane pane-detail min-w-0 flex-1 overflow-y-auto" : "contents"}>{outlet}</div>
+        {desktop && <div className="pane pane-list w-80 flex-none overflow-y-auto border-r border-border xl:w-100 2xl:w-110"><PaneContext.Provider value="list">{list}</PaneContext.Provider></div>}
+        <div className={desktop ? "pane pane-detail min-w-0 flex-1 overflow-y-auto" : "contents"}><PaneContext.Provider value={desktop ? "detail" : null}>{outlet}</PaneContext.Provider></div>
       </div>
     </ListContext.Provider>
   );

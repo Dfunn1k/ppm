@@ -6,9 +6,24 @@ import type { MouseEvent, ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Icon } from "@/components/Icon";
+import { usePane } from "@/components/Split";
 import { type Previous, usePrevious } from "@/lib/history";
 import { useBack } from "@/lib/transitions";
 import { cn } from "@/lib/utils";
+
+/** Las listas que en escritorio están a la izquierda (components/Split.tsx, App.tsx). */
+const LIST_ROOTS = ["/movimientos", "/cuentas", "/presupuesto", "/personas", "/mas", "/mas/reportes", "/mas/recurrentes"];
+
+/** En un panel de escritorio la flecha sobra si lleva a la lista que está al lado (o si la pantalla es
+ *  la lista: ahí está el riel). Una pantalla de más adentro (el estado de cuenta de una tarjeta,
+ *  Exportar en Mi cuenta) sí la muestra: su pantalla de antes no está en la lista. Antes lo hacía una
+ *  regla de styles.css que escondía todo botón «Volver…», también el paso atrás del importador. */
+export function useBackHidden(to: string | undefined, arrival = false): boolean {
+  const pane = usePane();
+  if (!pane || arrival) return false;
+  if (pane === "list") return true;
+  return !to || LIST_ROOTS.includes(to.split(/[?#]/)[0]!);
+}
 
 /** La flecha para volver. Si llegaste desde otra pantalla de PPM, vuelve a ella tal como la dejaste
  *  (con atrás del historial); si abriste el enlace directo, va a `to`, su lugar fijo (decisión «Volver
@@ -21,9 +36,10 @@ export function BackLink({ to, label, className, arrival }: {
   const previous = usePrevious();
   const prev = arrival ?? previous;
   const back = useBack();
+  const hidden = useBackHidden(to, !!arrival);
   const onClick = prev ? (e: MouseEvent) => { e.preventDefault(); if (arrival) arrival.go(); else back(); } : undefined;
   return (
-    <Link to={prev ? prev.path + prev.search : to} onClick={onClick} data-back={prev ? "true" : undefined} data-arrival={arrival ? "true" : undefined} aria-label={prev?.title ? `Volver a ${prev.title}` : prev ? "Volver" : label} className={cn("grid size-control flex-none place-items-center rounded-full hover:bg-muted active:bg-muted", className)}>
+    <Link to={prev ? prev.path + prev.search : to} onClick={onClick} data-back={prev ? "true" : undefined} data-arrival={arrival ? "true" : undefined} aria-label={prev?.title ? `Volver a ${prev.title}` : prev ? "Volver" : label} className={cn("grid size-control flex-none place-items-center rounded-full hover:bg-muted active:bg-muted", hidden && "invisible", className)}>
       <Icon name="arrow_back" size="md" />
     </Link>
   );

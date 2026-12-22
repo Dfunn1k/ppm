@@ -483,3 +483,18 @@ test("el calendario panorámico: lo del día va al lado del mes, sin hoja", asyn
   await expect(dia).toHaveAttribute("aria-pressed", "true");
   await expect(cal.getByText(/no viene nada\.$/)).toBeVisible();
 });
+
+test("en un panel, la flecha de volver aparece solo si lleva a algo que no está en la lista de al lado", async ({ page }) => {
+  await readyUser(page);
+  await page.goto("/mas/cuenta");
+  const detalle = page.locator(".pane-detail");
+  // Mi cuenta: su «Volver a Más» llevaría a la lista de al lado, así que no se ve
+  await expect(detalle.getByRole("link", { name: /^Volver a/ })).toBeHidden();
+  // Exportar es de más adentro: su flecha vuelve a Mi cuenta (antes se escondía y no había cómo volver)
+  await detalle.getByRole("link", { name: /Exportar mis datos/ }).click();
+  await expect(page).toHaveURL("/mas/cuenta/exportar");
+  const volver = detalle.getByRole("link", { name: /^Volver a/ });
+  await expect(volver).toBeVisible();
+  await volver.click();
+  await expect(page).toHaveURL("/mas/cuenta");
+});

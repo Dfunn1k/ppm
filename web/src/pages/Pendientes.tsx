@@ -7,8 +7,9 @@ import { useState } from "react";
 import { type Activity, type Notice, useMe, usePending, useSnooze, useUpdateMe } from "@/api/hooks";
 import { ActivityItem, ActivitySheet, NoticeAmounts, NoticeItem, type Section, noticeView, sectionOf } from "@/components/Pending";
 import { buttonVariants } from "@/components/Button";
+import { BackLink } from "@/components/PageHeader";
 import { ErrorAlert, Icon, Spinner } from "@/components/ui";
-import { useDesktop } from "@/lib/desktop";
+import { useDesktop, useRail } from "@/lib/desktop";
 import { shortDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ export function Pendientes() {
   const [adding, setAdding] = useState(false);
   const [showSnoozed, setShowSnoozed] = useState(false);
   const desktop = useDesktop();
+  const rail = useRail();   // desde la tablet Pendientes está en el riel; en el celular se llega desde el Inicio
   const snooze = useSnooze();
   const update = useUpdateMe();
 
@@ -47,10 +49,11 @@ export function Pendientes() {
   );
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 lg:max-w-none lg:px-10 lg:pb-10">
+    <main className={cn("mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-28 lg:max-w-none lg:px-10 lg:pb-10", rail ? "pt-8" : "pt-4")}>
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between lg:gap-6">
         <div className="flex flex-col">
-          <h1 className="text-title-hero">Pendientes</h1>
+          {!rail && <div className="-mx-2.5 flex min-h-control items-center"><BackLink to="/inicio" label="Volver al Inicio" /></div>}
+          <h1 className={cn("text-title-hero", !rail && "mt-2")}>Pendientes</h1>
           <p className="mt-1 text-muted-foreground">
             {empty ? "Nada te espera por ahora." : box.late > 0 ? `${box.late === 1 ? "1 ya pasó" : `${box.late} ya pasaron`} su fecha.` : "Todo a tiempo."}
           </p>

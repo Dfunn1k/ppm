@@ -773,9 +773,7 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-right: env(safe-area-
 .pane-list > main { max-width: none; }
 .pane-detail > main { max-width: 52rem; padding-inline: 2.5rem; }
 .register-panel > main { max-width: none; min-height: 100%; }
-.pane :is(a, button)[aria-label^="Volver"]:not([data-arrival]) { visibility: hidden; }
-/* Salvo la de una pestaña a la que llegaste desde otra sección (Movimientos desde Reportes): esa
-   pantalla no está al lado (decisión «Volver a donde estabas», 9-dic). */
+/* La flecha «Volver» la esconde el código cuando lleva a la lista de al lado (PageHeader › useBackHidden) */
 
 @media (prefers-reduced-motion: reduce) {
   /* Las siluetas dejan de latir; el círculo que gira se queda (README › Foco y accesibilidad) */
