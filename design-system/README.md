@@ -31,19 +31,21 @@ PPM ayuda a una persona a saber cuánto tiene, cuánto debe y en qué se le va l
 - Para texto o enlaces en el acento usa `primary-strong`; `secondary` es el acento suave para la pestaña activa, los avatares y el fondo de los íconos de cuenta.
 - `trigo` es el **sello de PPM**, fijo para todos y sea cual sea el acento. Va solo en dos lugares: la palabra «mayo» del refrán en la portada de acceso y la barra «para mayo» del ahorro. Siempre como relleno, con el texto en `on-trigo`; nunca en botones, enlaces ni texto pequeño. Así significa siempre lo mismo: «esto es para mayo». La tinta (el acento) es con lo que se actúa; el trigo, la marca.
 - `attention` señala lo que pide una acción: movimientos por clasificar, tipo de cambio desactualizado, una tarjeta por vencer. Es ámbar, fijo para todos, y no cambia con el acento. Como es pariente del trigo, se distingue por la forma: siempre con ícono y una frase («3 movimientos por clasificar»), como texto o fondo suave (`attention` sobre su fondo tenue), nunca como botón relleno. Un relleno de trigo es la marca (o una acción, si la persona eligió el acento trigo); un texto ámbar con ícono es un aviso.
-- `destructive` es solo para borrar, archivar y errores. `destructive-soft`, `attention-soft` e `income-soft` son los fondos tenues de un error, un aviso y un ingreso, con el texto en su color (al menos 4.5:1).
+- `destructive` es solo para borrar, archivar y errores. Es un carmín, más hondo y más frío que el rojo del gasto (`expense`), para que un error no se confunda con un monto (decisión del 21-dic). `destructive-soft`, `attention-soft` e `income-soft` son los fondos tenues de un error, un aviso y un ingreso, con el texto en su color (al menos 4.5:1).
 - `overlay` es el único velo detrás de una hoja o del panel de Registrar.
 - El visor de adjuntos es siempre oscuro y usa los tokens `panel-*`.
 - Nada de hex, `rgb()`, `color-mix()` ni colores de Tailwind fuera del tema en el código. La única excepción son los 4 colores del logo de Google.
-- `cat-0` a `cat-11` son los 12 colores de categoría, el índice de `account_account.color`. Se usan solo como fondo del chip de categoría, con el ícono en `on-category`.
+- `cat-0` a `cat-11` son los 12 colores de categoría, el índice de `account_account.color`. Se usan solo como fondo del chip de categoría, con el ícono en `on-category`. Los 12 tienen la misma luz en OKLCH (54 % en claro, 78 % en oscuro) para que ninguna pese más en un gráfico, y sus tonos se alejan del rojo del gasto y del verde del ingreso: gris tibio, rosa, naranja, ocre, celeste, violeta, café, turquesa, azul, magenta, verde hoja e índigo. El ícono pasa 4.5:1 sobre cada uno.
 - `age-0` a `age-3` son los tramos de antigüedad de lo que te deben (0–30, 31–60, 61–90 y más de 90 días): un solo tono que se intensifica con los días. Van siempre con la etiqueta del tramo; el tramo vencido se marca además con `attention` e ícono.
 - `panel`, `panel-foreground`, `panel-muted`, `panel-line`, `panel-chip`, `panel-border` y `panel-danger` son la paleta siempre oscura: el panel de la portada de acceso en la computadora (desde 1024px, a la izquierda, con el refrán, el año y lo que hace PPM) y el visor de adjuntos. En el tema oscuro el panel es un negro tibio para separarse del fondo. No se usan en ningún otro lugar.
-- Los grises son neutros, sin tinte: el color lo ponen el acento, los montos, las categorías y el trigo, nunca el fondo.
+- Los grises son tibios: llevan un poco del tono del trigo (OKLCH croma 0.006, tono 80), apenas visible, para que el fondo sea de la misma familia que el pan. Siguen sin competir: el color lo ponen el acento, los montos, las categorías y el trigo.
 - Hay un tema claro y uno oscuro con los mismos tokens; el oscuro no es el claro invertido. Comprueba cada combinación en los dos.
 
 ## Tipografía
 
 `title-display` es el refrán de la portada: «Pan / para / mayo.» en tres líneas, Bricolage Grotesque a 84px, con «mayo.» sobre un relleno de `trigo`. Solo en la portada de acceso. En la computadora crece con la ventana (hasta 176px) dentro del `panel`, y el formulario de la derecha lleva su título en `title-hero`.
+
+Bricolage va con su tamaño óptico fijo en 40 (el corte de título) y solo los pesos 600 a 800: un archivo de 37 KB que sirve PPM (`web/src/assets/fonts`, hecho con `web/scripts/fuente-titulos.py`), en lugar de la variable completa de 77 KB (decisión del 21-dic). Plex Sans y Plex Mono siguen con `@fontsource`.
 
 Toda la letra va en `rem`, para que crezca si la persona sube el tamaño de letra de su teléfono (a tamaño normal, 1rem = 16px). Nada por debajo de 12px. El tamaño lo da el estilo, nunca la pantalla.
 

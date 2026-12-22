@@ -4,27 +4,46 @@
    secondary-foreground y primary-strong. El trigo es el sello de PPM y no cambia con el acento. */
 @import "tailwindcss";
 
+/* La fuente de los títulos: Bricolage con el tamaño óptico fijo en 40 y los pesos 600 a 800 (37 KB en
+   lugar de 77; auditoría 21-dic, boceto Caso46 C). Los archivos salen de scripts/fuente-titulos.py */
+@font-face {
+  font-family: "Bricolage Titulos";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600 800;
+  src: url("./assets/fonts/bricolage-titulos-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Titulos";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600 800;
+  src: url("./assets/fonts/bricolage-titulos-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* .tema-claro: un pedazo siempre en claro aunque la app esté en oscuro (el papel que se comparte, Caso36) */
 :root, .tema-claro {
   color-scheme: light;
-  --background: #fafafa;
-  --foreground: #171717;
+  --background: #fcfaf6;
+  --foreground: #191714;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --muted: #f5f5f5;
+  --muted: #f7f5f1;
   --selected: #ffffff;
-  --selected-foreground: #171717;
-  --muted-foreground: #525252;
-  --accent: #f0f0f0;
-  --accent-foreground: #171717;
-  --destructive: #b42318;
+  --selected-foreground: #191714;
+  --muted-foreground: #54524e;
+  --accent: #f2f0ec;
+  --accent-foreground: #191714;
+  --destructive: #a41b3b;
   --destructive-foreground: #ffffff;
-  --destructive-soft: #fdecea;
-  --border: #e5e5e5;
-  --input: #d4d4d4;
-  --input-line: #737373;
+  --destructive-soft: #ffeaec;
+  --border: #e7e5e1;
+  --input: #d6d4d0;
+  --input-line: #75736f;
   --ring: var(--foreground);
   --income: #0f7a5c;
   --expense: #c0392b;
@@ -37,26 +56,26 @@
   --on-trigo: #2a1d05;
   --on-category: #ffffff;
   /* Los 12 colores de categoría (account_account.color), solo como fondo del chip */
-  --cat-0: #6f7c75;
-  --cat-1: #c0392b;
-  --cat-2: #c8661a;
-  --cat-3: #a8820c;
-  --cat-4: #16849c;
-  --cat-5: #7e4ba8;
-  --cat-6: #9c6b4c;
-  --cat-7: #1b8273;
-  --cat-8: #2e6db4;
-  --cat-9: #b3386a;
-  --cat-10: #3a8740;
-  --cat-11: #6450be;
+  --cat-0: #756e62;
+  --cat-1: #a14e78;
+  --cat-2: #a15a16;
+  --cat-3: #896a01;
+  --cat-4: #0b7a9a;
+  --cat-5: #7a5da9;
+  --cat-6: #89664c;
+  --cat-7: #0a7e81;
+  --cat-8: #2f72b1;
+  --cat-9: #915495;
+  --cat-10: #4e7e30;
+  --cat-11: #5b67b4;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
   /* Acento tinta (por defecto) */
-  --primary: #171717;
+  --primary: #191714;
   --primary-foreground: #ffffff;
-  --secondary: #f0f0f0;
-  --secondary-foreground: #171717;
-  --primary-strong: #171717;
+  --secondary: #f2f0ec;
+  --secondary-foreground: #191714;
+  --primary-strong: #191714;
   /* Antigüedad de lo que te deben (Reportes › Personas): un solo tono, de 0–30 días a +90 días; en
      oscuro lo más antiguo es lo más claro, para que siempre resalte lo que más espera */
   --age-0: #ecdcb4;
@@ -65,20 +84,20 @@
   --age-3: #6e4708;
   /* El panel de la portada de acceso en la computadora (Entrar, Crear cuenta, Recuperar): siempre
      oscuro, con «mayo.» en trigo; en el tema oscuro, un negro tibio para separarlo del fondo */
-  --panel: #171717;
-  --panel-foreground: #fafafa;
-  --panel-muted: #b5b5b5;
-  --panel-line: #3a3a3a;
-  --panel-chip: #262626;
-  --panel-border: #707070;
-  --panel-danger: #ff7b6e;
+  --panel: #191714;
+  --panel-foreground: #fcfaf6;
+  --panel-muted: #b7b5b1;
+  --panel-line: #3c3a37;
+  --panel-chip: #282623;
+  --panel-border: #72706c;
+  --panel-danger: #f37986;
 }
 :root[data-accent="tinta"], [data-accent="tinta"] {
-  --primary: #171717;
+  --primary: #191714;
   --primary-foreground: #ffffff;
-  --secondary: #f0f0f0;
-  --secondary-foreground: #171717;
-  --primary-strong: #171717;
+  --secondary: #f2f0ec;
+  --secondary-foreground: #191714;
+  --primary-strong: #191714;
 }
 :root[data-accent="trigo"], [data-accent="trigo"] {
   --primary: #e8b04b;
@@ -106,40 +125,40 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #0a0a0a;
-    --foreground: #fafafa;
-    --card: #171717;
-    --popover: #171717;
-    --muted: #262626;
-    --selected: #fafafa;
-    --selected-foreground: #0a0a0a;
-    --muted-foreground: #a3a3a3;
-    --accent: #2a2a2a;
-    --accent-foreground: #fafafa;
-    --destructive: #ff7b6e;
-    --destructive-foreground: #2a0702;
-    --destructive-soft: #2a1412;
-    --border: #2e2e2e;
-    --input: #404040;
+    --background: #0b0a07;
+    --foreground: #fcfaf6;
+    --card: #191714;
+    --popover: #191714;
+    --muted: #282623;
+    --selected: #fcfaf6;
+    --selected-foreground: #0b0a07;
+    --muted-foreground: #a5a39f;
+    --accent: #2c2a27;
+    --accent-foreground: #fcfaf6;
+    --destructive: #f37986;
+    --destructive-foreground: #2c070d;
+    --destructive-soft: #2f1317;
+    --border: #302e2b;
+    --input: #42403d;
     --income: #4fd1a5;
     --expense: #ff8a7a;
     --attention: #f0b45a;
     --attention-soft: #2c2416;
     --income-soft: #10241d;
     --trigo: #e3a83e;
-    --on-category: #0a0a0a;
-    --cat-0: #a3afa8;
-    --cat-1: #ee7b6f;
-    --cat-2: #f2a25c;
-    --cat-3: #e2c04f;
-    --cat-4: #5ec4db;
-    --cat-5: #b98bdf;
-    --cat-6: #d3a88a;
-    --cat-7: #5cc6b3;
-    --cat-8: #7fade6;
-    --cat-9: #eb7fa6;
-    --cat-10: #7cc77f;
-    --cat-11: #a898ec;
+    --on-category: #0b0a07;
+    --cat-0: #beb6a9;
+    --cat-1: #ed9ac1;
+    --cat-2: #eca56f;
+    --cat-3: #d5b360;
+    --cat-4: #6ac5e8;
+    --cat-5: #c2a7f4;
+    --cat-6: #d5af92;
+    --cat-7: #6bc9cc;
+    --cat-8: #80bdfb;
+    --cat-9: #db9fde;
+    --cat-10: #99c77f;
+    --cat-11: #a3b2fe;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
     --age-0: #4a3a1c;
@@ -149,13 +168,13 @@
     --panel: #1c1a16;
     --panel-line: #3a3631;
     --panel-chip: #2b2822;
-    --primary: #fafafa;
-    --primary-foreground: #0a0a0a;
-    --secondary: #262626;
-    --secondary-foreground: #fafafa;
-    --primary-strong: #fafafa;
+    --primary: #fcfaf6;
+    --primary-foreground: #0b0a07;
+    --secondary: #282623;
+    --secondary-foreground: #fcfaf6;
+    --primary-strong: #fcfaf6;
   }
-  :root:not([data-theme="light"])[data-accent="tinta"], :root:not([data-theme="light"]) [data-accent="tinta"] { --primary: #fafafa; --primary-foreground: #0a0a0a; --secondary: #262626; --secondary-foreground: #fafafa; --primary-strong: #fafafa; }
+  :root:not([data-theme="light"])[data-accent="tinta"], :root:not([data-theme="light"]) [data-accent="tinta"] { --primary: #fcfaf6; --primary-foreground: #0b0a07; --secondary: #282623; --secondary-foreground: #fcfaf6; --primary-strong: #fcfaf6; }
   :root:not([data-theme="light"])[data-accent="trigo"], :root:not([data-theme="light"]) [data-accent="trigo"] {
     --primary: #e3a83e;
     --primary-foreground: #2a1d05;
@@ -180,40 +199,40 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #171717;
-  --popover: #171717;
-  --muted: #262626;
-  --selected: #fafafa;
-  --selected-foreground: #0a0a0a;
-  --muted-foreground: #a3a3a3;
-  --accent: #2a2a2a;
-  --accent-foreground: #fafafa;
-  --destructive: #ff7b6e;
-  --destructive-foreground: #2a0702;
-  --destructive-soft: #2a1412;
-  --border: #2e2e2e;
-  --input: #404040;
+  --background: #0b0a07;
+  --foreground: #fcfaf6;
+  --card: #191714;
+  --popover: #191714;
+  --muted: #282623;
+  --selected: #fcfaf6;
+  --selected-foreground: #0b0a07;
+  --muted-foreground: #a5a39f;
+  --accent: #2c2a27;
+  --accent-foreground: #fcfaf6;
+  --destructive: #f37986;
+  --destructive-foreground: #2c070d;
+  --destructive-soft: #2f1317;
+  --border: #302e2b;
+  --input: #42403d;
   --income: #4fd1a5;
   --expense: #ff8a7a;
   --attention: #f0b45a;
   --attention-soft: #2c2416;
   --income-soft: #10241d;
   --trigo: #e3a83e;
-  --on-category: #0a0a0a;
-  --cat-0: #a3afa8;
-  --cat-1: #ee7b6f;
-  --cat-2: #f2a25c;
-  --cat-3: #e2c04f;
-  --cat-4: #5ec4db;
-  --cat-5: #b98bdf;
-  --cat-6: #d3a88a;
-  --cat-7: #5cc6b3;
-  --cat-8: #7fade6;
-  --cat-9: #eb7fa6;
-  --cat-10: #7cc77f;
-  --cat-11: #a898ec;
+  --on-category: #0b0a07;
+  --cat-0: #beb6a9;
+  --cat-1: #ed9ac1;
+  --cat-2: #eca56f;
+  --cat-3: #d5b360;
+  --cat-4: #6ac5e8;
+  --cat-5: #c2a7f4;
+  --cat-6: #d5af92;
+  --cat-7: #6bc9cc;
+  --cat-8: #80bdfb;
+  --cat-9: #db9fde;
+  --cat-10: #99c77f;
+  --cat-11: #a3b2fe;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
   --age-0: #4a3a1c;
@@ -223,18 +242,18 @@
   --panel: #1c1a16;
   --panel-line: #3a3631;
   --panel-chip: #2b2822;
-  --primary: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --secondary: #262626;
-  --secondary-foreground: #fafafa;
-  --primary-strong: #fafafa;
+  --primary: #fcfaf6;
+  --primary-foreground: #0b0a07;
+  --secondary: #282623;
+  --secondary-foreground: #fcfaf6;
+  --primary-strong: #fcfaf6;
 }
 :root[data-theme="dark"][data-accent="tinta"], :root[data-theme="dark"] [data-accent="tinta"] {
-  --primary: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --secondary: #262626;
-  --secondary-foreground: #fafafa;
-  --primary-strong: #fafafa;
+  --primary: #fcfaf6;
+  --primary-foreground: #0b0a07;
+  --secondary: #282623;
+  --secondary-foreground: #fcfaf6;
+  --primary-strong: #fcfaf6;
 }
 :root[data-theme="dark"][data-accent="trigo"], :root[data-theme="dark"] [data-accent="trigo"] {
   --primary: #e3a83e;
@@ -314,7 +333,7 @@
   --color-panel-border: var(--panel-border);
   --color-panel-danger: var(--panel-danger);
 
-  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Titulos", "IBM Plex Sans", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 

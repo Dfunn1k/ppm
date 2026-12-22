@@ -76,7 +76,7 @@ export function iconFont(): Plugin {
  *  Lighthouse mide como LCP en el Inicio) y IBM Plex Sans normal y seminegrita. Sin esto el navegador
  *  las descubre recién al leer el CSS. Solo al construir: en desarrollo los nombres no llevan huella. */
 export function preloadFonts(): Plugin {
-  const wanted = [/bricolage-grotesque-latin-opsz-normal-.*\.woff2$/, /ibm-plex-sans-latin-400-normal-.*\.woff2$/, /ibm-plex-sans-latin-600-normal-.*\.woff2$/];
+  const wanted = [/bricolage-titulos-latin-[\w-]{8}\.woff2$/, /ibm-plex-sans-latin-400-normal-.*\.woff2$/, /ibm-plex-sans-latin-600-normal-.*\.woff2$/];
   return {
     name: "ppm-preload-fonts",
     apply: "build",

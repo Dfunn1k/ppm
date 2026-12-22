@@ -45,7 +45,7 @@ test("compartir las cuentas con Luis como imagen, PDF y texto", async ({ page })
   await expect(preview).toContainText("Pagó S/ 100.00");
   await expect(preview).toContainText("Hecho con PPM");
   const paper = preview.locator(".tema-claro");   // la vista previa
-  await expect(paper).toHaveCSS("background-color", "rgb(250, 250, 250)");
+  await expect(paper).toHaveCSS("background-color", "rgb(252, 250, 246)");
 
   // Imagen
   const png = sheet.getByRole("button", { name: "Descargar imagen" });
