@@ -1,7 +1,7 @@
 // De dónde vienes (decisión «Volver a donde estabas», 9-dic): cada entrada del historial recuerda
 // la pantalla de PPM que estaba antes y su título, para que la flecha vuelva ahí y no a un lugar fijo.
 // Se guarda en sessionStorage por la clave de la entrada (location.key), así sobrevive a recargar.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 import { opensInPanel } from "./panel";
@@ -128,4 +128,51 @@ export function useLeaveTo(): (path: string) => void {
     if (prev && prev.path + prev.search === path) back();
     else navigate(path, { replace: true });
   }, [back, key, navigate]);
+}
+
+/** Dónde estabas en cada entrada del historial (auditoría 21-dic). El navegador no lo maneja bien en
+ *  una app así: al abrir otra pantalla seguía a la altura de la anterior (si ya estaba en memoria) y al
+ *  volver a veces no alcanzaba a bajar porque la lista llegaba después. Lo que abres empieza arriba;
+ *  al volver con atrás, quedas donde estabas. Cambiar solo el filtro o el mes (la misma ruta) no mueve
+ *  nada. En la computadora el detalle tiene su propio scroll (.pane-detail): también empieza arriba. */
+const positions = new Map<string, number>();
+
+export function ScrollMemory() {
+  const location = useLocation();
+  const type = useNavigationType();
+  const current = useRef({ key: location.key, path: location.pathname });
+
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    const save = () => positions.set(current.current.key, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, []);
+
+  useLayoutEffect(() => {
+    const before = current.current;
+    if (before.key === location.key) return;
+    current.current = { key: location.key, path: location.pathname };
+    if (type === "POP") {
+      const target = positions.get(location.key) ?? 0;
+      // La lista puede llegar unos cuadros después: se reintenta hasta un segundo, salvo que la persona ya se mueva
+      let tries = 0;
+      let stop = false;
+      const quit = () => { stop = true; };
+      window.addEventListener("touchstart", quit, { once: true, passive: true });
+      window.addEventListener("wheel", quit, { once: true, passive: true });
+      const go = () => {
+        if (stop) return;
+        window.scrollTo(0, target);
+        if (Math.abs(window.scrollY - target) > 2 && ++tries < 60) requestAnimationFrame(go);
+        else { window.removeEventListener("touchstart", quit); window.removeEventListener("wheel", quit); }
+      };
+      go();
+    } else if (before.path !== location.pathname) {
+      window.scrollTo(0, 0);
+      document.querySelector(".pane-detail")?.scrollTo(0, 0);
+    }
+  }, [location.key, location.pathname, type]);
+
+  return null;
 }

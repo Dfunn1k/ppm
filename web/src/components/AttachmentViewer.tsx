@@ -2,6 +2,7 @@
 // siguiente (flechas, deslizar o teclado), zoom, girar, descargar y borrar. Un PDF se lee página por
 // página (imágenes que hace el servidor, porque el celular no muestra PDFs dentro de la página).
 // En el celular, la tira de miniaturas va abajo; en la computadora, la lista va a la izquierda.
+import { hasCloseWatcher, useBackCloses } from "@/lib/backCloses";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -35,6 +36,7 @@ export function AttachmentViewer({ list, index, onIndex, onClose, onDelete, dele
   onAdd?: () => void;
   caption?: { name: string; amount: string };   // el movimiento al que pertenece
 }) {
+  useBackCloses(true, onClose);   // atrás del celular lo cierra, como Escape
   const a = list[index]!;
   const [zoom, setZoom] = useState(0);         // índice en ZOOMS
   const [turn, setTurn] = useState(0);         // grados
@@ -50,7 +52,7 @@ export function AttachmentViewer({ list, index, onIndex, onClose, onDelete, dele
   const go = (d: number) => onIndex((index + d + list.length) % list.length);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") { if (!hasCloseWatcher) onClose(); }   // con CloseWatcher, Escape llega por useBackCloses
       else if (e.key === "ArrowRight" && list.length > 1) go(1);
       else if (e.key === "ArrowLeft" && list.length > 1) go(-1);
       else if (e.key === "+" || e.key === "=") setZoom((z) => Math.min(z + 1, ZOOMS.length - 1));

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Icon } from "@/components/ui";
+import { useBackHidden } from "@/components/PageHeader";
 import { cn } from "@/lib/utils";
 
 /* Siluetas mientras llegan los datos: la forma de lo que viene, en vez de una pantalla en blanco.
@@ -43,8 +44,9 @@ function Loading({ children, className }: { children: ReactNode; className?: str
 }
 
 function Back({ to }: { to?: string }) {
+  const hidden = useBackHidden(to);
   return (
-    <div className="-mx-2.5 flex h-11 items-center">
+    <div className={cn("-mx-2.5 flex h-11 items-center", hidden && "invisible")}>
       {to ? (
         <Link to={to} aria-label="Volver" className="grid size-11 place-items-center rounded-full"><Icon name="arrow_back" size="md" /></Link>
       ) : <span className="grid size-11 place-items-center text-muted-foreground"><Icon name="arrow_back" size="md" /></span>}
