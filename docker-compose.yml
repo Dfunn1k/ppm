@@ -92,6 +92,7 @@ services:
       WATCH_POLLING: "false"         # "true" si en WSL la página no se recarga sola
     volumes:
       - ./web:/web
+      - ./design-system:/design-system:ro   # src/tema.test.ts compara styles.css con tokens.json
     command: ["sh", "-c", "corepack pnpm install --frozen-lockfile && corepack pnpm dev"]
     ports:
       - "5173:5173"

@@ -1,4 +1,4 @@
-// Volver (auditoría 21-dic): atrás del celular cierra la hoja abierta sin salir de la pantalla (CloseWatcher), al volver
+// Volver y la barra del navegador (auditoría 21-dic): atrás del celular cierra la hoja abierta sin salir de la pantalla (CloseWatcher), al volver
 // a una lista larga quedas donde estabas, y lo que abres empieza arriba.
 import { expect, type Page, test } from "@playwright/test";
 
@@ -83,4 +83,13 @@ test("en el celular, otra pantalla abre arriba aunque ya la hayas visto antes", 
   await page.getByRole("link", { name: "Movimientos" }).last().click();
   await expect(page).toHaveURL(/\/movimientos/);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("con el tema oscuro elegido, la barra del navegador también va oscura", async ({ page }) => {
+  await readyUser(page);
+  await page.request.patch("/api/me", { data: { ui_theme: "dark" } });
+  await page.goto("/inicio");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator('meta[name="theme-color"][content="#0a0a0a"]')).toHaveAttribute("media", "all");
+  await expect(page.locator('meta[name="theme-color"][content="#fafafa"]')).toHaveAttribute("media", "not all");
 });

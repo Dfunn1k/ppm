@@ -91,6 +91,7 @@ except urllib.error.HTTPError as f: print(json.dumps({'status':f.code,'headers':
             assert get('/.well-known/otra-cosa')['body'] == home['body'], 'lo demás de .well-known sigue siendo la web'
             assert home['headers'].get('X-Content-Type-Options') == 'nosniff'
             assert home['headers'].get('X-Frame-Options') == 'DENY'
+            assert 'camera=()' in home['headers'].get('Permissions-Policy', '')
             for name in names:
                 info = json.loads(docker('inspect', name))[0]
                 assert not info['HostConfig'].get('PortBindings'), name
