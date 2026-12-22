@@ -70,7 +70,7 @@ Toda la letra va en `rem`, para que crezca si la persona sube el tamaño de letr
 | `code` | 13 / 18 | Plex Mono 400 | CCI, número de operación |
 
 - Las pestañas de abajo llevan una etiqueta chica (`label`) y el dato grande; las pantallas a las que entras, flecha y título en `title-hero`; las hojas, × y su título en `title-2` (regla de títulos, 13-nov).
-- Las tres familias las sirve PPM con `@fontsource`, no Google Fonts (decisión «Fuentes e íconos» en `docs/modelo-contable.md`).
+- Las tres familias las sirve PPM, no Google Fonts: Plex Sans y Plex Mono con `@fontsource`, y Bricolage desde `web/src/assets/fonts` con el tamaño óptico fijo (decisiones «Fuentes e íconos» y «Bricolage con el tamaño fijo» en `docs/modelo-contable.md`).
 
 ## Espacio, radios y sombras
 
