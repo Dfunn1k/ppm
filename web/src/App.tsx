@@ -14,12 +14,13 @@ import { takeConnect } from "./lib/conectar";
 import { useRail } from "./lib/desktop";
 import { Spinner } from "./components/ui";
 import { WizardProvider } from "./pages/bienvenida/wizard";
-import { Entrar } from "./pages/Entrar";
-import { UnirGoogle } from "./pages/UnirGoogle";
 import { Inicio } from "./pages/Inicio";
 
 // Cada pantalla es un archivo aparte que se descarga al abrirla: así la primera carga trae solo lo
 // necesario (Reportes con sus gráficos, el importador o el calendario no viajan con el Inicio)
+// Entrar y Google también: quien ya tiene sesión (casi siempre) no baja sus formularios ni zod
+const Entrar = lazy(() => import("./pages/Entrar").then((m) => ({ default: m.Entrar })));
+const UnirGoogle = lazy(() => import("./pages/UnirGoogle").then((m) => ({ default: m.UnirGoogle })));
 const Paso1 = lazy(() => import("./pages/bienvenida/Paso1").then((m) => ({ default: m.Paso1 })));
 const Paso2 = lazy(() => import("./pages/bienvenida/Paso2").then((m) => ({ default: m.Paso2 })));
 const Paso3 = lazy(() => import("./pages/bienvenida/Paso3").then((m) => ({ default: m.Paso3 })));

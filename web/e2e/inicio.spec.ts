@@ -338,6 +338,7 @@ test("en el celular, mantener presionado un widget entra a Editar y lo toma; un 
   await readyUser(page);
   await page.request.patch("/api/me", { data: { home_layout: [{ id: "saved", size: "s" }, { id: "age", size: "s" }, { id: "recent", size: "m" }] } });
   await page.goto("/inicio");
+  await expect(page.locator("[data-board]")).toBeVisible();   // el tablero que se arrastra llega justo después de pintar
   const mayo = (await page.getByRole("region", { name: "Para mayo" }).boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number, y?: number) =>

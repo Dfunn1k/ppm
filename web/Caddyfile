@@ -18,8 +18,11 @@
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control "no-cache"
-		header /sw.js Cache-Control "no-cache"
+		# Todo lo demás se revisa cada vez. Va por la ruta pedida (/inicio), no por /index.html: header corre
+		# antes que try_files, y sin esto el navegador podía guardar un index.html viejo que pide archivos
+		# que ya no existen tras una versión nueva (pantalla en blanco)
+		@app not path /assets/*
+		header @app Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

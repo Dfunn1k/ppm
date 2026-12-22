@@ -108,7 +108,7 @@ Se diseña primero el celular y se agrega hacia arriba:
 
 ## Íconos
 
-- Material Symbols Rounded, peso 400, sin relleno (`FILL 0`). Cinco tamaños: `icon-sm` 16px (dentro de una pastilla), `icon` 20px (filas, botones y campos), `icon-md` 24px (navegación y «Volver»), `icon-lg` 32px (una tarjeta destacada) e `icon-xl` 40px (estado vacío).
+- Material Symbols Rounded, peso 400, sin relleno (`FILL 0`), en una fuente estática que sirve PPM (decisión «Velocidad en el celular»). Cinco tamaños: `icon-sm` 16px (dentro de una pastilla), `icon` 20px (filas, botones y campos), `icon-md` 24px (navegación y «Volver»), `icon-lg` 32px (una tarjeta destacada) e `icon-xl` 40px (estado vacío).
 - El relleno (`FILL 1`) va solo en la pestaña activa y en el check de lo elegido.
 - El nombre del ícono es el mismo que guarda `account_account.icon` (`restaurant`, `shopping_cart`, `home`).
 - Un ícono que actúa solo, sin texto, lleva su nombre accesible: «Registrar gasto».

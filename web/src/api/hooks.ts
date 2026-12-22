@@ -33,11 +33,27 @@ function fail(response: Response, error: unknown): never {
 
 const ME = ["me"] as const;
 
+/** El /me que index.html pidió al abrir la página (window.__ppmMe), una sola vez. Si falló o no es
+ *  una respuesta clara (200 o 401), se pide de nuevo como siempre. */
+async function takeEarlyMe(): Promise<{ me: Me | null } | null> {
+  const w = window as { __ppmMe?: Promise<Response | null> };
+  const early = w.__ppmMe;
+  if (!early) return null;
+  delete w.__ppmMe;
+  const res = await early;
+  if (res?.status === 401) return { me: null };
+  if (res?.ok) { try { return { me: (await res.json()) as Me }; } catch { return null; } }
+  return null;
+}
+
 /** Quién está conectado; `null` si no hay sesión. */
 export function useMe() {
   return useQuery({
     queryKey: ME,
     queryFn: async (): Promise<Me | null> => {
+      // La primera vez: el pedido que index.html hizo antes de que bajara la app (auditoría 21-dic)
+      const early = await takeEarlyMe();
+      if (early) return early.me;
       const { data, error, response } = await api.GET("/me");
       if (response.status === 401) return null;
       if (!data) fail(response, error);

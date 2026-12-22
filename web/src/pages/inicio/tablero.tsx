@@ -146,7 +146,7 @@ export function Board({ layout, editing, has, body, nameOf, onEnterEdit, onSave,
         }}>
         <SortableContext items={ids} strategy={() => null}>
           <div className="@container">
-            <div ref={grid} role={editing ? "list" : undefined} aria-label={editing ? "Tus widgets" : undefined} className="tile-grid">
+            <div ref={grid} data-board role={editing ? "list" : undefined} aria-label={editing ? "Tus widgets" : undefined} className="tile-grid">
               <AnimatePresence initial={false}>
                 {shown.map((w, i) => (
                   <Tile key={widgetKey(w)} w={w} editing={editing} label={`${nameOf(w)}, lugar ${i + 1} de ${shown.length}`}

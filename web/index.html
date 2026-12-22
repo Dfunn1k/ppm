@@ -15,11 +15,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <!-- Los íconos: una fuente a la medida con los que usa PPM (vite.config.ts la arma con
-         src/data/ui-icons.json); las tipografías de texto vienen de la app (@fontsource) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link id="icon-font" rel="stylesheet" href="%PPM_ICON_FONT%" />
+    <!-- Los íconos: una fuente estática servida por PPM, con solo los que usa la interfaz (vite-plugins.ts
+         la arma con src/data/ui-icons.json); las tipografías de texto vienen de la app (@fontsource) -->
+    <!--ppm-icon-font-->
+    <!-- Quién está conectado, pedido ya, sin esperar a que baje la app (api/hooks.ts › useMe lo usa) -->
+    <script>window.__ppmMe = fetch("/api/me", { credentials: "include" }).catch(function () { return null; });</script>
   </head>
   <body>
     <div id="root"></div>

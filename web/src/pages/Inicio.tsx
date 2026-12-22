@@ -4,8 +4,7 @@
 // (Caso33, 10-dic: inicio/catalogo.tsx) y los que eliges (una categoría, una etiqueta o una cuenta:
 // inicio/eliges.tsx), en el orden y el tamaño que elegiste en «Editar el Inicio».
 // Se guarda en tu cuenta. El ojo esconde todos los montos.
-import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { type Home, useBudget, useHome, useMe, usePending, useUpdateMe } from "@/api/hooks";
@@ -25,7 +24,7 @@ import { HomeSkeleton } from "@/components/Skeleton";
 import { ErrorAlert, Facts, Icon } from "@/components/ui";
 import { shortDate, todayISO } from "@/lib/dates";
 import {
-  type BodySize, bodySize, type ChosenId, isChosen, moveTo, PERIOD_NAME, SIZE_NAME, type Widget, widgetKey,
+  type BodySize, bodySize, type ChosenId, isChosen, moveTo, PERIOD_NAME, type Size, SIZE_NAME, TILE, type Widget, widgetKey,
   WIDGETS,
 } from "@/lib/homeLayout";
 import { CURRENCY_NAME, formatAmount, formatWhole, isNegative, isZero, multiply, rateText, symbolOf } from "@/lib/money";
@@ -36,7 +35,6 @@ import { CARD, type Ctx, Heading, LABEL, monthPace, type PendingItem, SMALL } fr
 import { isQuery, QueryBody, queryHas } from "@/pages/inicio/consultas";
 import { ChosenBody, chosenHas, chosenName, chosenOptions, NOTHING, PICK } from "@/pages/inicio/eliges";
 import { Gallery } from "@/pages/inicio/Galeria";
-import { Board } from "@/pages/inicio/tablero";
 import { abs, budgetLines } from "@/pages/presupuesto/common";
 
 const ONE: Record<string, string> = { USD: "dólar", EUR: "euro" };
@@ -127,6 +125,9 @@ export function Inicio() {
 
   const nameOf = (w: Widget) => (isChosen(w.id) ? chosenName(w, ctx.d) : WIDGETS[w.id].name);
 
+  const tileBody = (w: Widget, size: Size) => (editing && !has(w)
+    ? <div className={cn(CARD, "flex-1 gap-1")}><span className="font-semibold">{nameOf(w)}</span><span className="text-caption text-muted-foreground">Ahora no tiene nada que mostrar: aparece cuando haya.</span></div>
+    : <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />);
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-8 pb-28 md:max-w-160 md:pb-10 lg:max-w-7xl lg:px-10 lg:pt-10">
       {editing && <EditBar onAdd={() => setGallery(true)} onDone={() => setEditing(false)} />}
@@ -138,11 +139,10 @@ export function Inicio() {
       <div className="mt-5 lg:mt-6">
         {editing && <p className="mb-3 text-caption text-muted-foreground">Arrastra un widget para moverlo. Estira su esquina para cambiarle el tamaño, o tócala para ver más.</p>}
         {/* Celdas cuadradas (boceto Caso38): cada widget mide lo que su tamaño; en Editar, se mueve ahí mismo */}
-        <Board layout={layout} editing={editing} has={has} nameOf={nameOf} onEnterEdit={() => setEditing(true)} onSave={save}
-          onRemove={(w) => edit.remove(w)} onMenu={(w) => setMenu(widgetKey(w))}
-          body={(w, size) => (editing && !has(w)
-            ? <div className={cn(CARD, "flex-1 gap-1")}><span className="font-semibold">{nameOf(w)}</span><span className="text-caption text-muted-foreground">Ahora no tiene nada que mostrar: aparece cuando haya.</span></div>
-            : <WidgetBody w={w} size={bodySize(size)} ctx={ctx} />)} />
+        <Suspense fallback={<StillBoard widgets={layout.filter(has)} body={tileBody} onEnterEdit={() => setEditing(true)} />}>
+          <Board layout={layout} editing={editing} has={has} nameOf={nameOf} onEnterEdit={() => setEditing(true)} onSave={save}
+            onRemove={(w) => edit.remove(w)} onMenu={(w) => setMenu(widgetKey(w))} body={tileBody} />
+        </Suspense>
         {!editing && shown.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Editar el Inicio» los vuelves a poner.</p>}
         {editing && layout.length === 0 && <p className="text-caption text-muted-foreground">Quitaste todos los widgets. Con «Agregar» los vuelves a poner.</p>}
       </div>
@@ -541,14 +541,41 @@ function EditBar({ onAdd, onDone }: { onAdd: () => void; onDone: () => void }) {
     return () => { html.style.scrollPaddingTop = ""; };
   }, []);
   return (
-    <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} transition={{ type: "spring", duration: 0.22, bounce: 0 }}
-      className="pt-safe-top fixed inset-x-0 top-0 z-nav border-b border-border bg-background md:left-rail">
+    <div className="edit-bar-in pt-safe-top fixed inset-x-0 top-0 z-nav border-b border-border bg-background md:left-rail">
       <div className="mx-auto flex h-14 max-w-md items-center gap-3 px-4 md:max-w-160 lg:max-w-7xl lg:px-10">
         <Button variant="secondary" size="sm" start="add" className="w-auto flex-none" data-add-open onClick={onAdd}>Agregar</Button>
         <h1 className="min-w-0 flex-1 truncate text-center font-semibold">Editar el Inicio</h1>
         <Button size="sm" icon={false} className="w-auto flex-none justify-center" onClick={onDone}>Listo</Button>
       </div>
-    </motion.div>
+    </div>
+  );
+}
+
+// El tablero que se arrastra (dnd-kit y motion) llega aparte, justo después de pintar: mientras tanto
+// los widgets se ven en la misma cuadrícula, quietos (auditoría de velocidad, 21-dic)
+// Se empieza a bajar apenas se carga este archivo, a la par de los datos: casi siempre llega antes que ellos.
+const board = import("@/pages/inicio/tablero");
+const Board = lazy(() => board.then((m) => ({ default: m.Board })));
+
+/** Los widgets en su cuadrícula, sin arrastrar: lo mismo que pinta el tablero fuera de Editar. */
+function StillBoard({ widgets, body, onEnterEdit }: { widgets: Widget[]; body: (w: Widget, size: Size) => ReactNode; onEnterEdit: () => void }) {
+  // Si alguien mantiene presionado antes de que llegue el tablero, igual entra a Editar (sin tomar el widget)
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const cancel = () => { if (press.current) window.clearTimeout(press.current.timer); press.current = null; };
+  useEffect(() => cancel, []);
+  return (
+    <div className="@container">
+      <div className="tile-grid"
+        onTouchStart={(e) => { const t = e.touches[0]; if (!t) return; cancel(); press.current = { x: t.clientX, y: t.clientY, timer: window.setTimeout(() => { press.current = null; onEnterEdit(); }, 500) }; }}
+        onTouchMove={(e) => { const t = e.touches[0]; if (t && press.current && Math.hypot(t.clientX - press.current.x, t.clientY - press.current.y) > 8) cancel(); }}
+        onTouchEnd={cancel} onTouchCancel={cancel}>
+        {widgets.map((w) => (
+          <div key={widgetKey(w)} data-widget={widgetKey(w)} className={cn("relative flex min-h-0 min-w-0 flex-col no-callout", TILE[w.size])}>
+            <div className="flex min-h-0 flex-1 flex-col">{body(w, w.size)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

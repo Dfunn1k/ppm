@@ -1,27 +1,25 @@
 // Las piezas de Pendientes: qué dice cada aviso que calcula PPM y a dónde lleva, posponerlo con atajos,
 // tus recordatorios (escribir, cambiar, marcar hecho) y la sección «Recordatorios» del detalle de un
 // movimiento, una persona o una cuenta.
-import { zodResolver } from "@hookform/resolvers/zod";
-import { type ReactNode, useState } from "react";
-import { useForm } from "react-hook-form";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Link } from "react-router";
 
 import { usePanelFor } from "./AppNav";
-import { z } from "zod";
 
 import {
-  type Activity, type ActivityTarget, type Notice, useActivities, useActivityDone, useDeleteActivity, useReminderDone,
-  useSaveActivity, useSnooze,
+  type Activity, type ActivityTarget, type Notice, useActivities, useActivityDone, useReminderDone, useSnooze,
 } from "@/api/hooks";
 import { shortDate, todayISO } from "@/lib/dates";
 import { formatAmount, isNegative, symbolOf } from "@/lib/money";
 
-import { Button } from "./Button";
 import { SectionHeading } from "./SectionHeading";
-import { DateField, DateSheet, addDays } from "./DateSheet";
+import { DateSheet, addDays } from "./DateSheet";
 import { Sheet } from "./Sheet";
 import { Pill } from "./Pill";
-import { ErrorAlert, Icon, LineField } from "./ui";
+import { ErrorAlert, Icon } from "./ui";
+
+// El formulario va aparte, con zod y React Hook Form: el Inicio usa este archivo y no los necesita al abrir
+const ActivityForm = lazy(() => import("./ActivityForm").then((m) => ({ default: m.ActivityForm })));
 
 export type Section = "late" | "today" | "soon";
 
@@ -207,40 +205,8 @@ export function ActivitySheet({ open, onClose, activity, target }: {
 }) {
   return (
     <Sheet title={activity ? "Recordatorio" : "Nuevo recordatorio"} open={open} onClose={onClose}>
-      {open && <ActivityForm activity={activity} target={target} onDone={onClose} />}
+      {open && <Suspense fallback={null}><ActivityForm activity={activity} target={target} onDone={onClose} /></Suspense>}
     </Sheet>
-  );
-}
-
-const activitySchema = z.object({
-  summary: z.string().trim().min(1, { error: "Escribe qué tienes que hacer" }).max(200, { error: "Usa 200 caracteres o menos" }),
-  date: z.string(),
-});
-
-function ActivityForm({ activity, target, onDone }: { activity?: Activity; target?: ActivityTarget; onDone: () => void }) {
-  const form = useForm({
-    resolver: zodResolver(activitySchema),
-    defaultValues: { summary: activity?.summary ?? "", date: activity?.date ?? todayISO() },
-  });
-  const save = useSaveActivity();
-  const remove = useDeleteActivity();
-  const date = form.watch("date");
-  return (
-    <form noValidate onSubmit={form.handleSubmit((v) => save.mutate({ id: activity?.id, ...v, target }, { onSuccess: onDone }))}
-      className="mx-3 flex flex-col gap-4">
-      <LineField label="Qué tienes que hacer" autoFocus={!activity} placeholder="Llamar a Damaris por la cuota"
-        error={form.formState.errors.summary?.message} {...form.register("summary")} />
-      <DateField label="Para cuándo" value={date} onChange={(d) => form.setValue("date", d)}
-        shortcuts={[{ label: "Hoy", value: todayISO() }, { label: "Mañana", value: addDays(1) }, { label: "En una semana", value: addDays(7) }]} />
-      {(save.error ?? remove.error) && <ErrorAlert>{(save.error ?? remove.error)!.message}</ErrorAlert>}
-      <Button type="submit" pending={save.isPending}>{activity ? "Guardar" : "Agregar recordatorio"}</Button>
-      {activity && (
-        <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(activity.id, { onSuccess: onDone })}
-          className="flex min-h-control items-center justify-center gap-1.5 rounded-md text-body-sm font-semibold text-destructive hover:bg-destructive-soft">
-          <Icon name="delete" />Borrar el recordatorio
-        </button>
-      )}
-    </form>
   );
 }
 
