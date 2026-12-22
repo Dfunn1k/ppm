@@ -90,6 +90,6 @@ test("con el tema oscuro elegido, la barra del navegador también va oscura", as
   await page.request.patch("/api/me", { data: { ui_theme: "dark" } });
   await page.goto("/inicio");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator('meta[name="theme-color"][content="#0a0a0a"]')).toHaveAttribute("media", "all");
-  await expect(page.locator('meta[name="theme-color"][content="#fafafa"]')).toHaveAttribute("media", "not all");
+  await expect(page.locator('meta[name="theme-color"][content="#0b0a07"]')).toHaveAttribute("media", "all");
+  await expect(page.locator('meta[name="theme-color"][content="#fcfaf6"]')).toHaveAttribute("media", "not all");
 });
