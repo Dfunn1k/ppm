@@ -27,19 +27,27 @@ async function inLetters(page: import("@playwright/test").Page, href: string, na
   }, { href, names });
 }
 
-test("todos los íconos de la interfaz están en la fuente a la medida", async ({ page }) => {
-  await page.goto("/entrar");
-  const href = await page.locator("#icon-font").getAttribute("href");
-  expect(href).toContain("icon_names=");
-  const wide = await page.evaluate(async (names) => {
+/** Los nombres que, con la fuente de PPM de esa familia, salen en letras en vez de como un cuadrado. */
+async function inLettersPPM(page: import("@playwright/test").Page, family: string, names: string[]) {
+  return page.evaluate(async ({ family, names }) => {
     const box = document.createElement("div");
-    box.innerHTML = names.map((n) => `<span class="ms-check" style="font-family:'Material Symbols Rounded';font-size:24px;line-height:1;display:inline-block">${n}</span>`).join("");
+    box.innerHTML = names.map((n) => `<span class="ms-check" style="font-family:'${family}';font-size:24px;line-height:1;display:inline-block;white-space:nowrap">${n}</span>`).join("");
     document.body.append(box);
+    await document.fonts.load(`24px '${family}'`, "home");
     await document.fonts.ready;
     await new Promise((r) => setTimeout(r, 300));
     return [...box.querySelectorAll<HTMLElement>(".ms-check")].filter((s) => s.getBoundingClientRect().width > 36).map((s) => s.textContent);
-  }, icons);
-  expect(wide).toEqual([]);
+  }, { family, names });
+}
+
+test("todos los íconos de la interfaz están en la fuente de PPM, normal y rellena, y no se pide nada a Google", async ({ page }) => {
+  const google: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("fonts.g")) google.push(r.url()); });
+  await page.goto("/entrar");
+  await expect(page.locator('link[rel="preload"][as="font"][href^="/assets/icons-"]')).toHaveCount(1);
+  expect(await inLettersPPM(page, "PPM Icons", icons)).toEqual([]);
+  expect(await inLettersPPM(page, "PPM Icons Fill", icons)).toEqual([]);
+  expect(google).toEqual([]);
 });
 
 test("cada ícono del catálogo de «Todos los íconos» existe en la fuente completa", async ({ page }) => {

@@ -1,7 +1,7 @@
 // El service worker de PPM: guarda en el equipo los archivos de la app (el código, los estilos, las
 // fuentes y los íconos) para que, desde la segunda visita, abra al instante. Los datos (la API) van
 // siempre al servidor: PPM no guarda copias sin conexión.
-const CACHE = "ppm-v1";
+const CACHE = "ppm-__PPM_BUILD__";   // vite-plugins.ts › swVersion: una caja por versión; al activarse borra las demás
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {

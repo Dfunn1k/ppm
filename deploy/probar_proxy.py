@@ -76,10 +76,11 @@ except urllib.error.HTTPError as f: print(json.dumps({'status':f.code,'headers':
             assert '<html' in home['body'].lower(), home
             assert get('/inicio')['body'] == home['body'], 'SPA fallback'
             assert get('/index.html')['headers'].get('Cache-Control') == 'no-cache'
+            assert get('/inicio')['headers'].get('Cache-Control') == 'no-cache', 'la app por cualquier ruta tampoco se guarda'
             assert get('/sw.js')['headers'].get('Cache-Control') == 'no-cache'
             assert get('/assets/no-existe.js')['status'] == 404
             import re
-            asset = re.search(r'(?:src|href)="(/assets/[^"?]+)', home['body']).group(1)
+            asset = re.search(r'(?:src|href)="(/assets/[^"?]+\.js)"', home['body']).group(1)   # el primero de código (la fuente de íconos es binaria)
             assert get(asset)['status'] == 200
             assert 'immutable' in get(asset)['headers'].get('Cache-Control', '')
             api_response = json.loads(get('/api/health?prueba=1')['body'])

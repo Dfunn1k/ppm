@@ -673,9 +673,11 @@
   }
 }
 
-/* Íconos: Material Symbols Rounded, peso 400, sin relleno */
+/* Íconos: Material Symbols Rounded, peso 400, sin relleno. Fuentes estáticas (auditoría 21-dic): «PPM Icons»
+   la sirve PPM con los de la interfaz (vite-plugins.ts); los que la persona eligió para sus categorías
+   y el catálogo completo vienen de Google con su nombre de siempre (lib/iconFont.ts, Icon › icon-extra) */
 .icon {
-  font-family: "Material Symbols Rounded";
+  font-family: "PPM Icons";
   font-weight: normal;
   font-style: normal;
   font-size: 1.25rem;
@@ -685,16 +687,14 @@
   white-space: nowrap;
   direction: ltr;
   -webkit-font-smoothing: antialiased;
-  font-variation-settings: "FILL" 0, "wght" 400, "opsz" 20;
 }
 /* Mientras llega la fuente, el ícono es su nombre escrito («account_balance_wallet»): con su cuadrado
    reservado no empuja lo de al lado (Lighthouse, CLS). En la capa base, para que w-9 y compañía le ganen. */
 @layer base {
   .icon { display: inline-block; width: 1em; flex-shrink: 0; overflow: hidden; }
 }
-.icon-fill {
-  font-variation-settings: "FILL" 1, "wght" 400, "opsz" 24;
-}
+.icon-fill { font-family: "PPM Icons Fill"; }
+.icon-extra { font-family: "Material Symbols Rounded"; }
 /* Los tamaños de ícono del sistema (Icon size="sm|md|lg|xl"). `.icon` está fuera de las capas de Tailwind
    y le gana a cualquier text-[…]: por eso, hasta la Fase 4, todos los íconos medían 20 px aunque el
    código pidiera otro tamaño. Solo los tokens lo pisan, así una pantalla cambia sus íconos cuando se migra. */
@@ -750,6 +750,9 @@
   .sheet-leaving .sheet-panel { animation: sheet-fade-out 150ms ease-in both; }
   .register-panel { animation: panel-in 240ms var(--ease-out) both; }
 }
+/* La barra de Editar el Inicio baja desde arriba */
+.edit-bar-in { animation: edit-bar-in 220ms var(--ease-out) both; }
+@keyframes edit-bar-in { from { transform: translateY(-100%); } }
 @keyframes sheet-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes panel-in { from { transform: translateX(100%); } }
 
@@ -779,5 +782,5 @@ body { padding-top: env(safe-area-inset-top, 0px); padding-right: env(safe-area-
   .animate-pulse { animation: none !important; }
   .register-panel { animation: none !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
-  .sheet-backdrop, .sheet-panel { animation: none !important; }
+  .sheet-backdrop, .sheet-panel, .edit-bar-in { animation: none !important; }
 }
