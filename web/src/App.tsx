@@ -131,6 +131,12 @@ function useTheme(me: Me | null | undefined) {
     const theme = me?.ui_theme;
     if (theme === "light" || theme === "dark") root.dataset.theme = theme;
     else delete root.dataset.theme;
+    // La barra del navegador (y la del celular con PPM instalada) con el fondo del tema elegido; sin
+    // elegir, index.html ya la pone según el sistema
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      meta.dataset.media ??= meta.media;
+      meta.media = theme === "light" || theme === "dark" ? (meta.dataset.media.includes(theme) ? "all" : "not all") : meta.dataset.media;
+    }
     root.dataset.accent = me?.configured ? me.ui_accent : "tinta";
   }, [me]);
 }
