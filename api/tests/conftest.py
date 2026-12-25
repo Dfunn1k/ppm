@@ -36,6 +36,15 @@ def filestore_temporal(tmp_path_factory):
     get_settings.cache_clear()
 
 
+@pytest.fixture(autouse=True, scope="session")
+def cuentas_nuevas_sin_limite():
+    """Las pruebas crean cientos de cuentas desde la misma «conexión». El límite se prueba aparte, en
+    test_limite_intentos.py, que lo vuelve a prender."""
+    os.environ["SIGNUP_MAX_PER_HOUR"] = "0"
+    get_settings.cache_clear()
+    yield
+
+
 @pytest.fixture
 def conn():
     """Una conexión como dueño de la base; todo se deshace al terminar la prueba."""

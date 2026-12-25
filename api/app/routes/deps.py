@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from fastapi import Cookie, Depends, HTTPException, Response, status
+from fastapi import Cookie, Depends, HTTPException, Request, Response, status
 
 from app import auth, users
 from app.config import get_settings
@@ -21,6 +21,12 @@ def current_session(ppm_session: str | None = Cookie(default=None)) -> CurrentSe
     if user_id is None or ppm_session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Inicia sesión para continuar")
     return CurrentSession(user_id, ppm_session)
+
+
+def client_address(request: Request) -> str | None:
+    """Desde qué conexión llega el pedido, para el límite de intentos. En producción la pone Caddy en
+    X-Forwarded-For (borra la que mande el navegador) y uvicorn la lee (--proxy-headers)."""
+    return request.client.host if request.client else None
 
 
 def current_admin(session: CurrentSession = Depends(current_session)) -> CurrentSession:

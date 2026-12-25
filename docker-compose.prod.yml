@@ -70,6 +70,11 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}           # vacíos: sin «Continuar con Google»
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}                 # el contacto de /privacidad
+      # Límite de intentos (0 = sin límite)
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_WAIT_MINUTES: ${LOGIN_WAIT_MINUTES:-15}
+      RESET_MAX_PER_HOUR: ${RESET_MAX_PER_HOUR:-3}
+      SIGNUP_MAX_PER_HOUR: ${SIGNUP_MAX_PER_HOUR:-5}
     volumes:
       - filestore:/var/lib/ppm/filestore   # los adjuntos (extractos): una carpeta por persona
     networks:

@@ -14,7 +14,7 @@ from pydantic import BaseModel, EmailStr, Field
 from app import auth, google
 from app.config import get_settings
 from app.mail import Mailer, get_mailer
-from app.routes.deps import CurrentSession, clear_session_cookie, current_session, set_session_cookie
+from app.routes.deps import CurrentSession, clear_session_cookie, client_address, current_session, set_session_cookie
 from app.routes.me import MeOut
 from app.security import token_hash
 from app.users import get_me
@@ -50,17 +50,17 @@ class ResetConfirmIn(BaseModel):
 
 
 @router.post("/signup", status_code=status.HTTP_201_CREATED, summary="Crear cuenta")
-def signup(body: SignupIn, response: Response,
+def signup(body: SignupIn, response: Response, address: str | None = Depends(client_address),
            user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    session = auth.signup(body.name, body.email, body.password, user_agent)
+    session = auth.signup(body.name, body.email, body.password, user_agent, address)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))
 
 
 @router.post("/login", summary="Iniciar sesión")
-def login(body: LoginIn, response: Response,
+def login(body: LoginIn, response: Response, address: str | None = Depends(client_address),
           user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    session = auth.login(body.email, body.password, user_agent)
+    session = auth.login(body.email, body.password, user_agent, address)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))
 
@@ -231,8 +231,9 @@ def google_pending(ppm_google_pending: str | None = Cookie(default=None)) -> Pen
 @router.post("/google/pending", summary="Unir la cuenta de Google con tu contraseña, y entrar")
 def google_pending_confirm(body: PendingIn, response: Response,
                            ppm_google_pending: str | None = Cookie(default=None),
+                           address: str | None = Depends(client_address),
                            user_agent: Annotated[str | None, Header()] = None) -> MeOut:
-    session = auth.google_pending_confirm(ppm_google_pending or "", body.password, user_agent)
+    session = auth.google_pending_confirm(ppm_google_pending or "", body.password, user_agent, address)
     _clear(response, PENDING_COOKIE)
     set_session_cookie(response, session.token)
     return MeOut.of(get_me(session.user_id))

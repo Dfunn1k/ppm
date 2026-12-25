@@ -43,7 +43,7 @@ def main():
 import json
 class H(BaseHTTPRequestHandler):
  def do_GET(self):
-  body=json.dumps({'path':self.path,'host':self.headers.get('Host'),'proto':self.headers.get('X-Forwarded-Proto')}).encode()
+  body=json.dumps({'path':self.path,'host':self.headers.get('Host'),'proto':self.headers.get('X-Forwarded-Proto'),'desde':self.headers.get('X-Forwarded-For')}).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
 HTTPServer(('0.0.0.0',8000),H).serve_forever()
 '''
@@ -57,7 +57,7 @@ HTTPServer(('0.0.0.0',8000),H).serve_forever()
                    '-v', str(conf) + ':/etc/caddy/Caddyfile:ro', CADDY)
             def get(path):
                 probe = '''import urllib.request,json,sys,urllib.error
-r=urllib.request.Request(sys.argv[1],headers={'Host':'ppm.test:8080'})
+r=urllib.request.Request(sys.argv[1],headers={'Host':'ppm.test:8080','X-Forwarded-For':'203.0.113.9'})
 try:
  with urllib.request.urlopen(r,timeout=5) as f: print(json.dumps({'status':f.status,'headers':dict(f.headers),'body':f.read().decode()}))
 except urllib.error.HTTPError as f: print(json.dumps({'status':f.code,'headers':dict(f.headers),'body':f.read().decode()}))
@@ -84,6 +84,9 @@ except urllib.error.HTTPError as f: print(json.dumps({'status':f.code,'headers':
             assert get(asset)['status'] == 200
             assert 'immutable' in get(asset)['headers'].get('Cache-Control', '')
             api_response = json.loads(get('/api/health?prueba=1')['body'])
+            # El límite de intentos cuenta por conexión: Caddy pone la verdadera y borra la que invente el navegador
+            desde = api_response.pop('desde')
+            assert desde and '203.0.113.9' not in desde and ',' not in desde, desde
             assert api_response == {'path': '/health?prueba=1', 'host': 'ppm.test:8080', 'proto': 'http'}, api_response
             # El portero OAuth (Claude en PPM) va a la API sin quitarle nada a la ruta
             well_known = json.loads(get('/.well-known/oauth-protected-resource/api/mcp')['body'])
