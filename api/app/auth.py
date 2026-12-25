@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 
-from app import filestore, google
+from app import attempts, filestore, google
 from app.config import get_settings
 from app.db import anon_transaction, one, one_as, row_as, scalar, user_transaction
 from app.errors import PPMError
@@ -39,7 +39,9 @@ def _open_session(conn: psycopg.Connection, user_id: int, user_agent: str | None
     return NewSession(user_id, token)
 
 
-def signup(name: str, email: str, password: str, user_agent: str | None = None) -> NewSession:
+def signup(name: str, email: str, password: str, user_agent: str | None = None,
+           address: str | None = None) -> NewSession:
+    attempts.take_signup(address)
     with anon_transaction() as conn:
         try:
             with conn.transaction():
@@ -50,13 +52,16 @@ def signup(name: str, email: str, password: str, user_agent: str | None = None) 
         return _open_session(conn, user_id, user_agent)
 
 
-def login(email: str, password: str, user_agent: str | None = None) -> NewSession:
+def login(email: str, password: str, user_agent: str | None = None, address: str | None = None) -> NewSession:
+    attempts.take_login(email, address)   # antes de mirar la contraseña, exista o no la cuenta
     with anon_transaction() as conn:
         row = conn.execute("SELECT user_id, password_hash FROM auth_login_lookup(%s)", (email,)).fetchone()
         user_id, password_hash = row if row else (None, None)
         if not verify_password(password_hash, password) or user_id is None:   # tarda lo mismo si el correo no existe
             raise BadCredentials(401, "Correo o contraseña incorrectos")
-        return _open_session(conn, user_id, user_agent)
+        session = _open_session(conn, user_id, user_agent)
+    attempts.clear_login(email, address)
+    return session
 
 
 def session_user(token: str) -> int | None:
@@ -87,6 +92,7 @@ def change_password(user_id: int, current_token: str, current: str | None, new: 
 
 def request_password_reset(email: str) -> Mail | None:
     """Prepara el correo con el enlace, o None si el correo no tiene cuenta."""
+    attempts.take_reset(email)
     s = get_settings()
     token, digest = new_token()
     expires = datetime.now(UTC) + timedelta(minutes=s.reset_minutes)
@@ -193,8 +199,13 @@ def google_pending(token: str) -> Pending | None:
                       (token_hash(token),))
 
 
-def google_pending_confirm(token: str, password: str, user_agent: str | None = None) -> NewSession:
+def google_pending_confirm(token: str, password: str, user_agent: str | None = None,
+                           address: str | None = None) -> NewSession:
     """Une la cuenta de Google pendiente con la contraseña de la cuenta de PPM, y entra."""
+    pending = google_pending(token)
+    if pending is None:
+        raise PendingExpired
+    attempts.take_login(pending.email, address)   # es la misma contraseña que en Entrar: la misma cuenta de fallos
     with anon_transaction() as conn:
         row = conn.execute("SELECT user_id, password_hash FROM auth_oauth_pending(%s)", (token_hash(token),)).fetchone()
         if row is None:
@@ -209,7 +220,9 @@ def google_pending_confirm(token: str, password: str, user_agent: str | None = N
             raise GoogleInUse from None
         if user_id is None:
             raise PendingExpired
-        return _open_session(conn, user_id, user_agent)
+        session = _open_session(conn, user_id, user_agent)
+    attempts.clear_login(pending.email, address)
+    return session
 
 
 def google_link(user_id: int, who: google.Identity) -> None:
