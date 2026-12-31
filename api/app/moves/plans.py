@@ -38,6 +38,7 @@ def _installments(conn: psycopg.Connection, m: MoveInput, move_id: int) -> None:
     acc = _accounts(conn, [m.account_id]).get(m.account_id) if m.account_id is not None else None
     if m.kind not in ("expense", "lend") or m.paid_by_partner_id is not None or acc is None or not acc.card:
         raise AccountError(400, "En cuotas va solo un gasto o un préstamo con tarjeta")
+    _parts(m, _installment_total(m))      # que ninguna cuota quede en cero, antes de que lo diga la base
     expense = m.splits[0].category_id if m.kind == "expense" else None
     plan = scalar(conn, "SELECT create_installment_plan(%s, %s, %s, %s, %s)",
                         (move_id, m.installments, m.installment_amount, m.amount, expense))
