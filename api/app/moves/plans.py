@@ -63,18 +63,22 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
     head = conn.execute("""
         SELECT p.id, p.card_account_id, trim(c.name), p.n_installments, p.principal,
                card_last_closing(p.card_account_id, user_today()), p.installment_amount, p.price, a.name,
-               p.prior_installments
+               p.prior_installments, p.expense_account_id IS NOT NULL
           FROM account_installment_plan p JOIN res_currency c ON c.id = p.currency_id
           LEFT JOIN account_account a ON a.id = p.expense_account_id
          WHERE p.move_id = %s""", (move_id,)).fetchone()
     if head is None:
         return None
-    plan_id, card, cur, n, principal, last, each, price, category, prior = head
+    plan_id, card, cur, n, principal, last, each, price, category, prior, mine = head
     # De antes de PPM, cada cuota con su número real: la de adentro más las facturadas antes (0048)
-    lines = [PlanLine(seq + prior, closing, amount, closing <= last, interest, prepaid=prepaid)
-             for seq, closing, amount, interest, prepaid in
-             conn.execute("SELECT sequence, closing_date, principal, interest, prepaid FROM account_installment_plan_line"
-                          " WHERE plan_id = %s ORDER BY sequence", (plan_id,))]
+    lines = [PlanLine(seq + prior, closing, amount, closing <= last, interest, prepaid=prepaid, saved=saved)
+             for seq, closing, amount, interest, prepaid, saved in conn.execute("""
+                 SELECT pl.sequence, pl.closing_date, pl.principal, pl.interest, pl.prepaid,
+                        coalesce((SELECT sum((j->>'interest')::numeric)
+                                    FROM account_installment_prepayment x, jsonb_array_elements(x.lines) j
+                                   WHERE x.plan_id = pl.plan_id AND x.applied AND x.interest > 0
+                                     AND (j->>'sequence')::int = pl.sequence), 0)::numeric(14,2)
+                   FROM account_installment_plan_line pl WHERE pl.plan_id = %s ORDER BY pl.sequence""", (plan_id,))]
     canceled = None
     row = conn.execute("""
         SELECT p.cancel_kind, m.date, m.id, p.canceled_lines, p.cancel_payment_move_id,
@@ -95,9 +99,10 @@ def _plan_detail(conn: psycopg.Connection, move_id: int) -> PlanDetail | None:
     # Lo que falta: lo que el banco aún va a facturar (sin lo pagado por adelantado)
     remaining = sum((x.principal - x.prepaid for x in lines if not x.billed and not x.canceled), ZERO)
     prepayments = _prepayments(conn, plan_id)
-    can = canceled is None and remaining > 0 and _no_interest(principal, price, lines)
+    free = _no_interest(principal, price, lines)
+    can = canceled is None and remaining > 0 and (free or mine)
     return PlanDetail(card, cur, n + prior, principal, remaining, lines, each, plan_id, price, category, canceled, prior,
-                      prepayments, can)
+                      prepayments, can, not free)
 
 
 def _no_interest(principal: Decimal, price: Decimal | None, lines: list[PlanLine]) -> bool:
@@ -109,16 +114,18 @@ def _prepayments(conn: psycopg.Connection, plan_id: int) -> list[PlanPrepayment]
     return rows_as(conn, PlanPrepayment, """
         SELECT x.move_id, m.date, x.amount, x.mode,
                (SELECT a.name FROM account_move_line l JOIN account_account a ON a.id = l.account_id
-                 WHERE l.move_id = m.id AND l.credit > 0 ORDER BY l.id LIMIT 1) AS account
+                 WHERE l.move_id = m.id AND l.credit > 0 ORDER BY l.id LIMIT 1) AS account,
+               x.interest, m.state = 'draft' AS pending
           FROM account_installment_prepayment x JOIN account_move m ON m.id = x.move_id
          WHERE x.plan_id = %s ORDER BY m.date DESC, x.id DESC""", (plan_id,))
 
 
 def _prepaid_plan_of(conn: psycopg.Connection, move_id: int) -> CancelOf | None:
-    """Si el movimiento es un pago dirigido: la compra en cuotas (su id y su nota)."""
+    """Si el movimiento es un pago dirigido, o el interés que no se cobra por él: la compra (su id y su nota)."""
     return row_as(conn, CancelOf, "SELECT m.id AS move_id, m.ref FROM account_installment_prepayment x"
                                   " JOIN account_installment_plan p ON p.id = x.plan_id"
-                                  " JOIN account_move m ON m.id = p.move_id WHERE x.move_id = %s", (move_id,))
+                                  " JOIN account_move m ON m.id = p.move_id"
+                                  " WHERE %s IN (x.move_id, x.interest_move_id)", (move_id,))
 
 
 def _canceled_plan_of(conn: psycopg.Connection, move_id: int) -> CancelOf | None:

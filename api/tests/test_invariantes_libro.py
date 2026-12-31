@@ -297,8 +297,9 @@ class Libro(RuleBasedStateMachine):
         cuerpo = {"kind": "custody_out", "account_id": acc, "partner_id": p, "amount": str(monto), "date": fecha}
         return multiple(*antes, self.registrar(cuerpo, junto(self.dinero(acc, -monto), Counter({("guardo", p): -monto}))))
 
-    @rule(target=movs, monto=montos, cuotas=st.one_of(st.none(), st.integers(2, 12)), fecha=fechas)
-    def compra_con_tarjeta(self, monto, cuotas, fecha):
+    @rule(target=movs, monto=montos, cuotas=st.one_of(st.none(), st.integers(2, 12)), fecha=fechas,
+          interes=st.one_of(st.none(), st.decimals(min_value=Decimal("0.01"), max_value=Decimal("40"), places=2)))
+    def compra_con_tarjeta(self, monto, cuotas, fecha, interes):
         cuerpo = {"kind": "expense", "account_id": self.tarjeta, "amount": str(monto), "date": fecha,
                   "splits": [{"category_id": self.cat[3], "amount": str(monto)}]}
         if cuotas:
@@ -309,7 +310,45 @@ class Libro(RuleBasedStateMachine):
                 assert (r.status_code, r.json()["detail"]) == (400, "Es muy poco para pagarlo en tantas cuotas")
                 assert self.foto() == antes, "una compra en cuotas rechazada cambió algo"
                 return None
+            if interes is not None:       # la cuota del banco: debes todas, con su interés
+                cuota = redondo(monto / cuotas) + interes
+                cuerpo["installment_amount"] = str(cuota)
+                return self.registrar(cuerpo, Counter({("tarjeta",): cuota * cuotas}))
         return self.registrar(cuerpo, Counter({("tarjeta",): monto}))
+
+    @rule(target=movs, mid=movs, cuenta=st.integers(0, 2), parte=st.integers(1, 100), ahorro=st.integers(0, 100),
+          modo=st.sampled_from(["next", "fewer", "smaller"]))
+    def pago_dirigido_a_las_cuotas(self, mid, cuenta, parte, ahorro, modo):
+        """Pagas una parte de lo que falta; con interés, el banco además deja de cobrar algo. La tarjeta
+        baja por las dos cosas y tu cuenta, solo por lo que pagaste."""
+        m = self.vivos.get(mid) if mid is not None else None
+        if m is None or "installments" not in m["cuerpo"]:
+            return None
+        plan = self.ok(self.c.get(f"/moves/{mid}"), f"ver {mid}")["plan"]
+        if not plan["can_prepay"]:
+            return None
+        falta, acc = Decimal(plan["remaining"]), self.soles[cuenta]
+        monto = max(Decimal("0.01"), redondo(falta * parte / 100))
+        cuerpo = {"amount": str(monto), "account_id": acc, "mode": modo, "date": HOY.isoformat()}
+        menos = CERO
+        if plan["has_interest"] and modo != "next":
+            sobra = sum((Decimal(x["principal"]) for x in plan["lines"]), CERO) - Decimal(plan["price"])
+            menos = redondo(min(sobra, falta - monto) * ahorro / 100)
+            cuerpo["remaining"] = str(falta - monto - menos)
+        antes = self.foto()
+        r = self.c.post(f"/plans/{plan['plan_id']}/prepay", json=cuerpo)
+        if r.status_code == 400:
+            assert r.json()["detail"] == "Es muy poco para repartirlo entre tantas cuotas", r.text
+            assert self.foto() == antes, "un pago dirigido rechazado cambió algo"
+            return None
+        despues = self.ok(r, f"pago dirigido {cuerpo}")["plan"]
+        assert Decimal(despues["remaining"]) == falta - monto - menos
+        conocidos = {x["move_id"] for x in plan["prepayments"]}
+        (nuevo,) = (x["move_id"] for x in despues["prepayments"] if x["move_id"] not in conocidos)
+        self.orden += 1
+        self.vivos[nuevo] = {"cuerpo": {"kind": "prepay", "compra": mid}, "por_confirmar": False, "orden": self.orden,
+                             "efecto": junto(self.dinero(acc, -monto), Counter({("tarjeta",): -(monto + menos)}))}
+        return nuevo
 
     @rule(target=movs, cuenta=st.integers(0, 2), monto=montos, fecha=fechas)
     def pagar_la_tarjeta(self, cuenta, monto, fecha):
@@ -375,6 +414,9 @@ class Libro(RuleBasedStateMachine):
         r = self.c.delete(f"/moves/{mid}")
         if r.status_code == 204:
             del self.vivos[mid]
+            # Una compra en cuotas se lleva sus pagos dirigidos
+            for pago in [k for k, m in self.vivos.items() if m["cuerpo"].get("compra") == mid]:
+                del self.vivos[pago]
         else:   # PPM puede negarse (por ejemplo, si borrarlo deja una deuda sin sentido), pero sin dejar rastro
             self.rechazado(r, f"borrar {self.vivos[mid]['cuerpo']}")
             assert self.foto() == antes, "un borrado rechazado cambió algo"
@@ -500,5 +542,27 @@ def test_historia_fija_borrar_la_deuda_mas_antigua_ya_cobrada(reloj):
         libro.pagarle_lo_que_debo(1, 0, 0.5, "2026-05-20")
         libro.devolverle_su_plata(2, 0, 0.5, "2026-05-21")
         libro.las_reglas()
+    finally:
+        libro.teardown()
+
+
+@pytest.mark.parametrize("modo", ["next", "fewer", "smaller"])
+def test_historia_fija_dos_pagos_dirigidos_con_interes(reloj, modo):
+    """El azar pocas veces encadena dos: una compra con interés, dos pagos dirigidos, se deshace el
+    primero y después se borra la compra, que se lleva el segundo."""
+    libro = Libro()
+    try:
+        compra = libro.compra_con_tarjeta(Decimal("1000.00"), 12, "2026-05-10", Decimal("7.35"))
+        libro.las_reglas()
+        primero = libro.pago_dirigido_a_las_cuotas(compra, 1, 30, 60, modo)
+        libro.las_reglas()
+        segundo = libro.pago_dirigido_a_las_cuotas(compra, 0, 20, 100, modo)
+        libro.las_reglas()
+        assert primero in libro.vivos and segundo in libro.vivos
+        libro.borrar(primero)
+        libro.las_reglas()
+        libro.borrar(compra)
+        libro.las_reglas()
+        assert segundo not in libro.vivos
     finally:
         libro.teardown()

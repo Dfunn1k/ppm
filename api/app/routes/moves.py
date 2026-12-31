@@ -195,6 +195,7 @@ class PlanLineOut(BaseModel):
     interest: Decimal | None             # del estado de cuenta; None = sin dato
     canceled: bool = False               # salió del calendario al cancelar las cuotas que faltaban
     prepaid: Decimal = Decimal(0)        # lo que ya le pagaste al banco por adelantado (pago dirigido)
+    saved: Decimal = Decimal(0)          # el interés que por eso ya no se cobra: `principal` ya no lo trae
 
 
 class PlanPrepaymentOut(BaseModel):
@@ -203,6 +204,8 @@ class PlanPrepaymentOut(BaseModel):
     amount: Decimal
     mode: Literal["next", "fewer", "smaller"]   # adelanta las próximas | menos cuotas | cuotas más chicas
     account: str                         # de qué cuenta salió
+    interest: Decimal = Decimal("0.00")  # lo que el banco ya no cobra por pagar antes
+    pending: bool = False                # por confirmar: todavía no tacha las cuotas
 
 
 class PlanCancelOut(BaseModel):
@@ -233,7 +236,8 @@ class PlanOut(BaseModel):
     canceled: PlanCancelOut | None = None
     prior: int = 0                       # de antes de PPM: cuántas cuotas se facturaron antes (ya en n_installments)
     prepayments: list[PlanPrepaymentOut] = []   # pagos dirigidos, del más nuevo al más viejo
-    can_prepay: bool = False             # se le puede hacer un pago dirigido: sin interés y con cuotas por facturar
+    can_prepay: bool = False             # se le puede hacer un pago dirigido: con cuotas por facturar; prestada, solo sin interés
+    has_interest: bool = False           # al pagar antes, el banco cobra menos: se pide lo que falta
 
 
 class DeferralPartOut(BaseModel):
@@ -430,11 +434,13 @@ class PrepayPlanIn(BaseModel):
     account_id: int                        # de qué cuenta
     mode: Literal["next", "fewer", "smaller"]   # cómo lo aplicó el banco
     date: dt.date | None = None            # None = hoy
+    remaining: Amount | None = None        # con interés y sin adelantar las próximas: lo que falta según el banco
 
 
 @router.post("/plans/{plan_id}/prepay", summary="Pago dirigido a las cuotas: un pago a la tarjeta para esta compra")
 def prepay_plan(plan_id: int, body: PrepayPlanIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
-    purchase = moves.prepay_plan(session.user_id, plan_id, body.amount, body.date, body.account_id, body.mode)
+    purchase, _ = moves.prepay_plan(session.user_id, plan_id, body.amount, body.date, body.account_id, body.mode,
+                                    body.remaining)
     return _detail(session.user_id, purchase)
 
 

@@ -8255,6 +8255,11 @@
             "title": "Principal",
             "type": "string"
           },
+          "saved": {
+            "default": "0",
+            "title": "Saved",
+            "type": "string"
+          },
           "sequence": {
             "title": "Sequence",
             "type": "integer"
@@ -8305,6 +8310,11 @@
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "has_interest": {
+            "default": false,
+            "title": "Has Interest",
+            "type": "boolean"
           },
           "installment_amount": {
             "anyOf": [
@@ -8402,6 +8412,11 @@
             "title": "Date",
             "type": "string"
           },
+          "interest": {
+            "default": "0.00",
+            "title": "Interest",
+            "type": "string"
+          },
           "mode": {
             "enum": [
               "next",
@@ -8414,6 +8429,11 @@
           "move_id": {
             "title": "Move Id",
             "type": "integer"
+          },
+          "pending": {
+            "default": false,
+            "title": "Pending",
+            "type": "boolean"
           }
         },
         "required": [
@@ -8542,6 +8562,21 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
           }
         },
         "required": [

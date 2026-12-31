@@ -165,6 +165,7 @@ class PlanLine:
     interest: Decimal | None = None  # del «Detalle plan cuotas» del estado de cuenta; None = sin dato
     canceled: bool = False       # salió del calendario al cancelar las cuotas que faltaban
     prepaid: Decimal = Decimal(0)    # lo que ya le pagaste al banco por adelantado (pago dirigido)
+    saved: Decimal = Decimal(0)      # el interés que por eso ya no se cobra: `principal` ya no lo trae
 
 
 @dataclass(frozen=True)
@@ -175,6 +176,8 @@ class PlanPrepayment:
     amount: Decimal              # en la moneda de la compra
     mode: str                    # 'next' adelanta las próximas | 'fewer' menos cuotas | 'smaller' cuotas más chicas
     account: str                 # de qué cuenta salió
+    interest: Decimal = Decimal(0)   # lo que el banco ya no cobra por pagar antes
+    pending: bool = False        # por confirmar: todavía no tacha las cuotas
 
 
 @dataclass(frozen=True)
@@ -209,7 +212,8 @@ class PlanDetail:
     canceled: PlanCancel | None = None          # las cuotas que faltaban, canceladas
     prior: int = 0                              # de antes de PPM: cuántas se facturaron antes (ya en n_installments)
     prepayments: list[PlanPrepayment] = field(default_factory=list)   # pagos dirigidos, del más nuevo al más viejo
-    can_prepay: bool = False                    # sin interés, sin cancelar y con cuotas por facturar
+    can_prepay: bool = False                    # sin cancelar y con cuotas por facturar; prestada, solo sin interés
+    has_interest: bool = False                  # las cuotas suman más que el precio: al pagar antes, el banco cobra menos
 
 
 @dataclass(frozen=True)
