@@ -126,7 +126,8 @@ class Libro(RuleBasedStateMachine):
         self.vivos: dict[int, dict] = {}       # id → {cuerpo, efecto, por_confirmar, orden}
         self.orden = 0
         # Lo que se pagó (o cobró) con cada persona, por fecha, y si después llegó una deuda con fecha
-        # anterior: ahí el pago no se vuelve a repartir (ver lo_abierto_suma_la_deuda)
+        # anterior (al pago, o a la deuda que ya estaba a medias): ahí el pago no se vuelve a repartir
+        # (ver lo_abierto_suma_la_deuda)
         self.ultimo_pago: dict[tuple, str] = {}
         self.desordenado: set[tuple] = set()
         self.foto_inicial = self.foto()
@@ -147,7 +148,16 @@ class Libro(RuleBasedStateMachine):
     def rechazado(self, r, que: str) -> None:
         assert 400 <= r.status_code < 500, f"{que}: tenía que rechazarse y dio {r.status_code} {r.text}"
 
+    def mas_antigua_que_la_empezada(self, lado: tuple, fecha: str) -> bool:
+        """Si ya hay una deuda pagada a medias con una fecha posterior: el próximo pago va a la nueva."""
+        clave, p = lado
+        items = self.c.get(f"/partners/{p}").json()["owes_me" if clave == "cobrar" else "i_owe"]
+        return any(i["date"] > fecha and CERO < Decimal(i["open"]) < Decimal(i["amount"]) for i in items)
+
     def registrar(self, cuerpo: dict, efecto: Counter):
+        for (clave, *quien), v in efecto.items():
+            if clave in ("cobrar", "pagar") and v > 0 and self.mas_antigua_que_la_empezada((clave, *quien), cuerpo["date"]):
+                self.desordenado.add((clave, *quien))
         r = self.c.post("/moves", json=cuerpo)
         mid = self.ok(r, f"registrar {cuerpo}")["summary"]["id"]
         for (clave, *quien), v in efecto.items():
@@ -492,7 +502,7 @@ class Libro(RuleBasedStateMachine):
         deuda queda pagada a medias (el cuaderno de fiados: «pagó 60, faltan 40»).
 
         No se exige que la de a medias sea la más antigua, ni que haya una sola si después de un pago se
-        registró una deuda con fecha anterior: ese pago no se vuelve a repartir y el siguiente va a la
+        registró una deuda con fecha anterior (al pago, o a la que ya estaba a medias): ese pago no se vuelve a repartir y el siguiente va a la
         antigua, así que quedan dos a medias (lo encontró esta prueba el 13-dic; queda anotado en
         docs/modelo-contable.md para decidirlo al ordenar el backend)."""
         esperado = self.esperado()
@@ -564,5 +574,21 @@ def test_historia_fija_dos_pagos_dirigidos_con_interes(reloj, modo):
         libro.borrar(compra)
         libro.las_reglas()
         assert segundo not in libro.vivos
+    finally:
+        libro.teardown()
+
+
+def test_historia_fija_un_prestamo_mas_antiguo_que_el_que_ya_se_empezo_a_pagar(reloj):
+    """Lo encontró el azar el 31-dic: el cobro lleva una fecha anterior al préstamo que paga, y después
+    llega otro préstamo de ese mismo día. El siguiente cobro va al más antiguo y quedan dos a medias."""
+    libro = Libro()
+    try:
+        libro.prestar(1, 0, Decimal("3.34"), "2026-06-15")
+        libro.cobrar_lo_que_debe(1, 1, 0.8747654862783111, "2026-01-05")
+        libro.las_reglas()
+        libro.prestar(1, 1, Decimal("225.40"), "2026-01-05")
+        libro.las_reglas()
+        libro.cobrar_lo_que_debe(1, 1, 0.671753620921835, "2026-01-05")
+        libro.las_reglas()
     finally:
         libro.teardown()
