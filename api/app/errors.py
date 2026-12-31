@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 
 class PPMError(Exception):
-    """Un pedido que no se puede cumplir. `status` dice por qué (400, 401, 404, 409, 410 o 502) y el
+    """Un pedido que no se puede cumplir. `status` dice por qué (400, 401, 404, 409, 410, 429 o 502) y el
     mensaje es para la persona."""
 
     def __init__(self, status: int, message: str) -> None:

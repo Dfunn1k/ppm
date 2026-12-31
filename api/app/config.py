@@ -16,6 +16,10 @@ class Settings:
     cookie_secure: bool         # true en producción (solo HTTPS)
     session_days: int           # cuánto dura una sesión
     reset_minutes: int          # cuánto dura el enlace para recuperar la contraseña
+    login_max_attempts: int     # fallos con un mismo correo desde una conexión; 0 = sin límite
+    login_wait_minutes: int     # cuánto se espera al llegar al tope
+    reset_max_per_hour: int     # enlaces para recuperar la contraseña, por correo; 0 = sin límite
+    signup_max_per_hour: int    # cuentas nuevas desde una misma conexión; 0 = sin límite
     smtp_host: str
     smtp_port: int
     smtp_user: str | None
@@ -41,6 +45,10 @@ def get_settings() -> Settings:
         cookie_secure=_bool("COOKIE_SECURE", False),
         session_days=int(os.environ.get("SESSION_DAYS", "30")),
         reset_minutes=int(os.environ.get("RESET_MINUTES", "60")),
+        login_max_attempts=int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5")),
+        login_wait_minutes=int(os.environ.get("LOGIN_WAIT_MINUTES", "15")),
+        reset_max_per_hour=int(os.environ.get("RESET_MAX_PER_HOUR", "3")),
+        signup_max_per_hour=int(os.environ.get("SIGNUP_MAX_PER_HOUR", "5")),
         smtp_host=os.environ.get("SMTP_HOST", "localhost"),
         smtp_port=int(os.environ.get("SMTP_PORT", "1025")),
         smtp_user=os.environ.get("SMTP_USER") or None,
