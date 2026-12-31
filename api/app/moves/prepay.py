@@ -1,10 +1,14 @@
 """El pago dirigido a las cuotas (como «Dirigir Pago» del BCP): un pago a la tarjeta que se le dice al
-banco para qué compra en cuotas fue. Solo en compras sin interés, tuyas o prestadas.
+banco para qué compra en cuotas fue. En compras tuyas, con o sin interés, y en prestadas sin interés.
 
 El cronograma de la compra no cambia (cuándo cuenta cada cuota como gasto o cuándo vence lo que te
 debe la otra persona): cada cuota guarda aparte lo que ya le pagaste al banco (`prepaid`), y lo que
 falta facturar en la tarjeta lo resta. Como tachar con lápiz en el cuaderno de letras lo que ya
-pagaste, sin arrancar ninguna hoja. Borrar el pago lo deshace (0054)."""
+pagaste, sin arrancar ninguna hoja. Borrar el pago lo deshace (0054).
+
+Con interés, pagar antes hace que el banco cobre menos: se escribe lo que falta según el banco y la
+diferencia es interés que ya no llega, que sale de las cuotas que faltan (0056). PPM no lo calcula.
+Por confirmar (lo anota Claude), el pago lleva apuntado qué tacharía; se tacha al confirmarlo."""
 
 import datetime as dt
 from decimal import ROUND_DOWN, Decimal
@@ -75,21 +79,61 @@ def _level(values: list[Decimal], amount: Decimal) -> Decimal:
     return ZERO
 
 
+def split_with_interest(open_: list[tuple[int, Decimal]], amount: Decimal, saved: Decimal,
+                        mode: str) -> list[tuple[int, Decimal, Decimal]]:
+    """Lo que baja cada cuota, partido en lo pagado y el interés que ya no se cobra: (número, pagado,
+    interés). El interés va en proporción a lo que baja cada una; en todas queda al menos un céntimo
+    pagado, para que ninguna cuota desaparezca del calendario."""
+    cuts = split_prepayment(open_, amount + saved, mode)
+    total = amount + saved
+    parts = [(seq, cut, min(cut - CENT, (cut * saved / total).quantize(CENT, rounding=ROUND_DOWN))) for seq, cut in cuts]
+    rest = saved - sum((i for *_, i in parts), ZERO)
+    out = []
+    for seq, cut, interest in reversed(parts):     # los céntimos del redondeo, desde la última
+        add = min(rest, cut - CENT - interest)
+        rest -= add
+        out.append((seq, cut - interest - add, interest + add))
+    if rest > 0:
+        raise AccountError(400, "Es muy poco para repartirlo entre tantas cuotas")
+    return sorted(out)
+
+
+def _saved(currency: str, left: Decimal, amount: Decimal, remaining: Decimal | None, mode: str,
+           with_interest: bool, room: Decimal) -> Decimal:
+    """El interés que el banco ya no cobra: lo que faltaba, menos lo pagado, menos lo que falta ahora
+    según el banco. Adelantar las próximas no lo cambia. `room`: cuánto puede bajar sin pagar menos
+    de lo que costó."""
+    after = left - amount
+    if not with_interest or mode == "next":
+        if remaining is not None and remaining != after:
+            raise AccountError(400, f"El interés no cambia: después de este pago faltan {fmt(currency, after)}")
+        return ZERO
+    if remaining is None:
+        raise AccountError(400, "Escribe lo que falta según el banco: al pagar antes te cobra menos interés")
+    if remaining > after:
+        raise AccountError(400, f"Lo que falta no puede pasar de {fmt(currency, after)}")
+    if after - remaining > room:
+        raise AccountError(400, "Así pagarías menos de lo que costó: revisa lo que falta según el banco")
+    return after - remaining
+
+
 def prepay_plan(user_id: int, plan_id: int, amount: Decimal, on: dt.date | None, account_id: int | None,
-                mode: str) -> int:
+                mode: str, remaining: Decimal | None = None, pending: bool = False,
+                app_id: int | None = None) -> tuple[int, int]:
     """Registrar un pago dirigido: el pago de la tarjeta desde tu cuenta y lo que tacha de cada cuota.
-    Devuelve la compra."""
+    `remaining`: lo que falta según el banco, si la compra tiene interés. `pending`: por confirmar, sin
+    tachar todavía. `app_id`: lo anota una app conectada. Devuelve (la compra, el pago)."""
     if mode not in MODES:
         raise AccountError(400, "Di cómo lo aplicó el banco")
     with user_transaction(user_id) as conn:
         row = conn.execute("""
             SELECT p.move_id, p.card_account_id, p.currency_id, trim(c.name), p.principal, p.price,
-                   p.cancel_move_id, m.state = 'posted', m.date, m.ref
+                   p.cancel_move_id, m.state = 'posted', m.date, m.ref, p.expense_account_id IS NOT NULL
               FROM account_installment_plan p JOIN res_currency c ON c.id = p.currency_id
               JOIN account_move m ON m.id = p.move_id WHERE p.id = %s""", (plan_id,)).fetchone()
         if row is None:
             raise AccountError(404, "No encontramos esa compra en cuotas")
-        purchase, card, currency_id, currency, principal, price, canceled, posted, bought, ref = row
+        purchase, card, currency_id, currency, principal, price, canceled, posted, bought, ref, mine = row
         if canceled is not None:
             raise AccountError(400, "Esas cuotas ya se cancelaron")
         if not posted:
@@ -104,32 +148,34 @@ def prepay_plan(user_id: int, plan_id: int, amount: Decimal, on: dt.date | None,
         lines = [PlanLine(seq, closing, p, closing <= last, interest, prepaid=prepaid) for seq, closing, p, interest, prepaid in
                  conn.execute("SELECT sequence, closing_date, principal, interest, prepaid"
                               "  FROM account_installment_plan_line WHERE plan_id = %s ORDER BY sequence", (plan_id,))]
-        if not _no_interest(principal, price, lines):
-            raise AccountError(400, "El pago dirigido es solo para compras sin interés")
+        with_interest = not _no_interest(principal, price, lines)
+        if with_interest and not mine:
+            raise AccountError(400, "En una compra que prestaste, el pago dirigido es solo sin interés")
         open_ = [(x.sequence, x.principal - x.prepaid) for x in lines if not x.billed and x.principal > x.prepaid]
         left = sum((x for _, x in open_), ZERO)
         if left == 0:
             raise AccountError(400, "No quedan cuotas por facturar")
         if amount > left:
             raise AccountError(400, f"No puede pasar de lo que falta facturar: {fmt(currency, left)}")
+        room = max(ZERO, sum((x.principal for x in lines), ZERO) - (price if price is not None else principal))
+        saved = _saved(currency, left, amount, remaining, mode, with_interest, room)
         accs = _accounts(conn, [account_id] if account_id is not None else [])
         money = _money_account(accs, account_id, "de donde pagaste")
         if money.currency_id != currency_id:
             raise AccountError(400, f"Elige una cuenta en la moneda de la compra ({currency})")
-        parts = split_prepayment(open_, amount, mode)
+        parts = split_with_interest(open_, amount, saved, mode)
         try:
             with conn.transaction():
                 pay = _create(conn, MoveInput("transfer", money.id, amount, when, f"Pago dirigido de {ref or 'la compra'}",
-                                              to_account_id=card, currency=currency))
-                for seq, cut in parts:
-                    conn.execute("UPDATE account_installment_plan_line SET prepaid = prepaid + %s"
-                                 " WHERE plan_id = %s AND sequence = %s", (cut, plan_id, seq))
-                conn.execute("""
-                    INSERT INTO account_installment_prepayment (plan_id, move_id, mode, amount, lines)
-                    VALUES (%s, %s, %s, %s, %s)""",
-                             (plan_id, pay, mode, amount,
-                              Jsonb([{"sequence": seq, "amount": str(cut)} for seq, cut in parts])))
+                                              pending=pending, to_account_id=card, currency=currency), app_id)
+                prepayment = scalar(conn, """
+                    INSERT INTO account_installment_prepayment (plan_id, move_id, mode, amount, interest, lines)
+                    VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+                                    (plan_id, pay, mode, amount, saved,
+                                     Jsonb([{"sequence": seq, "amount": str(paid), "interest": str(interest)}
+                                            for seq, paid, interest in parts])))
+                conn.execute("SELECT apply_installment_prepayment(%s)", (prepayment,))   # por confirmar: no hace nada
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
         except psycopg.Error as e:
             raise _translate(e) from None
-        return purchase
+        return purchase, pay

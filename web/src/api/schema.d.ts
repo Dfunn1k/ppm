@@ -4405,6 +4405,11 @@ export interface components {
              * @default 0
              */
             prepaid: string;
+            /**
+             * Saved
+             * @default 0
+             */
+            saved: string;
         };
         /** PlanOut */
         PlanOut: {
@@ -4444,6 +4449,11 @@ export interface components {
              * @default false
              */
             can_prepay: boolean;
+            /**
+             * Has Interest
+             * @default false
+             */
+            has_interest: boolean;
         };
         /** PlanPrepaymentOut */
         PlanPrepaymentOut: {
@@ -4463,6 +4473,16 @@ export interface components {
             mode: "next" | "fewer" | "smaller";
             /** Account */
             account: string;
+            /**
+             * Interest
+             * @default 0.00
+             */
+            interest: string;
+            /**
+             * Pending
+             * @default false
+             */
+            pending: boolean;
         };
         /** PlanRowOut */
         PlanRowOut: {
@@ -4502,6 +4522,8 @@ export interface components {
             mode: "next" | "fewer" | "smaller";
             /** Date */
             date?: string | null;
+            /** Remaining */
+            remaining?: number | string | null;
         };
         /** PreviewRowOut */
         PreviewRowOut: {

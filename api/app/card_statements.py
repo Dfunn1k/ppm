@@ -110,6 +110,8 @@ def line(conn: psycopg.Connection, card_id: int, limit_cur: str, last: dt.date, 
           JOIN res_currency c ON c.id = l.currency_id
           LEFT JOIN account_installment_plan p ON p.move_id = m.id
          WHERE l.account_id = %s
+           -- El interés que no se cobra por un pago dirigido: la línea nunca lo contó (va por el precio)
+           AND NOT EXISTS (SELECT 1 FROM account_installment_prepayment x WHERE x.interest_move_id = m.id)
          GROUP BY c.name""", (closing, card_id)).fetchall()
     for cur, amount in after:
         used += to_limit(cur, amount)

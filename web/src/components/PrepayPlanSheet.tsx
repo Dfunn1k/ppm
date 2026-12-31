@@ -2,15 +2,18 @@
 // que se le dice al banco para qué compra fue. Se pide lo que pagaste, la fecha, de qué cuenta y cómo lo
 // aplicó el banco; «Así quedan» muestra cada cuota que falta facturar como una barra antes de registrar.
 // El cronograma de la compra (y lo que te debe la otra persona) no cambia.
+// Con interés, pagar antes hace que el banco cobre menos: se pide lo que dice el banco (la cuota nueva, o
+// cuánto falta si quita cuotas) y se ve el interés que ya no llega. PPM no lo calcula.
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { type MoveDetail, useAccounts, useDeleteMove, useMe, usePrepayPlan } from "@/api/hooks";
 import { DateField } from "@/components/DateSheet";
 import { Sheet, SheetSelect } from "@/components/Sheet";
-import { ErrorAlert, Icon, PrimaryButton } from "@/components/ui";
+import { ErrorAlert, Icon, LineField, PrimaryButton, Status } from "@/components/ui";
 import { amountInput } from "@/lib/amountInput";
 import { shortDate, todayISO } from "@/lib/dates";
-import { decimalsOf, formatAmount, parseAmount, subtract, symbolOf } from "@/lib/money";
+import { add, decimalsOf, formatAmount, isNegative, multiply, parseAmount, subtract, symbolOf } from "@/lib/money";
 import { type PrepayMode, splitPrepayment } from "@/lib/prepay";
 
 type Plan = NonNullable<MoveDetail["plan"]>;
@@ -33,6 +36,7 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
   const [date, setDate] = useState(todayISO());
   const [accountId, setAccountId] = useState<string | null>(null);
   const [mode, setMode] = useState<PrepayMode>("next");
+  const [bank, setBank] = useState("");     // con interés: lo que dice el banco
   const [problem, setProblem] = useState<string | null>(null);
 
   const sources = (overview?.have ?? []).filter((a) => ["cash", "bank"].includes(a.kind) && a.currency === cur)
@@ -43,9 +47,15 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
   const open_ = plan.lines.filter((x) => !x.billed && !x.canceled && Number(x.principal) > Number(x.prepaid ?? "0"))
     .map((x) => ({ seq: x.sequence, month: shortDate(x.closing_date).split(" ").at(-1) ?? "", left: subtract(x.principal, x.prepaid ?? "0.00") }));
   const amount = parseAmount(typed, lang);
-  const cut = new Map(amount ? splitPrepayment(open_.map((x) => [x.seq, x.left]), amount, mode) : []);
   const top = Math.max(...open_.map((x) => Number(x.left)), 0.01);
-  const after = amount && cut.size ? subtract(plan.remaining, amount) : plan.remaining;
+  const plain = amount && Number(amount) <= Number(plan.remaining) ? subtract(plan.remaining, amount) : plan.remaining;
+  // Al adelantar las próximas el banco no recalcula: solo se pide en las otras dos
+  const asks = plan.has_interest && mode !== "next";
+  const said = asks ? parseAmount(bank, lang) : null;
+  const remaining = said && (mode === "smaller" ? multiply(said, String(open_.length)) : said);
+  const saved = remaining && !isNegative(subtract(plain, remaining)) ? subtract(plain, remaining) : "0.00";
+  const cut = new Map(amount ? splitPrepayment(open_.map((x) => [x.seq, x.left]), add(amount, saved), mode) : []);
+  const after = cut.size ? subtract(plain, saved) : plan.remaining;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +63,9 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
     if (!amount || Number(amount) <= 0) return setProblem("Escribe lo que pagaste");
     if (Number(amount) > Number(plan.remaining)) return setProblem(`No puede pasar de lo que falta facturar: ${money(plan.remaining)}`);
     if (!source) return setProblem(`No tienes una cuenta en ${cur} para pagar`);
-    prepay.mutate({ amount, date, account_id: Number(source), mode }, { onSuccess: onClose });
+    if (asks && !remaining) return setProblem(mode === "smaller" ? "Escribe la cuota nueva que dice el banco" : "Escribe cuánto falta según el banco");
+    if (remaining && isNegative(subtract(plain, remaining))) return setProblem(`Con ese pago no pueden faltar más de ${money(plain)}`);
+    prepay.mutate({ amount, date, account_id: Number(source), mode, remaining: remaining ?? undefined }, { onSuccess: onClose });
   };
 
   return (
@@ -79,7 +91,7 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
           {MODES.map(([value, label, hint]) => (
             <label key={value}
               className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 ${mode === value ? "border-2 border-primary" : "border border-border"}`}>
-              <input type="radio" name="modo" checked={mode === value} onChange={() => setMode(value)} className="size-5 accent-primary" />
+              <input type="radio" name="modo" checked={mode === value} onChange={() => { setMode(value); setBank(""); setProblem(null); }} className="size-5 accent-primary" />
               <span className="flex flex-1 flex-col">
                 <span className="font-semibold">{label}</span>
                 <span className="text-caption text-muted-foreground">{hint}</span>
@@ -87,6 +99,12 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
             </label>
           ))}
         </fieldset>
+
+        {asks && (
+          <LineField label={mode === "smaller" ? "La cuota nueva, según el banco" : "Lo que falta en total, según el banco"}
+            hint="Al pagar antes, el banco te cobra menos interés. El monto sale en su app."
+            {...amountInput(bank, (v) => { setBank(v); setProblem(null); }, { lang, decimals: decimalsOf(cur) })} placeholder="0.00" />
+        )}
 
         <section aria-label="Así quedan las cuotas" className="flex flex-col gap-2 rounded-lg bg-muted p-3.5">
           <span className="flex justify-between text-label text-muted-foreground tabular-nums">
@@ -109,6 +127,9 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
               );
             })}
           </ol>
+          {Number(saved) > 0 && cut.size > 0 && (
+            <span className="text-caption font-semibold text-income">Te ahorras {money(saved)} de interés.</span>
+          )}
           {plan.prepayments.length === 0 && plan.lines.some((x) => x.billed) && (
             <span className="text-caption text-muted-foreground">Las cuotas facturadas no cambian.</span>
           )}
@@ -137,12 +158,20 @@ export function PrepaymentNote({ p, currency, lang }: { p: Plan["prepayments"][n
         <span className="flex-1 font-semibold">Pago dirigido del {shortDate(p.date)}</span>
         <span className="font-semibold tabular-nums">{formatAmount(p.amount, symbolOf(currency), lang)}</span>
       </span>
-      <span className="text-caption text-muted-foreground">Desde {p.account}. {MODE_DONE[p.mode]}.</span>
+      {p.pending ? <Status icon="schedule" attention>Por confirmar: las cuotas cambian cuando lo confirmes</Status> : (
+        <span className="text-caption text-muted-foreground">
+          Desde {p.account}. {MODE_DONE[p.mode]}.{Number(p.interest) > 0 && ` Te ahorraste ${formatAmount(p.interest, symbolOf(currency), lang)} de interés.`}
+        </span>
+      )}
       {undo.error && <ErrorAlert>{undo.error.message}</ErrorAlert>}
-      <button type="button" disabled={undo.isPending} onClick={() => undo.mutate()}
-        className="mt-1 min-h-control self-start text-body-sm font-semibold underline">
-        Deshacer
-      </button>
+      {p.pending ? (
+        <Link to={`/movimientos/${p.move_id}`} className="mt-1 inline-flex min-h-control items-center self-start text-body-sm font-semibold underline">Ver el pago</Link>
+      ) : (
+        <button type="button" disabled={undo.isPending} onClick={() => undo.mutate()}
+          className="mt-1 min-h-control self-start text-body-sm font-semibold underline">
+          Deshacer
+        </button>
+      )}
     </div>
   );
 }

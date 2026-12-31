@@ -48,6 +48,7 @@
     "card_id": "account_account#74",
     "category": "Hogar",
     "currency": "PEN",
+    "has_interest": false,
     "installment_amount": null,
     "lines": [
       {
@@ -57,6 +58,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.83",
+        "saved": "0.00",
         "sequence": 1
       },
       {
@@ -66,6 +68,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.83",
+        "saved": "0.00",
         "sequence": 2
       },
       {
@@ -75,6 +78,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.83",
+        "saved": "0.00",
         "sequence": 3
       },
       {
@@ -84,6 +88,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.83",
+        "saved": "0.00",
         "sequence": 4
       },
       {
@@ -93,6 +98,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.83",
+        "saved": "0.00",
         "sequence": 5
       },
       {
@@ -102,6 +108,7 @@
         "interest": null,
         "prepaid": "0.00",
         "principal": "249.85",
+        "saved": "0.00",
         "sequence": 6
       }
     ],

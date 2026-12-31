@@ -68,3 +68,40 @@ test("pago dirigido a las cuotas de la cocina, y deshacerlo", async ({ page }) =
   have = (await (await page.request.get("/api/accounts")).json()).have as { name: string; balances: { amount: string }[] }[];
   expect(have.find((a) => a.name === "BCP")!.balances[0]!.amount).toBe("3000.00");
 });
+
+test("con interés se escribe la cuota nueva del banco y se ve lo que te ahorras", async ({ page }) => {
+  await readyUser(page);
+  const card = await page.request.post("/api/cards", {
+    data: { name: "Visa Qore", closing_day: CORTE_DIA, credit_limit: "5000", brand: "Visa", last4: "4917", to_pay: [] },
+  });
+  const cardId = (await card.json()).account.id as number;
+  const groups = (await (await page.request.get("/api/categories?kind=expense")).json()).groups as { children: { id: number }[] }[];
+  const r = await page.request.post("/api/moves", {
+    data: { kind: "expense", account_id: cardId, amount: "1000", date: lima(-1), ref: "Laptop", installments: 4, installment_amount: "280",
+            splits: [{ category_id: groups[0]!.children[0]!.id, amount: "1000" }] },
+  });
+  expect(r.status()).toBe(201);
+  await page.goto(`/movimientos/${(await r.json()).summary.id}`);
+  await page.getByRole("button", { name: "Pago dirigido a las cuotas" }).click();
+  const hoja = page.getByRole("dialog", { name: "Pago dirigido a las cuotas" });
+  await hoja.getByLabel("Lo que pagaste").fill("500");
+  // Adelantar las próximas no cambia el interés: no se pide nada más
+  await expect(hoja.getByLabel(/según el banco/)).toHaveCount(0);
+  await hoja.getByRole("radio", { name: /Cuotas más chicas/ }).check();
+  await hoja.getByRole("button", { name: "Registrar el pago" }).click();
+  await expect(hoja.getByRole("alert")).toHaveText(/Escribe la cuota nueva que dice el banco/);
+  await hoja.getByLabel("La cuota nueva, según el banco").fill("140");
+  await expect(hoja).toContainText("Faltan S/ 560.00");
+  await expect(hoja).toContainText("Te ahorras S/ 60.00 de interés.");
+  await expect(hoja.getByRole("alert")).toHaveCount(0);
+  await expect(hoja.getByRole("listitem", { name: /S\/ 140\.00/ })).toHaveCount(4);
+  await page.screenshot({ path: "test-results/pago-interes-hoja.png" });
+  await hoja.getByRole("button", { name: "Registrar el pago" }).click();
+
+  await expect(page.getByText("Quedan S/ 560.00")).toBeVisible();
+  await expect(page.getByText("S/ 280.00", { exact: true })).toHaveCount(4);     // lo que se iba a cobrar, tachado
+  await expect(page.getByText(/Te ahorraste S\/ 60\.00 de interés\./)).toBeVisible();
+  await page.screenshot({ path: "test-results/pago-interes-hecho.png", fullPage: true });
+  await page.getByRole("button", { name: "Deshacer", exact: true }).click();
+  await expect(page.getByText("Quedan S/ 1,120.00")).toBeVisible();
+});

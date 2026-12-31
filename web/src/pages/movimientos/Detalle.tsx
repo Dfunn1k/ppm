@@ -109,11 +109,11 @@ export function DetalleMovimiento() {
   const openingCard = s.kind === "opening" && !s.partner && !locked
     ? (accounts?.owe ?? []).find((a) => a.card && d.lines.some((l) => l.account_id === a.id))?.id : undefined;
   const editable = s.kind !== "offset" && s.kind !== "write_off" && (s.kind !== "opening" || !!s.partner) && !unclassified && !plan && !cancels
-    && !deferral && !of && !locked;
+    && !deferral && !of && !d.prepays && !locked;
   const canceled = plan?.canceled;
   // Solo una compra tuya (con su categoría) que aún tiene cuotas por facturar
   const cancelable = !!plan && transfer && !!plan.category && !canceled && Number(plan.remaining) > 0 && s.posted;   // aunque la compra esté en un mes cerrado: la cancelación va con su propia fecha
-  // Pago dirigido (Caso44): compras sin interés, tuyas o prestadas, con cuotas por facturar
+  // Pago dirigido (Caso44): compras tuyas, o prestadas sin interés, con cuotas por facturar
   const prepayable = !!plan?.can_prepay && s.posted;
   const prepays = d.prepays;
   // Saldo inicial con una persona: lo que ya había antes de PPM (te debía, o le debías)
@@ -186,7 +186,7 @@ export function DetalleMovimiento() {
       {prepays && (
         <Link to={`/movimientos/${prepays.move_id}`} className="mt-3 flex items-center gap-3 rounded-lg bg-muted py-2 pr-2 pl-4 hover:bg-accent">
           <Icon name="call_split" />
-          <span className="flex-1 text-body-sm">Pago dirigido a las cuotas de «{prepays.ref}». Para deshacerlo, bórralo.</span>
+          <span className="flex-1 text-body-sm">Pago dirigido a las cuotas de «{prepays.ref}». {s.posted ? "Para deshacerlo, bórralo." : "Las cuotas cambian cuando lo confirmes."}</span>
           <Icon name="chevron_right" size="md" className="text-muted-foreground" />
         </Link>
       )}
@@ -378,7 +378,7 @@ export function DetalleMovimiento() {
               {!x.billed && Number(x.prepaid ?? 0) > 0 && !paidAhead(x) ? (
                 // Pago dirigido: lo de antes tachado y lo que el banco aún cobra
                 <span className="flex w-24 flex-col items-end tabular-nums">
-                  <span className="text-caption-sm text-muted-foreground line-through">{formatAmount(x.principal, symbolOf(plan.currency), lang)}</span>
+                  <span className="text-caption-sm text-muted-foreground line-through">{formatAmount(add(x.principal, x.saved ?? "0"), symbolOf(plan.currency), lang)}</span>
                   <span className="font-medium">{formatAmount(subtract(x.principal, x.prepaid ?? "0"), symbolOf(plan.currency), lang)}</span>
                 </span>
               ) : !x.billed && paidAhead(x) ? null : (

@@ -35,7 +35,7 @@ from app.moves.common import (
 from app.moves.deferrals import _add_months, deferral_schedule
 from app.moves.models import Category, DeferralInput, ManualLine, MoveInput, MoveSummary, Split
 from app.moves.plans import _installment_total, _parts
-from app.moves.prepay import prepay_plan, split_prepayment
+from app.moves.prepay import prepay_plan, split_prepayment, split_with_interest
 from app.moves.read import detail, month, summaries
 from app.moves.reconciliation import _pairs, reconcile
 from app.moves.save import _create, create, delete, set_maturity, set_pending, set_with_partner, update
@@ -46,5 +46,5 @@ __all__ = [
     "_limit_message", "_pairs", "_partner", "_parts", "_round", "_state", "_use_currency", "_write",
     "cancel_deferral", "cancel_plan", "categories", "create", "create_category", "deferral_schedule",
     "delete", "detail", "fmt", "manual_accounts", "month", "owed", "prepay_plan", "reconcile", "set_maturity", "set_pending",
-    "set_with_partner", "split_prepayment", "summaries", "update",
+    "set_with_partner", "split_prepayment", "split_with_interest", "summaries", "update",
 ]

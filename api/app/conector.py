@@ -255,6 +255,32 @@ def anotar_movimiento(tipo: Tipo, cuenta_id: int, monto: Monto, fecha: Fecha = N
     return _detail(move_id)
 
 
+@server.tool(annotations=WRITE)
+def anotar_pago_dirigido(
+    compra_id: Annotated[int, Field(description="La compra en cuotas: su id de movimiento. En ver_movimiento, "
+                                                "plan.can_prepay dice si se puede y plan.has_interest si tiene interés")],
+    monto: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2, description="Lo que pagó, en la moneda de la compra")],
+    cuenta_id: Annotated[int, Field(description="De qué cuenta (efectivo o banco) salió")],
+    como: Annotated[Literal["next", "fewer", "smaller"], Field(
+        description="Cómo lo aplicó el banco: next adelanta las próximas, fewer menos cuotas, smaller cuotas más chicas")],
+    fecha: Fecha = None,
+    falta_segun_banco: Annotated[Decimal | None, Field(
+        ge=0, max_digits=14, decimal_places=2,
+        description="Solo si la compra tiene interés y no es next: lo que el banco aún va a cobrar en total después "
+                    "de este pago. Es dato del banco: pregúntalo, no lo calcules")] = None,
+) -> moves_routes.MoveDetailOut:
+    """Anota un pago a la tarjeta dirigido a las cuotas de una compra («Dirigir pago» del BCP). Queda «Por
+    confirmar»: las cuotas cambian recién cuando la persona lo confirma en PPM. No se corrige: bórralo y anótalo
+    de nuevo."""
+    who = _caller.get()
+    plan = _detail(compra_id).plan
+    if plan is None or plan.plan_id is None:
+        raise ToolError("Ese movimiento no es una compra en cuotas")
+    _, pay = _run(moves.prepay_plan, who.user_id, plan.plan_id, monto, fecha, cuenta_id, como, falta_segun_banco,
+                  True, who.client_id)
+    return _detail(pay)
+
+
 def _own(move_id: int) -> None:
     """Claude solo toca lo que anotó él y sigue por confirmar (respuesta 2 del boceto)."""
     who = _caller.get()

@@ -230,6 +230,8 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
          WHERE l.account_id = %(card)s
            AND NOT EXISTS (SELECT 1 FROM account_installment_plan p WHERE p.move_id = m.id)
            AND m.installment_plan_id IS NULL          -- el interés de una cuota va con su cuota
+           -- El interés que no se cobra por un pago dirigido no es un pago: ya se ve en cada cuota
+           AND NOT EXISTS (SELECT 1 FROM account_installment_prepayment x WHERE x.interest_move_id = m.id)
            AND m.date > %(oldest)s
          ORDER BY m.date DESC, m.id DESC""", {"card": card_id, "oldest": oldest}):
         items[closing].append(item)

@@ -98,6 +98,15 @@ def test_una_compra_con_tarjeta_es_un_gasto_del_mes(ana: Con):
         assert ana.c.get("/moves", params={"month": MES}).json()["expense_total"] == "35.50"
 
 
+def test_muy_poco_para_tantas_cuotas(ana: Con):
+    """S/ 0.50 en 11: diez de 0.05 y la última en cero. Se dice en español y no queda nada."""
+    card = ana.card()["account"]["id"]
+    r = ana.c.post("/moves", json={"kind": "expense", "account_id": card, "amount": "0.50", "date": HOY.isoformat(),
+                                   "installments": 11, "splits": [{"category_id": ana.cat["Hogar"], "amount": "0.50"}]})
+    assert r.status_code == 400 and r.json()["detail"] == "Es muy poco para pagarlo en tantas cuotas"
+    assert Decimal(ana.detail(card)["used"]) == 0
+
+
 def test_comprar_en_cuotas(ana: Con):
     card = ana.card()["account"]["id"]
     m = ana.buy(card, "1200.00", ANTES, installments=6, ref="Televisor")

@@ -7,7 +7,7 @@ import base64
 import hashlib
 import json
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -280,3 +280,41 @@ def test_claude_no_ve_el_libro_de_otra_persona(ana: Ana):
                           splits=[{"category_id": next(iter(beto.cat.values())), "amount": "99.00"}])["summary"]["id"]
     _, (r,) = mcp(llaves["access_token"], ("ver_movimiento", {"movimiento_id": ajeno}))
     assert r.is_error
+
+
+def test_claude_anota_un_pago_dirigido_y_las_cuotas_esperan_a_que_lo_confirmes(ana: Ana):
+    tarjeta = ana.c.post("/cards", json={"name": "Visa", "closing_day": (HOY - timedelta(days=3)).day,
+                                         "credit_limit": "5000"}).json()["account"]["id"]
+    ayer = (HOY - timedelta(days=1)).isoformat()
+    compra = ana.register(kind="expense", account_id=tarjeta, amount="1000.00", date=ayer, installments=4,
+                          installment_amount="280.00", ref="Laptop",
+                          splits=[{"category_id": ana.cat["Hogar"], "amount": "1000.00"}])
+    taxi = ana.register(kind="expense", account_id=ana.bcp, amount="10.00",
+                        splits=[{"category_id": ana.cat["Hogar"], "amount": "10.00"}])["summary"]["id"]
+    _, llaves = conectar(ana)
+    pago = {"compra_id": compra["summary"]["id"], "monto": "500.00", "cuenta_id": ana.bcp, "como": "smaller"}
+    tools, (sin_dato, no_es, anotado) = mcp(llaves["access_token"],
+                                            ("anotar_pago_dirigido", pago),
+                                            ("anotar_pago_dirigido", {**pago, "compra_id": taxi}),
+                                            ("anotar_pago_dirigido", {**pago, "falta_segun_banco": "560.00"}))
+    assert "anotar_pago_dirigido" in tools
+    assert sin_dato.is_error and "Escribe lo que falta según el banco" in sin_dato.content[0].text
+    assert no_es.is_error and "no es una compra en cuotas" in no_es.content[0].text
+    d = body(anotado)
+    assert d["summary"]["posted"] is False and d["summary"]["app"] == "Claude prueba"
+    assert d["prepays"] == {"move_id": compra["summary"]["id"], "ref": "Laptop"}
+
+    ver = lambda: ana.c.get(f"/moves/{compra['summary']['id']}").json()["plan"]   # noqa: E731 — un atajo de la prueba
+    assert ver()["remaining"] == "1120.00" and ana.balance(ana.bcp) == "990.00"
+    # No se corrige, pero Claude sí puede borrar lo suyo y anotarlo de nuevo
+    pid = d["summary"]["id"]
+    _, (corregir, borrar, otra) = mcp(llaves["access_token"],
+                                      ("corregir_movimiento", {"movimiento_id": pid, "tipo": "transfer", "cuenta_id": ana.bcp,
+                                                               "monto": "400.00", "a_cuenta_id": tarjeta}),
+                                      ("borrar_movimiento", {"movimiento_id": pid}),
+                                      ("anotar_pago_dirigido", {**pago, "falta_segun_banco": "560.00"}))
+    assert corregir.is_error and "Un pago dirigido no se edita" in corregir.content[0].text
+    assert body(borrar) == {"borrado": pid}
+    pid = body(otra)["summary"]["id"]
+    assert ana.c.post(f"/moves/{pid}/state", json={"pending": False}).status_code == 200
+    assert ver()["remaining"] == "560.00" and ana.balance(ana.bcp) == "490.00"
