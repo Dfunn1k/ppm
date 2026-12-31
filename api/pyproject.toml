@@ -1,8 +1,9 @@
 [project]
 name = "ppm-api"  # el paquete de la API dentro del repositorio ppm
-version = "0.75.1"
+version = "0.75.2"
 description = "PPM (pan para mayo): servidor de finanzas personales con partida doble"
 readme = "README.md"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",

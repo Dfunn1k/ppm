@@ -70,3 +70,11 @@ Para desplegar en un servidor, sigue [`DESPLIEGUE.md`](DESPLIEGUE.md). Usa `dock
 ## Cómo se trabaja
 
 Cada paso llega en una rama con su pull request. Se aprueba con merge cuando las pruebas están en verde.
+
+## Licencia
+
+PPM es software libre bajo la [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). Puedes usarlo, cambiarlo y compartirlo. Si cambias PPM y dejas que otras personas lo usen por internet, tienes que ofrecerles el código de tu versión.
+
+La licencia cubre el código, no las marcas: el nombre y el logo de PPM, y los de terceros (bancos, Google, Claude, ChatGPT), son de sus dueños. Las fuentes y las librerías conservan su propia licencia.
+
+Para avisar de un error o proponer algo, lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Los fallos de seguridad van en privado: [`SECURITY.md`](SECURITY.md).
