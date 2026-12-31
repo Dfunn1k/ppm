@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { NavHistory, ScrollMemory } from "./lib/history";
 import { ViewTransitions } from "./lib/transitions";
 
@@ -27,7 +28,7 @@ createRoot(document.getElementById("root")!).render(
         <ViewTransitions />
         <NavHistory />
         <ScrollMemory />
-        <App />
+        <ErrorBoundary><App /></ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
