@@ -5,6 +5,7 @@ import { type Me, useMe } from "./api/hooks";
 import { applyIconsOf } from "./lib/iconFont";
 import { setCurrencyFormats } from "./lib/money";
 import { AppNav } from "./components/AppNav";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Rail } from "./components/Rail";
 import { RegisterPanel } from "./components/RegisterPanel";
 import { Shortcuts } from "./components/Shortcuts";
@@ -119,7 +120,7 @@ function Shell() {
       {rail && <Rail />}
       {rail && <Shortcuts />}
       {rail && <ShortcutsHelp />}
-      <div className="md:pl-rail"><Outlet /></div>
+      <div className="md:pl-rail"><ErrorBoundary><Outlet /></ErrorBoundary></div>
     </>
   );
 }

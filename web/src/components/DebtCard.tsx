@@ -72,8 +72,9 @@ export function DebtCard({ item, lang, paid, selected, order, title, amount, det
       )}
       <DayTile date={item.date} old={old} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex items-start justify-between gap-3">
-          <span className="min-w-0 font-semibold">{title ?? item.ref}</span>
+        {/* Si el título y el monto no caben juntos (280 px), el monto baja a su línea en vez de taparlo */}
+        <span className="flex flex-wrap items-start justify-between gap-x-3">
+          <span className="min-w-0 flex-1 basis-28 font-semibold break-words">{title ?? item.ref}</span>
           <span className="font-display text-amount-xl font-extrabold whitespace-nowrap tabular-nums">{amount ?? money(item.open)}</span>
         </span>
         <span className={cn("text-caption", old ? "font-semibold text-attention" : "text-muted-foreground")}>{detail ?? debtAge(item.days)}</span>

@@ -6,6 +6,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { InPanel } from "@/lib/panel";
 import { useBack } from "@/lib/transitions";
 
+import { ErrorBoundary } from "./ErrorBoundary";
+
 export function RegisterPanel({ children, label = "Registrar" }: { children: ReactNode; label?: string }) {
   const back = useBack();
   const panel = useRef<HTMLDivElement>(null);
@@ -29,7 +31,7 @@ export function RegisterPanel({ children, label = "Registrar" }: { children: Rea
       <button type="button" aria-label="Cerrar" tabIndex={-1} onClick={() => close.current()} className="sheet-backdrop absolute inset-0 bg-overlay" />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
         className="register-panel pane absolute inset-y-0 right-0 w-120 max-w-full overflow-y-auto border-l border-border bg-background shadow-lg focus:outline-none">
-        <InPanel.Provider value>{children}</InPanel.Provider>
+        <InPanel.Provider value><ErrorBoundary>{children}</ErrorBoundary></InPanel.Provider>
       </div>
     </div>
   );
