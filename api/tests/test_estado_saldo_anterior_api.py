@@ -206,3 +206,24 @@ def test_el_lector_del_bcp_lee_el_saldo_anterior():
     p = card_pdf.parse_text(NOVIEMBRE)
     assert {c.currency: c.previous for c in p.currencies} == {"PEN": Decimal("1120.23"), "USD": Decimal("30.84")}
     assert card_pdf._balances(p)
+
+
+def test_el_signo_de_un_abono_no_lo_pasa_a_la_columna_de_los_dolares():
+    """El caso de Dany (Visa Qore, ciclo del 26/11/26 al 27/12/26): «1,533.97-» es un pago en soles que
+    termina justo en el límite de su columna. Contando el «-» caía en Dólares."""
+    titulos = "Tipo de".ljust(64) + " Soles  Dólares"           # «Soles» termina en 70 y «Dólares» en 79: corte 74
+    def fila(texto: str, numero: str, fin: int) -> str:        # el número termina en `fin`; su «-», después
+        return texto.ljust(fin - len(numero.rstrip("-"))) + numero
+    p = card_pdf.parse_text("\n".join([
+        "Estado de Cuenta Tarjeta VISA BCP", "4111-11XX-XXXX-1111 26/11/26 27/12/26",
+        "Línea utilizada S/", "7,000 1,466.03 5,533.97", titulos,
+        fila("  SALDO ANTERIOR", "1,000.00", 74),
+        fila("  15Dic  15Dic PAGO BANCA MOVIL    PAGO", "1,533.97-", 74),
+        fila("  15Dic  15Dic PAGO BANCA MOVIL    PAGO", "45.10-", 79),
+        fila(fila("  SUB TOTAL", "533.97-", 74), "45.10-", 82),     # a favor en las dos monedas
+    ]))
+    assert [(x.name, x.amount, x.currency) for x in p.lines] == [
+        ("PAGO BANCA MOVIL", Decimal("-1533.97"), "PEN"), ("PAGO BANCA MOVIL", Decimal("-45.10"), "USD")]
+    assert {c.currency: (c.previous, c.subtotal) for c in p.currencies} == {
+        "PEN": (Decimal("1000.00"), Decimal("-533.97")), "USD": (Decimal("0.00"), Decimal("-45.10"))}
+    assert card_pdf._balances(p)
