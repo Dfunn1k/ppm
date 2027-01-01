@@ -3093,6 +3093,14 @@ export interface components {
             parts: components["schemas"]["DeferralPartOut"][];
             /** Remaining */
             remaining: string;
+            /** Account Id */
+            account_id: number;
+            /** Paid */
+            paid: string;
+            /** Currency */
+            currency: string;
+            /** Rate */
+            rate: string | null;
             canceled?: components["schemas"]["DeferralCancelOut"] | null;
         };
         /** DeferralPartOut */

@@ -10,7 +10,7 @@ from app.accounts import AccountError, _translate
 from app.db import one, scalar, user_transaction
 from app.moves.build import _build, _state, _write
 from app.moves.common import PERSON_ROLES, RECONCILED_ROLES, _limit_message, _partner, owed
-from app.moves.deferrals import DEFERRAL_NOT_EDITABLE, _deferral, _deferral_link
+from app.moves.deferrals import DEFERRAL_NOT_EDITABLE, _deferral, _deferral_link, _edit_deferral, _saved_deferral
 from app.moves.models import MoveInput
 from app.moves.plans import (
     CANCEL_NOT_EDITABLE,
@@ -72,8 +72,10 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
         if _prepaid_plan_of(conn, move_id) is not None:
             raise AccountError(400, PREPAY_NOT_EDITABLE)
         link = _deferral_link(conn, move_id)
-        if link is not None:
+        if link in DEFERRAL_NOT_EDITABLE:
             raise AccountError(400, DEFERRAL_NOT_EDITABLE[link])
+        if link == "original" and not m.deferral_set:
+            m = replace(m, deferral=_saved_deferral(conn, move_id))
         if kind in NOT_EDITABLE:
             raise AccountError(400, NOT_EDITABLE[kind])
         try:
@@ -88,6 +90,10 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
                 conn.execute("UPDATE account_move SET date = %s, ref = %s, state = %s WHERE id = %s",
                              (on, (m.ref or "").strip() or default_ref, state, move_id))
                 _write(conn, move_id, lines)
+                if link == "original":
+                    _edit_deferral(conn, m, move_id, on, state)
+                elif m.deferral is not None:
+                    _deferral(conn, m, move_id, on)
                 if _card_charge(conn, move_id) != charged:      # otra tarjeta u otro monto: su ciclo es el de su fecha
                     conn.execute("UPDATE account_move SET card_date = NULL WHERE id = %s AND card_date IS NOT NULL", (move_id,))
                 if m.tag_ids is not None:

@@ -3854,6 +3854,10 @@
       },
       "DeferralOut": {
         "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "integer"
+          },
           "amount": {
             "title": "Amount",
             "type": "string"
@@ -3870,6 +3874,10 @@
           },
           "category": {
             "$ref": "#/components/schemas/CategoryOut"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
           },
           "end": {
             "anyOf": [
@@ -3910,12 +3918,27 @@
             ],
             "title": "Months"
           },
+          "paid": {
+            "title": "Paid",
+            "type": "string"
+          },
           "parts": {
             "items": {
               "$ref": "#/components/schemas/DeferralPartOut"
             },
             "title": "Parts",
             "type": "array"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
           },
           "remaining": {
             "title": "Remaining",
@@ -3936,7 +3959,11 @@
           "amount",
           "category",
           "parts",
-          "remaining"
+          "remaining",
+          "account_id",
+          "paid",
+          "currency",
+          "rate"
         ],
         "title": "DeferralOut",
         "type": "object"

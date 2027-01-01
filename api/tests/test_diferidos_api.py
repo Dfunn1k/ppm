@@ -87,19 +87,149 @@ def test_el_gasto_espera_y_cada_parte_cuenta_en_su_mes(ana: Ana):
     assert p["deferral_of"] == {"move_id": d["summary"]["id"], "ref": "SOAT y seguro", "sequence": 3, "parts": 12}
 
 
-def test_ni_el_original_ni_sus_partes_se_editan(ana: Ana):
+def editar(ana: Ana, move: int, estado: int = 200, **cambio) -> dict:
+    """Como lo manda el formulario: todo el movimiento, con su reparto."""
+    f = ana.c.get(f"/moves/{move}").json()
+    d, s = f["deferral"], f["summary"]
+    amount = cambio.pop("amount", d["paid"])
+    category = cambio.pop("category_id", d["category"]["id"])
+    body = {"kind": d["kind"], "account_id": d["account_id"], "amount": amount, "date": s["date"], "ref": s["ref"], "rate": d["rate"],
+            "splits": [{"category_id": category, "amount": amount}],
+            "deferral": {k: d[k] for k in ("method", "start", "end", "months")}, **cambio}
+    r = ana.c.put(f"/moves/{move}", json=body)
+    assert r.status_code == estado, r.text
+    return r.json()
+
+
+def test_una_parte_no_se_edita_ni_se_borra_sola(ana: Ana):
     d = seguro(ana)
     parte = d["deferral"]["parts"][0]["move_id"]
     body = {"kind": "expense", "account_id": ana.bcp, "amount": "10",
             "splits": [{"category_id": ana.cat["Seguro vehicular"], "amount": "10"}]}
-    r = ana.c.put(f"/moves/{d['summary']['id']}", json=body)
-    assert r.status_code == 400 and "bórralo y regístralo" in r.json()["detail"]
     r = ana.c.put(f"/moves/{parte}", json=body)
-    assert r.status_code == 400 and "se arma sola" in r.json()["detail"]
+    assert r.status_code == 400 and "edita el movimiento original" in r.json()["detail"]
     r = ana.c.delete(f"/moves/{parte}")
     assert r.status_code == 400 and "no se borra sola" in r.json()["detail"]
     r = ana.c.post(f"/moves/{parte}/state", json={"pending": True})
     assert r.status_code == 400
+
+
+# --- Editar el original ------------------------------------------------------------------------
+
+def partes(d: dict) -> list[tuple[str, str, bool]]:
+    return [(p["date"], p["amount"], p["posted"]) for p in d["deferral"]["parts"]]
+
+
+def test_editar_el_monto_y_la_categoria_rehace_las_partes_en_su_sitio(ana: Ana):
+    d = seguro(ana)
+    move, ids = d["summary"]["id"], [p["move_id"] for p in d["deferral"]["parts"][:3]]
+    lucho = ana.c.post("/partners", json={"name": "Lucho"}).json()["id"]
+    assert ana.c.put(f"/moves/{ids[0]}/with-partner", json={"partner_id": lucho}).status_code == 200
+    d = editar(ana, move, amount="2400.00", category_id=ana.cat["Hogar"], ref="Seguro del año", account_id=ana.efectivo)
+    f = d["deferral"]
+    assert [p["move_id"] for p in f["parts"][:3]] == ids and f["remaining"] == "1800.00"     # las mismas partes, con otro monto
+    assert {p["amount"] for p in f["parts"]} == {"200.00"} and f["category"]["name"] == "Hogar"
+    assert ana.balance(ana.bcp) == "1000.00" and sistema(ana, "prepaid") == "1800.00"
+    parte = ana.c.get(f"/moves/{ids[0]}").json()
+    assert (parte["summary"]["ref"], parte["summary"]["amount"], parte["splits"][0]["category"]["name"]) == \
+        ("Seguro del año", "200.00", "Hogar")
+    assert parte["with_partner"] == "Lucho"                      # lo que le pusiste a la parte se queda
+    assert ana.c.get("/reports/expenses", params={"period": MES}).json()["total"] == "200.00"
+
+
+def test_editar_cuanto_cubre(ana: Ana):
+    move = seguro(ana)["summary"]["id"]
+    # En 2 partes en vez de 12: la tercera, que ya había contado, se va
+    d = editar(ana, move, deferral={"method": "months", "start": INICIO.isoformat(), "months": 2})
+    assert partes(d) == [(INICIO.isoformat(), "600.00", True), (_add_months(INICIO, 1).isoformat(), "600.00", True)]
+    assert sistema(ana, "prepaid") == "0.00"
+    # Desde este mes y por días: lo de antes deja de contar
+    start, end = HOY.replace(day=1), _add_months(HOY.replace(day=1), 12) - dt.timedelta(days=1)
+    d = editar(ana, move, deferral={"method": "days", "start": start.isoformat(), "end": end.isoformat()})
+    assert len(d["deferral"]["parts"]) == 12 and [p[2] for p in partes(d)] == [True] + [False] * 11
+    assert sum(Decimal(p[1]) for p in partes(d)) == Decimal("1200.00")
+    mes_pasado = (HOY.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+    assert ana.c.get("/reports/expenses", params={"period": mes_pasado}).json()["total"] == "0.00"
+    # Y alargarlo otra vez trae las que ya tocaban
+    d = editar(ana, move, deferral={"method": "months", "start": INICIO.isoformat(), "months": 12})
+    assert [p[2] for p in partes(d)] == [True] * 3 + [False] * 9 and d["deferral"]["remaining"] == "900.00"
+
+
+def test_sin_mandar_el_reparto_sigue_como_estaba_y_con_null_se_quita(ana: Ana):
+    move = seguro(ana)["summary"]["id"]
+    body = {"kind": "expense", "account_id": ana.bcp, "amount": "600.00", "date": INICIO.isoformat(), "ref": "SOAT",
+            "splits": [{"category_id": ana.cat["Seguro vehicular"], "amount": "600.00"}]}
+    r = ana.c.put(f"/moves/{move}", json=body)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert {p[1] for p in partes(d)} == {"50.00"}
+    d = ana.c.put(f"/moves/{move}", json={**body, "deferral": None}).json()
+    assert d["deferral"] is None and d["summary"]["kind"] == "expense" and ana.balance(ana.bcp) == "400.00"
+    assert ana.c.get("/reports/expenses", params={"period": MES}).json()["total"] == "0.00"     # todo contó el día del pago
+    # Y uno normal se puede repartir al editarlo
+    d = ana.c.put(f"/moves/{move}", json={**body, "deferral": {"method": "months", "months": 6}}).json()
+    assert [p[2] for p in partes(d)] == [True] * 3 + [False] * 3 and d["deferral"]["remaining"] == "300.00"
+
+
+def test_con_una_parte_en_un_mes_cerrado_solo_lo_que_no_la_mueve(ana: Ana):
+    """Pagado este mes, cubre desde hace dos: el mes pasado está cerrado y el pago no."""
+    move = ana.register(kind="expense", account_id=ana.bcp, amount="1200.00", date=HOY.isoformat(), ref="Seguro",
+                        splits=[{"category_id": ana.cat["Seguro vehicular"], "amount": "1200.00"}],
+                        deferral={"method": "months", "months": 12, "start": INICIO.isoformat()})["summary"]["id"]
+    lock = HOY.replace(day=1) - dt.timedelta(days=1)
+    assert ana.c.put("/closing", json={"lock_date": lock.isoformat()}).status_code == 200
+    antes = ana.c.get(f"/moves/{move}").json()
+    for cambio in ({"amount": "1300.00"}, {"category_id": ana.cat["Hogar"]}, {"deferral": None},
+                   {"deferral": {"method": "months", "start": INICIO.isoformat(), "months": 10}}):
+        assert "ya está en un mes cerrado" in editar(ana, move, 400, **cambio)["detail"]
+    assert ana.c.get(f"/moves/{move}").json() == antes                                         # no quedó nada a medias
+    d = editar(ana, move, account_id=ana.efectivo, ref="Seguro del auto")
+    assert partes(d) == partes(antes) and ana.balance(ana.bcp) == "1000.00" and d["summary"]["ref"] == "Seguro del auto"
+
+
+def test_con_lo_que_faltaba_cancelado(ana: Ana):
+    move = seguro(ana)["summary"]["id"]
+    r = ana.c.post(f"/moves/{move}/deferral/cancel", json={"refund": "600", "account_id": ana.bcp})
+    assert r.status_code == 200, r.text
+    assert "deshaz la cancelación" in editar(ana, move, 400, amount="1300.00")["detail"]
+    d = editar(ana, move, ref="SOAT 2026")
+    assert d["summary"]["ref"] == "SOAT 2026" and d["deferral"]["canceled"]["refund"] == "600.00"
+
+
+def test_editar_un_cobro_y_uno_en_dolares(ana: Ana):
+    usd, ingreso = ana.bbva, ana.cat["Salario y facturas"]
+    d = ana.register(kind="income", account_id=usd, amount="300", rate="3.70", date=INICIO.isoformat(), ref="Proyecto",
+                     splits=[{"category_id": ingreso, "amount": "300"}], deferral={"method": "months", "months": 3})
+    move, f = d["summary"]["id"], d["deferral"]
+    assert (f["account_id"], f["paid"], f["currency"], Decimal(f["rate"]), f["amount"]) == (usd, "300.00", "USD", Decimal("3.7"), "1110.00")
+    assert partes(editar(ana, move, ref="Otro nombre")) == partes(d)
+    d = editar(ana, move, amount="150.00")
+    assert {p[1] for p in partes(d)} == {"185.00"} and sistema(ana, "unearned") == "0.00"
+    assert ana.c.get(f"/moves/{d['deferral']['parts'][0]['move_id']}").json()["summary"]["kind"] == "income"
+    # De ingreso a gasto: las partes cambian de lado
+    gasto = ana.cat["Seguro vehicular"]
+    d = editar(ana, move, kind="expense", category_id=gasto, account_id=ana.bcp, rate=None)
+    assert d["deferral"]["kind"] == "expense" and {p[1] for p in partes(d)} == {"50.00"}
+    assert ana.c.get("/reports/expenses", params={"period": MES}).json()["total"] == "50.00"
+
+
+def test_al_pasarlo_a_una_fecha_futura_espera_sin_partes(ana: Ana):
+    move = seguro(ana)["summary"]["id"]
+    luego = HOY + dt.timedelta(days=5)
+    d = editar(ana, move, date=luego.isoformat())
+    assert not d["summary"]["posted"] and not any(p[2] for p in partes(d)) and ana.balance(ana.bcp) == "1000.00"
+    d = editar(ana, move, date=INICIO.isoformat())
+    assert d["summary"]["posted"] and d["deferral"]["remaining"] == "900.00"
+
+
+def test_lo_adjunto_a_una_parte_que_se_va_queda_en_el_original(ana: Ana):
+    d = seguro(ana)
+    move, ultima = d["summary"]["id"], d["deferral"]["parts"][2]["move_id"]
+    pdf = b"%PDF-1.7\n" + b"poliza" * 50
+    r = ana.c.post(f"/moves/{ultima}/attachments", files={"file": ("poliza.pdf", pdf, "application/pdf")})
+    assert r.status_code == 201, r.text
+    editar(ana, move, deferral={"method": "months", "start": INICIO.isoformat(), "months": 2})
+    assert [a["name"] for a in ana.c.get(f"/moves/{move}/attachments").json()] == ["poliza.pdf"]
 
 
 def test_cancelar_lo_que_falta_con_lo_que_devolvieron_y_deshacer(ana: Ana):

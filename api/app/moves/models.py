@@ -59,6 +59,7 @@ class MoveInput:
     with_partner_id: int | None = None                   # gasto o ingreso: con quién fue (solo informativo)
     with_partner_set: bool = True                        # False al editar = se queda el que tenía
     debt_line_ids: list[int] = field(default_factory=list)   # cobrar o pagar: las deudas que marcó
+    deferral_set: bool = True                            # False al editar = sigue repartido como estaba
 
     @property
     def chosen_debts(self) -> list[int]:
@@ -250,6 +251,10 @@ class DeferralDetail:
     category: Category
     parts: list[DeferralPart]
     remaining: Decimal           # lo que todavía espera
+    account_id: int                 # para editarlo: de dónde salió (o adónde entró),…
+    paid: Decimal                   # …cuánto, en la moneda de esa cuenta…
+    currency: str
+    rate: Decimal | None            # …y a qué tipo, si no es la base
     canceled: DeferralCancel | None = None
 
 
