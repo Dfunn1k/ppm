@@ -6,8 +6,8 @@ from dataclasses import asdict
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from pydantic import BaseModel, Field, SecretStr
 
 from app import card_statements, cards, recurring
 from app.routes.accounts import AccountRowOut, Currency, Name, Rate, TagRefOut
@@ -366,9 +366,12 @@ def _reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliat
 @router.post("/cards/{card_id}/statements", status_code=status.HTTP_201_CREATED,
              summary="Importar el estado de cuenta en PDF")
 def import_statement(card_id: int, file: Annotated[UploadFile, File()],
+                     password: Annotated[SecretStr | None, Form(description="La contraseña del PDF, si tiene")] = None,
                      session: CurrentSession = Depends(current_session)) -> ReconciliationOut:
+    """Sin la contraseña de un PDF protegido, o con otra, responde 423. No se guarda ni se registra."""
     content = file.file.read(card_statements.MAX_BYTES + 1)
-    closing = card_statements.import_pdf(session.user_id, card_id, content, file.filename)
+    closing = card_statements.import_pdf(session.user_id, card_id, content, file.filename,
+                                         password.get_secret_value() if password else None)
     return _reconciliation(session.user_id, card_id, closing)
 
 

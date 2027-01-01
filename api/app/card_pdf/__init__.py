@@ -17,6 +17,13 @@ from decimal import Decimal
 from app.accounts import AccountError
 
 
+class LockedPdf(AccountError):
+    """El PDF tiene contraseña: falta o no es esa. Sale con 423 para que la app la pida (boceto Caso47)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(423, message)
+
+
 @dataclass(frozen=True)
 class ParsedLine:
     date: dt.date                # fecha de consumo
@@ -84,19 +91,32 @@ def _parsers() -> list[Parser]:
             Parser("Interbank", interbank.detect, interbank.parse)]
 
 
-def pdf_text(data: bytes, fit: bool = False) -> str:
+def pdf_text(data: bytes, fit: bool = False, password: str | None = None) -> str:
     """El texto del PDF con su disposición: cada columna queda en su lugar (así se sabe si un monto
     es en soles o en dólares). Los caracteres repetidos de las negritas se quitan.
 
     Con `fit`, cada letra ocupa una columna del texto del ancho de la letra mediana de la página: con
     el ancho fijo de pdfplumber (7.25 pt), en un PDF de letra chica los espacios entre columnas se
-    aplastan y un monto en dólares cae en la columna de los soles."""
+    aplastan y un monto en dólares cae en la columna de los soles.
+
+    `password` abre un PDF protegido y no sale de aquí: no se guarda ni va en ningún mensaje."""
     import pdfplumber
     try:
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
+        with pdfplumber.open(io.BytesIO(data), password=password or "") as pdf:
             return "\n".join(_page_text(p.dedupe_chars(), fit) for p in pdf.pages)
-    except Exception:   # noqa: BLE001 — pdfplumber lanza varios tipos según el archivo
-        raise AccountError(400, "No pudimos abrir ese PDF: si tiene clave, quítasela y vuelve a subirlo") from None
+    except Exception as e:   # noqa: BLE001 — pdfplumber lanza varios tipos según el archivo
+        if _wrong_password(e, password):
+            raise LockedPdf("Esa no es la contraseña de este PDF" if password else "Este PDF tiene contraseña") from None
+        raise AccountError(400, "No pudimos abrir ese PDF: descárgalo otra vez de tu banco y vuelve a subirlo") from None
+
+
+def _wrong_password(e: Exception, password: str | None) -> bool:
+    """Si falló por la contraseña. pdfplumber envuelve el error de pdfminer; una contraseña con letras que
+    el cifrado del PDF no admite (un emoji) ni siquiera se puede probar: tampoco es esa."""
+    from pdfminer.pdfdocument import PDFPasswordIncorrect
+    from pdfminer.pdfexceptions import PDFValueError
+    kinds = (PDFPasswordIncorrect, UnicodeError, PDFValueError) if password else (PDFPasswordIncorrect,)
+    return any(isinstance(x, kinds) for x in (e, *e.args))
 
 
 def _page_text(page, fit: bool) -> str:
@@ -122,17 +142,19 @@ def parse_text(text: str) -> ParsedStatement:
     raise AccountError(400, "No reconocemos ese estado de cuenta. Por ahora PPM lee los de tarjetas BCP, BBVA e Interbank")
 
 
-def parse_pdf(data: bytes) -> ParsedStatement:
+def parse_pdf(data: bytes, password: str | None = None) -> ParsedStatement:
     """Se lee con el ancho de siempre; si no cuadra (o no se pudo leer), otra vez con el ancho de la
     letra del PDF, y queda esa lectura si cuadra."""
     try:
-        first: ParsedStatement | AccountError = parse_text(pdf_text(data))
+        first: ParsedStatement | AccountError = parse_text(pdf_text(data, password=password))
+    except LockedPdf:
+        raise
     except AccountError as e:
         first = e
     if isinstance(first, ParsedStatement) and _balances(first):
         return first
     try:
-        fitted = parse_text(pdf_text(data, fit=True))
+        fitted = parse_text(pdf_text(data, fit=True, password=password))
     except AccountError:
         fitted = None
     if fitted is not None and (_balances(fitted) or isinstance(first, AccountError)):

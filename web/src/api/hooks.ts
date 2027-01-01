@@ -879,14 +879,17 @@ export function useBankInstallment(id: number, closing: string) {
   });
 }
 
-/** Importar el estado de cuenta en PDF: su foto, sus fechas y el capital e interés de sus cuotas. */
+/** Importar el estado de cuenta en PDF: su foto, sus fechas y el capital e interés de sus cuotas. Si el PDF
+ *  tiene contraseña y falta o no es esa, falla con 423 (`isLockedPdf`). */
 export function useImportCardStatement(id: number) {
   const qc = useQueryClient();
   const changed = useMovesChanged();
   return useMutation({
-    mutationFn: async (file: File) => {
+    gcTime: 0,   // la contraseña del PDF no se queda en la memoria de la app al salir de la pantalla
+    mutationFn: async ({ file, password }: { file: File; password?: string }) => {
       const form = new FormData();
       form.append("file", file, file.name);
+      if (password) form.append("password", password);
       const { data, error, response } = await api.POST("/cards/{card_id}/statements", {
         params: { path: { card_id: id } },
         body: form as never,
@@ -901,6 +904,8 @@ export function useImportCardStatement(id: number) {
     },
   });
 }
+
+export const isLockedPdf = (e: unknown) => e instanceof ApiError && e.status === 423;
 
 /** El tipo de cambio del ciclo abierto, escrito a mano (o null: el de venta del día). */
 export function useCardRate(id: number) {
