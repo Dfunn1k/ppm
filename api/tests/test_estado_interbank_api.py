@@ -35,7 +35,7 @@ def ana() -> Con:
 
 @pytest.fixture
 def pdf(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(card_pdf, "pdf_text", lambda data, fit=False: data.decode())
+    monkeypatch.setattr(card_pdf, "pdf_text", lambda data, fit=False, password=None: data.decode())
 
 
 def clasica(ana: Con, skip: str | None = None) -> tuple[int, int]:

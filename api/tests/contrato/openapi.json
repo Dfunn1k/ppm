@@ -1069,6 +1069,20 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La contraseña del PDF, si tiene",
+            "title": "Password"
           }
         },
         "required": [
@@ -14738,6 +14752,7 @@
     },
     "/cards/{card_id}/statements": {
       "post": {
+        "description": "Sin la contraseña de un PDF protegido, o con otra, responde 423. No se guarda ni se registra.",
         "operationId": "import_statement_cards__card_id__statements_post",
         "parameters": [
           {

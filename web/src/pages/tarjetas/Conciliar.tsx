@@ -1,39 +1,89 @@
 // El estado de cuenta de la tarjeta, importado del PDF: la foto del banco al corte (línea, utilizada,
 // disponible, facturado y saldo de cuotas), sus fechas, el capital e interés de cada cuota, si la
 // lectura cuadra con el subtotal y qué movimientos no tienen par de cada lado.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation, useSettleFee } from "@/api/hooks";
+import { isLockedPdf, type Reconciliation, useBankInstallment, useCard, useImportCardStatement, useMe, useReconciliation, useSettleFee } from "@/api/hooks";
 import { usePanel } from "@/components/AppNav";
 import { CardOpeningSheet } from "@/components/CardOpeningSheet";
 import { BackLink } from "@/components/PageHeader";
 import { Pill } from "@/components/Pill";
-import { ErrorAlert, Facts, Icon, Screen, Segments, Spinner, Status } from "@/components/ui";
+import { Sheet } from "@/components/Sheet";
+import { ErrorAlert, Facts, Icon, Note, PasswordField, PrimaryButton, Screen, Segments, Spinner, Status } from "@/components/ui";
 import { shortDate } from "@/lib/dates";
 import { add, formatAmount, formatNumber, isNegative, multiply, subtract, symbolOf } from "@/lib/money";
 import { Button } from "@/components/Button";
 
-/** Subir el PDF del estado de cuenta: al leerlo, abre su conciliación. */
+/** Subir el PDF del estado de cuenta: al leerlo, abre su conciliación. Si tiene contraseña, la pide en una
+ *  hoja sin volver a elegir el archivo (decisión «PDF con contraseña», boceto Caso47). */
 export function ImportStatement({ cardId, label = "Importar estado de cuenta (PDF)" }: { cardId: number; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const upload = useImportCardStatement(cardId);
+  const [file, setFile] = useState<File | null>(null);
+  const [asking, setAsking] = useState(false);
+  const send = (file: File, password?: string) => upload.mutate({ file, password }, {
+    onSuccess: (r) => {
+      setAsking(false);
+      navigate(`/tarjetas/${cardId}/estado/${r.closing_date}`);
+    },
+    onError: (e) => setAsking(isLockedPdf(e)),
+  });
+  const close = () => {
+    setAsking(false);
+    if (!upload.isPending) upload.reset();   // ni el aviso ni la contraseña quedan
+  };
   return (
     <div className="mt-2 flex flex-col gap-1.5">
       <input ref={input} type="file" accept="application/pdf,.pdf" aria-label="PDF del estado de cuenta" className="sr-only"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const picked = e.target.files?.[0];
           e.target.value = "";
-          if (file) upload.mutate(file, { onSuccess: (r) => navigate(`/tarjetas/${cardId}/estado/${r.closing_date}`) });
+          if (!picked) return;
+          setFile(picked);
+          send(picked);
         }} />
       <button type="button" disabled={upload.isPending} onClick={() => input.current?.click()}
         className="flex min-h-control items-center gap-1.5 self-start font-semibold disabled:opacity-60">
         <Icon name={upload.isPending ? "progress_activity" : "upload_file"} className={upload.isPending ? "animate-spin" : ""} />
         {upload.isPending ? "Leyendo el PDF…" : label}
       </button>
-      {upload.error && <ErrorAlert>{upload.error.message}</ErrorAlert>}
+      {upload.error && !isLockedPdf(upload.error) && <ErrorAlert>{upload.error.message}</ErrorAlert>}
+      <Sheet title="Este PDF tiene contraseña" open={asking} onClose={close}>
+        {file && (
+          <PdfPassword name={file.name} pending={upload.isPending} onSend={(password) => send(file, password)}
+            error={upload.variables?.password ? upload.error?.message : undefined} onEdit={() => upload.error && upload.reset()} />
+        )}
+      </Sheet>
     </div>
+  );
+}
+
+function PdfPassword({ name, pending, error, onEdit, onSend }: {
+  name: string; pending: boolean; error?: string; onEdit: () => void; onSend: (password: string) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (error) field.current?.focus(); }, [error]);   // no era esa: a corregirla
+  return (
+    <form noValidate className="flex flex-col gap-4 px-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (password && !pending) onSend(password);
+      }}>
+      <p className="flex min-w-0 items-center gap-2 text-muted-foreground">
+        <Icon name="picture_as_pdf" /><span className="truncate">{name}</span>
+      </p>
+      <PasswordField ref={field} label="Contraseña del PDF" hint="La que te dio tu banco para abrirlo." error={error}
+        autoComplete="off" readOnly={pending} value={password}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          onEdit();
+        }} />
+      <Note icon="lock">PPM la usa una vez para abrir el archivo y no la guarda.</Note>
+      <PrimaryButton pending={pending} disabled={pending || !password}>{pending ? "Leyendo el PDF…" : "Abrir e importar"}</PrimaryButton>
+    </form>
   );
 }
 

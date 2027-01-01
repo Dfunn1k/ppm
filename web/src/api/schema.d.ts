@@ -648,7 +648,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Importar el estado de cuenta en PDF */
+        /**
+         * Importar el estado de cuenta en PDF
+         * @description Sin la contraseña de un PDF protegido, o con otra, responde 423. No se guarda ni se registra.
+         */
         post: operations["import_statement_cards__card_id__statements_post"];
         delete?: never;
         options?: never;
@@ -2223,6 +2226,11 @@ export interface components {
         Body_import_statement_cards__card_id__statements_post: {
             /** File */
             file: string;
+            /**
+             * Password
+             * @description La contraseña del PDF, si tiene
+             */
+            password?: string | null;
         };
         /** Body_preview_accounts__account_id__statements_preview_post */
         Body_preview_accounts__account_id__statements_preview_post: {

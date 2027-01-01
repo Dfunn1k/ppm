@@ -120,13 +120,14 @@ def line(conn: psycopg.Connection, card_id: int, limit_cur: str, last: dt.date, 
 
 # --- Importar el PDF --------------------------------------------------------------------------
 
-def import_pdf(user_id: int, card_id: int, data: bytes, filename: str | None) -> dt.date:
+def import_pdf(user_id: int, card_id: int, data: bytes, filename: str | None,
+               password: str | None = None) -> dt.date:
     """Guarda el estado de cuenta (reemplaza el del mismo corte) y aplica lo que trae: las fechas
     del ciclo, la fecha de pago, la línea de crédito y el capital e interés de las cuotas. Devuelve
-    su corte."""
+    su corte. `password`: la del PDF, si tiene; solo se usa para abrirlo."""
     if len(data) > MAX_BYTES:
         raise AccountError(400, "Ese PDF pesa más de 10 MB")
-    parsed = card_pdf.parse_pdf(data)
+    parsed = card_pdf.parse_pdf(data, password)
     with user_transaction(user_id) as conn:
         _, _, last4 = _card(conn, card_id)
         if last4 and parsed.last4 and last4 != parsed.last4:
