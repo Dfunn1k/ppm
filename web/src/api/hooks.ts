@@ -1,5 +1,6 @@
 // Lo que las pantallas le piden a la API, con TanStack Query. Ninguna pantalla llama a `api` directo.
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import { api } from "./client";
 import type { components } from "./schema";
@@ -625,10 +626,12 @@ export function useMove(id: number) {
 /** Un movimiento cambia saldos, listas y las categorías más usadas: todo se vuelve a pedir. */
 function useMovesChanged() {
   const qc = useQueryClient();
-  return (detail?: MoveDetail) => {
+  /** `gone`: movimientos que dejaron de existir. No se vuelven a pedir: la pantalla que los muestra está por irse
+   *  al nuevo, y mientras tanto diría que no lo encuentra. */
+  return (detail?: MoveDetail, gone?: Set<number>) => {
     if (detail) qc.setQueryData([...MOVES, detail.summary.id], detail);
     return Promise.all([
-      qc.invalidateQueries({ queryKey: MOVES }),
+      qc.invalidateQueries({ queryKey: MOVES, predicate: (q) => !gone?.has(q.queryKey[1] as number) }),
       qc.invalidateQueries({ queryKey: ACCOUNTS }),
       qc.invalidateQueries({ queryKey: ["categories"] }),
       qc.invalidateQueries({ queryKey: ["partners"] }),
@@ -751,6 +754,8 @@ const CARDS = ["cards"] as const;
 export function useSetCardOpening(id: number) {
   const qc = useQueryClient();
   const changed = useMovesChanged();
+  // Corregirlo lo registra de nuevo: el de antes ya no existe (con dos monedas, se guarda una y después la otra)
+  const gone = useRef(new Set<number>());
   return useMutation({
     mutationFn: async (body: { currency: string; amount: string; rate: string | null }) => {
       const { data, error, response } = await api.PUT("/cards/{card_id}/opening", { params: { path: { card_id: id } }, body });
@@ -758,8 +763,11 @@ export function useSetCardOpening(id: number) {
       return data;
     },
     onSuccess: (d) => {
+      for (const o of qc.getQueryData<CardDetail>([...CARDS, id])?.openings ?? []) {
+        if (!d.openings.some((n) => n.move_id === o.move_id)) gone.current.add(o.move_id);
+      }
       qc.setQueryData([...CARDS, id], d);
-      return changed();
+      return changed(undefined, gone.current);
     },
   });
 }
