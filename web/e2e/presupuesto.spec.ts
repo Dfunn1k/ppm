@@ -4,6 +4,8 @@
 // borrarlo.
 import { expect, type Page, test } from "@playwright/test";
 
+import { monthInLima } from "./mes";
+
 /** Ana con Efectivo S/ 500 y BCP S/ 1,000. Devuelve el id del BCP y sus categorías de gasto. */
 async function readyUser(page: Page) {
   await page.goto("/crear-cuenta");
@@ -29,12 +31,6 @@ async function readyUser(page: Page) {
     for (const k of g.children) cats[k.name] = k.id;
   }
   return { bcp, cats, groups };
-}
-
-function ym(offset = 0) {
-  const d = new Date();
-  const x = new Date(d.getFullYear(), d.getMonth() + offset, 1);
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`;
 }
 
 test("armar el presupuesto, gastar, Sin plan, la tarjeta no cuenta y una línea", async ({ page }) => {
@@ -105,7 +101,7 @@ test("armar el presupuesto, gastar, Sin plan, la tarjeta no cuenta y una línea"
 
 test("el widget del presupuesto se quita desde Editar el Inicio", async ({ page }) => {
   await readyUser(page);
-  await page.request.put("/api/budget", { data: { date_from: ym(), amount: "1000", lines: [] } });
+  await page.request.put("/api/budget", { data: { date_from: monthInLima(), amount: "1000", lines: [] } });
   await page.goto("/inicio");
   await expect(page.getByRole("link", { name: /^Presupuesto/ })).toBeVisible();
   await page.getByRole("button", { name: "Editar el Inicio" }).click();
@@ -119,7 +115,7 @@ test("el widget del presupuesto se quita desde Editar el Inicio", async ({ page 
 test("cambiarlo desde el mes que viene y borrarlo", async ({ page }) => {
   const { groups } = await readyUser(page);
   expect((await page.request.put("/api/budget", {
-    data: { date_from: ym(), amount: "1000", lines: [{ account_id: groups["Vivienda"], amount: "600" }] },
+    data: { date_from: monthInLima(), amount: "1000", lines: [{ account_id: groups["Vivienda"], amount: "600" }] },
   })).status()).toBe(200);
 
   await page.goto("/presupuesto");
@@ -131,7 +127,7 @@ test("cambiarlo desde el mes que viene y borrarlo", async ({ page }) => {
   await expect(page.getByText(/y los meses de antes no cambian/)).toBeVisible();
   await page.getByLabel("¿Cuánto vas a gastar al mes?").fill("2000");
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page).toHaveURL(`/presupuesto?mes=${ym(1)}`);
+  await expect(page).toHaveURL(`/presupuesto?mes=${monthInLima(1)}`);
   await expect(page.getByRole("region", { name: "Tu tope del mes" })).toContainText("de S/ 2,000.00");
   await page.goto("/presupuesto");
   await expect(page.getByRole("region", { name: "Tu tope del mes" })).toContainText("de S/ 1,000.00");

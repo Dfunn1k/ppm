@@ -2,6 +2,8 @@
 // Registrar en un panel sobre la pantalla en la que estabas y los atajos de teclado.
 import { expect, type Page, test } from "@playwright/test";
 
+import { monthInLima } from "./mes";
+
 /** Una persona lista: Perú, Efectivo S/ 500 y BCP S/ 1,000. */
 async function readyUser(page: Page) {
   await page.goto("/crear-cuenta");
@@ -352,10 +354,8 @@ test("Recurrentes y Más en dos paneles, y Pendientes en tres columnas", async (
 
 test("presupuesto en escritorio: en el riel, la lista a la izquierda y la línea elegida al lado", async ({ page }) => {
   await readyUser(page);
-  const now = new Date();
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const groups = (await (await page.request.get("/api/categories?kind=expense")).json()).groups as { id: number; name: string }[];
-  await page.request.put("/api/budget", { data: { date_from: month, amount: "1500",
+  await page.request.put("/api/budget", { data: { date_from: monthInLima(), amount: "1500",
     lines: [{ account_id: groups.find((g) => g.name === "Comida y bebida")!.id, amount: "400" }] } });
   const riel = page.getByRole("navigation", { name: "Navegación principal" });
   await riel.getByRole("link", { name: "Presupuesto" }).click();
