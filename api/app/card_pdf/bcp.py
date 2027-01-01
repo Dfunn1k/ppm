@@ -61,12 +61,15 @@ class _Columns:
         if s >= 0 and d > s:
             self.cut = (s + len("Soles") + d + len("Dólares")) // 2
 
-    def currency(self, end: int) -> str:
+    def currency(self, m: re.Match[str], group: int = 0) -> str:
+        """La moneda de un monto, por dónde termina su número. El «-» de un abono («1,533.97-») va
+        después de la columna: contarlo pasaba un pago en soles a dólares."""
+        end = m.start(group) + len(m.group(group).rstrip("-"))
         return "USD" if self.cut is not None and end > self.cut else "PEN"
 
 
 def _amounts(line: str, cols: _Columns) -> dict[str, Decimal]:
-    return {cols.currency(m.end()): _amount(m.group()) for m in re.finditer(AMOUNT, line)}
+    return {cols.currency(m): _amount(m.group()) for m in re.finditer(AMOUNT, line)}
 
 
 def parse(text: str) -> ParsedStatement:
@@ -146,7 +149,7 @@ def parse(text: str) -> ParsedStatement:
                     amount = -amount
                 name = words[0] if kind in CREDITS | {"CONSUMO", "CARGO"} else desc
                 name = re.sub(r" [A-Z]{2}$", "", name)      # el país del comercio: «… LIMA PE»
-                moves.append(ParsedLine(on, name, amount, cols.currency(m.end(4))))
+                moves.append(ParsedLine(on, name, amount, cols.currency(m, 4)))
             elif re.search(AMOUNT, line):
                 found = _amounts(line, cols)
                 label = re.sub(AMOUNT, "", text_).strip()
