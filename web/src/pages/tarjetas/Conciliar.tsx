@@ -359,6 +359,24 @@ function View({ id, name, r, lang }: { id: number; name: string; r: Reconciliati
         </section>
       )}
 
+      {r.deferred.length > 0 && (
+        <section aria-label="Salen en el próximo estado" className="mt-5 flex flex-col">
+          <span className="border-b border-border pb-1 text-label text-muted-foreground">Salen en el próximo estado</span>
+          <p className="border-b border-border py-2.5 text-caption text-muted-foreground">
+            Son de los últimos días y el banco no los trae aquí: los cobra en el ciclo siguiente. Ya los pasamos, con su misma fecha.
+          </p>
+          {r.deferred.map((u) => (
+            <Link key={u.move_id} to={`/movimientos/${u.move_id}`} className="flex min-h-control items-center gap-3 border-b border-border">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-semibold">{u.ref}</span>
+                <span className="text-caption text-muted-foreground">{shortDate(u.date)}</span>
+              </span>
+              <span className="text-amount">{money(u.amount, u.currency)}</span>
+            </Link>
+          ))}
+        </section>
+      )}
+
       <ImportStatement cardId={id} label="Volver a importar el PDF" />
       <div className="h-6" />
       <CardOpeningSheet cardId={id} open={fix !== null} suggest={fix ?? undefined} onClose={() => setFix(null)} />

@@ -357,6 +357,7 @@ class ReconciliationOut(BaseModel):
     lines: list[StatementLineOut]
     unmatched: list[UnmatchedOut]
     unread: list[str]
+    deferred: list[UnmatchedOut] = []    # de los últimos días: el banco las cobra en el ciclo siguiente
 
 
 def _reconciliation(user_id: int, card_id: int, closing: dt.date) -> ReconciliationOut:
