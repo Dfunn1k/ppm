@@ -435,12 +435,13 @@ class PrepayPlanIn(BaseModel):
     mode: Literal["next", "fewer", "smaller"]   # cómo lo aplicó el banco
     date: dt.date | None = None            # None = hoy
     remaining: Amount | None = None        # con interés y sin adelantar las próximas: lo que falta según el banco
+    bills_current: bool = True             # el banco igual cobra entera la cuota del ciclo en que pagaste
 
 
 @router.post("/plans/{plan_id}/prepay", summary="Pago dirigido a las cuotas: un pago a la tarjeta para esta compra")
 def prepay_plan(plan_id: int, body: PrepayPlanIn, session: CurrentSession = Depends(current_session)) -> MoveDetailOut:
     purchase, _ = moves.prepay_plan(session.user_id, plan_id, body.amount, body.date, body.account_id, body.mode,
-                                    body.remaining)
+                                    body.remaining, bills_current=body.bills_current)
     return _detail(session.user_id, purchase)
 
 

@@ -84,7 +84,9 @@ def cocina(ana: Con) -> tuple[int, int, dict]:
 
 
 def prepay(ana: Con, plan_id: int, status_code: int = 200, **body) -> dict:
-    r = ana.c.post(f"/plans/{plan_id}/prepay", json=body)
+    """Sin decir nada, aquí el banco descuenta también la cuota del mes: el reparto entero. La cuota del mes
+    que se cobra igual, en test_cuota_del_mes_api.py."""
+    r = ana.c.post(f"/plans/{plan_id}/prepay", json={"bills_current": False, **body})
     assert r.status_code == status_code, r.text
     return r.json()
 
@@ -348,7 +350,7 @@ def test_deshacer_con_cuotas_ya_facturadas_devuelve_el_gasto_entero(ana: Con, an
 def anotado(ana: Con, plan_id: int, **kw) -> int:
     from app import moves
     _, pay = moves.prepay_plan(yo(ana), plan_id, D("500.00"), None, ana.bcp, kw.get("mode", "smaller"),
-                               kw.get("remaining", D("560.00")), pending=True)
+                               kw.get("remaining", D("560.00")), pending=True, bills_current=False)
     return pay
 
 

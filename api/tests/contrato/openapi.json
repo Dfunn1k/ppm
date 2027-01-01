@@ -8556,6 +8556,11 @@
             ],
             "title": "Amount"
           },
+          "bills_current": {
+            "default": true,
+            "title": "Bills Current",
+            "type": "boolean"
+          },
           "date": {
             "anyOf": [
               {

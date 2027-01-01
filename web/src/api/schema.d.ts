@@ -4532,6 +4532,11 @@ export interface components {
             date?: string | null;
             /** Remaining */
             remaining?: number | string | null;
+            /**
+             * Bills Current
+             * @default true
+             */
+            bills_current: boolean;
         };
         /** PreviewRowOut */
         PreviewRowOut: {
