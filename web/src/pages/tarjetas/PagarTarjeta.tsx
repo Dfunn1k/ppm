@@ -10,6 +10,7 @@ import { usePanel } from "@/components/AppNav";
 import { SheetSelect, SEGMENTS, segment } from "@/components/Sheet";
 import { ErrorAlert, Facts, Icon, PrimaryButton, Screen, Spinner } from "@/components/ui";
 import { DateSheet, dateLabel } from "@/components/DateSheet";
+import { closingDay, hasStatement } from "@/lib/cards";
 import { shortDate, todayISO } from "@/lib/dates";
 import { amountInput } from "@/lib/amountInput";
 import { CURRENCY_NAME, decimalsOf, formatAmount, formatNumber, parseAmount, symbolOf } from "@/lib/money";
@@ -53,8 +54,9 @@ export function PagarTarjeta() {
   const source = sources.find((a) => String(a.id) === accountId) ?? funded[0] ?? sources[0];
   const noMoney = funded.length === 0;
 
+  const closed = closingDay(d.last_closing, hasStatement(d));
   const hint = chosen === "month"
-    ? `Cubre el estado de cuenta del ${shortDate(d.last_closing)}.`
+    ? hasStatement(d) ? `Cubre el estado de cuenta del ${shortDate(d.last_closing)}.` : `Cubre el ciclo que cerró ${closed}.`
     : value === current.total_debt
       ? "Incluye lo que falta facturar y las cuotas que vienen. La línea queda libre."
       : dueNow
@@ -85,7 +87,7 @@ export function PagarTarjeta() {
       </div>
       <form noValidate onSubmit={submit} className="flex flex-1 flex-col">
         <h1 className="mt-2 text-title-hero">{d.account.name}</h1>
-        <Facts className="mt-1" items={[["Ciclo", `Cerró el ${shortDate(d.last_closing)}`], d.date_due && ["Pagar antes del", shortDate(d.date_due)]]} />
+        <Facts className="mt-1" items={[["Ciclo", `Cerró ${closed}`], d.date_due && ["Pagar antes del", shortDate(d.date_due)]]} />
 
         {sides.length > 1 && (
           <div role="radiogroup" aria-label="Qué parte pagas" className={`mt-5 ${SEGMENTS}`}

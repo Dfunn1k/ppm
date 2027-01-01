@@ -20,7 +20,7 @@ import { Segmented, Sheet } from "@/components/Sheet";
 import { Amounts, ErrorAlert, type Fact, Facts, Icon, LineField, PrimaryButton, Segments } from "@/components/ui";
 import { ImportStatement } from "@/pages/tarjetas/Conciliar";
 import { DateField } from "@/components/DateSheet";
-import { daysUntil } from "@/lib/cards";
+import { closingDay, daysUntil, hasStatement } from "@/lib/cards";
 import { monthName } from "@/lib/months";
 import { shortDate, todayISO } from "@/lib/dates";
 import { amountInput } from "@/lib/amountInput";
@@ -71,7 +71,7 @@ export function Tarjeta() {
     ? favor.length ? "Tienes saldo a favor" : "Nada por pagar ahora"
     : d.date_due
       ? <Facts items={[["Pagar antes del", shortDate(d.date_due)], dueIn(d.date_due)]} attention={daysUntil(d.date_due, todayISO()) <= 0} />
-      : `A pagar del ciclo que cerró el ${shortDate(d.last_closing)}`;
+      : `A pagar del ciclo que cerró ${closingDay(d.last_closing, hasStatement(d))}`;
   const hero = owed.length === 0 && favor.length ? favor[0]!.to_pay.replace("-", "") : Number(main.to_pay) > 0 ? main.to_pay : "0.00";
   const heroCur = owed.length === 0 && favor.length ? favor[0]!.currency : main.currency;
   const nextOthers = d.status.filter((s) => s.currency !== main.currency && Number(s.next_bill) > 0);
@@ -117,7 +117,7 @@ export function Tarjeta() {
         <div className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-3">
           <span className="text-caption text-muted-foreground">Por facturar</span>
           <span className="text-amount-lg">{money(main.next_bill, main.currency)}</span>
-          <span className="text-caption text-muted-foreground">Cierra el {shortDate(d.next_closing)}</span>
+          <span className="text-caption text-muted-foreground">Cierra {closingDay(d.next_closing, false)}</span>
           {nextOthers.map((s) => (
             <span key={s.currency} className="text-caption text-muted-foreground tabular-nums">y {money(s.next_bill, s.currency)}</span>
           ))}
@@ -362,12 +362,13 @@ function cycleTitle(c: CardDetail["cycles"][number], open: boolean) {
 }
 
 function cycleLabel(c: CardDetail["cycles"][number]) {
-  if (c.state === "current") return `Cierra ${shortDate(c.closing_date)}`;
+  const closed = closingDay(c.closing_date, c.statement);
+  if (c.state === "current") return `Cierra ${closed}`;
   if (c.state === "billed") {
-    return c.date_due ? <Facts items={[["Cerró", shortDate(c.closing_date)], ["Pagar antes del", shortDate(c.date_due)]]} />
-      : <Facts items={[["Cerró", shortDate(c.closing_date)], ["Fecha de pago", "Falta"]]} attention />;
+    return c.date_due ? <Facts items={[["Cerró", closed], ["Pagar antes del", shortDate(c.date_due)]]} />
+      : <Facts items={[["Cerró", closed], ["Fecha de pago", "Falta"]]} attention />;
   }
-  return `Cerró ${shortDate(c.closing_date)}`;
+  return `Cerró ${closed}`;
 }
 
 function plansTotal(d: CardDetail, lang: string): string[] {
@@ -496,7 +497,7 @@ function DueSheet({ open, onClose, card }: { open: boolean; onClose: () => void;
       <form className="flex flex-col gap-4 px-3"
         onSubmit={(e) => { e.preventDefault(); set.mutate({ closing_date: card.last_closing, date_due: due || null }, { onSuccess: onClose }); }}>
         <p className="text-muted-foreground">
-          El ciclo que cerró el {shortDate(card.last_closing)}. En tu estado de cuenta aparece como «Último día de pago».
+          El ciclo que cerró {closingDay(card.last_closing, hasStatement(card))}. En tu estado de cuenta aparece como «Último día de pago».
         </p>
         <DateField label="Último día de pago" min={card.last_closing} value={due || null} onChange={setDue} />
         {set.error && <ErrorAlert>{set.error.message}</ErrorAlert>}

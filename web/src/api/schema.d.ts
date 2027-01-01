@@ -4640,6 +4640,11 @@ export interface components {
             unmatched: components["schemas"]["UnmatchedOut"][];
             /** Unread */
             unread: string[];
+            /**
+             * Deferred
+             * @default []
+             */
+            deferred: components["schemas"]["UnmatchedOut"][];
         };
         /** RecurringDetailOut */
         RecurringDetailOut: {

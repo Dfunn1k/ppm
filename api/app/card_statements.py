@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from app.cards import CardRate
 
 MATCH_DAYS = 2   # un movimiento del banco y uno de PPM son el mismo si difieren hasta 2 días
+LATE_DAYS = 3    # una compra de los últimos 3 días del ciclo que el banco no trae sale en el estado siguiente
 PLAN_DAYS = 3    # una fila del «Detalle plan cuotas» es de una compra si su fecha difiere hasta 3 días
 MAX_BYTES = 10 * 1024 * 1024
 
@@ -108,7 +109,8 @@ def line(conn: psycopg.Connection, card_id: int, limit_cur: str, last: dt.date, 
         SELECT trim(c.name), sum(CASE WHEN p.id IS NULL THEN -l.amount_currency
                                       ELSE coalesce(p.price, p.principal) END)
           FROM account_move_line l
-          JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND m.date > %s AND m.date <= user_today()
+          JOIN account_move m ON m.id = l.move_id AND m.state = 'posted' AND coalesce(m.card_date, m.date) > %s
+                             AND m.date <= user_today()
           JOIN res_currency c ON c.id = l.currency_id
           LEFT JOIN account_installment_plan p ON p.move_id = m.id
          WHERE l.account_id = %s
@@ -139,7 +141,9 @@ def import_pdf(user_id: int, card_id: int, data: bytes, filename: str | None,
             raise AccountError(400, "Ese estado de cuenta cierra después de hoy")
         try:
             with conn.transaction():
+                _back_to_its_cycle(conn, card_id, parsed.closing_date)
                 _save(conn, card_id, parsed, filename)
+                _shift_at_the_edges(conn, card_id, parsed)
         except psycopg.Error as e:
             raise _translate(e) from None
     return parsed.closing_date
@@ -256,6 +260,76 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
 
     # Al final, con las cuotas ya divididas: registrar un cargo revisa el cuadre de todo lo de antes
     _settle_fees(conn, card_id, p, fees)
+
+
+# --- Los consumos del borde ------------------------------------------------------------------
+
+def _back_to_its_cycle(conn: psycopg.Connection, card_id: int, closing: dt.date) -> None:
+    """Al importar otra vez el mismo corte, lo que pasó al ciclo siguiente se vuelve a mirar desde cero."""
+    conn.execute("""
+        UPDATE account_move m SET card_date = NULL
+         WHERE m.card_date = %(closing)s + 1
+           AND EXISTS (SELECT 1 FROM account_move_line l WHERE l.move_id = m.id AND l.account_id = %(card)s)""",
+                 {"closing": closing, "card": card_id})
+
+
+def _shift_at_the_edges(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement) -> None:
+    """El banco agrupa por el día en que procesa. Una compra de los últimos días del ciclo que este estado no
+    trae pasa al siguiente; una de antes del ciclo que este estado sí trae pasa a este. Su fecha no cambia
+    (decisión «Los consumos del borde», opción A, elegida por Dany)."""
+    if p.unread:
+        return                       # puede estar entre lo que no se pudo leer: queda a la vista
+    rec = _reconcile(conn, card_id, p.closing_date)
+    missing = [b for b in rec.lines if b.move_id is None and not b.payment and b.amount > 0]
+    in_plan = {x for (x,) in conn.execute("SELECT move_id FROM account_installment_plan WHERE card_account_id = %s", (card_id,))}
+
+    def typed_wrong(i: Unmatched) -> bool:      # el banco tiene una casi igual: es esa, con otro monto
+        return any(b.currency == i.currency and abs((b.date - i.date).days) <= MATCH_DAYS
+                   and abs(b.amount - i.amount) <= i.amount / 10 for b in missing)
+    late = [i.move_id for i in rec.unmatched if i.amount > 0 and i.move_id not in in_plan
+            and (p.closing_date - i.date).days <= LATE_DAYS and not typed_wrong(i)]
+    # En cuotas: la primera cuota sale en el «Detalle plan cuotas»; si ahí no está (ni una que pueda ser ella), pasa
+    unknown = [x.date for x in rec.installments if x.move_id is None]
+    for move_id, on in conn.execute("""
+            SELECT m.id, m.date FROM account_installment_plan p JOIN account_move m ON m.id = p.move_id AND m.state = 'posted'
+              JOIN account_installment_plan_line pl ON pl.plan_id = p.id AND pl.sequence = 1 AND pl.closing_date = %(closing)s
+             WHERE p.card_account_id = %(card)s AND p.cancel_move_id IS NULL AND p.prior_installments = 0
+               AND m.date BETWEEN %(closing)s - %(days)s AND %(closing)s
+               AND NOT EXISTS (SELECT 1 FROM account_move_line o
+                                WHERE o.move_id = m.id AND o.account_id = system_account('opening'))
+               AND NOT EXISTS (SELECT 1 FROM account_installment_prepayment x WHERE x.plan_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM account_credit_card_statement_installment s WHERE s.plan_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM account_move b JOIN res_users u ON u.id = b.user_id      -- ya en un mes cerrado
+                                WHERE b.installment_plan_id = p.id AND b.date <= u.lock_date)""",
+                                    {"closing": p.closing_date, "card": card_id, "days": LATE_DAYS}).fetchall():
+        if not any(abs((d - on).days) <= PLAN_DAYS for d in unknown):
+            late.append(move_id)
+            # Su primera cuota ya no es de este corte: se va y vuelve en el que la factura
+            conn.execute("DELETE FROM account_move WHERE installment_plan_id = (SELECT id FROM account_installment_plan"
+                         " WHERE move_id = %s)", (move_id,))
+    if late:
+        conn.execute("UPDATE account_move SET card_date = %s + 1 WHERE id = ANY(%s)", (p.closing_date, late))
+    # Al revés: el banco trae una compra de antes de este ciclo que en PPM quedó en el anterior
+    for b in missing:
+        if b.date < p.date_from and (p.date_from - b.date).days <= LATE_DAYS + MATCH_DAYS:
+            conn.execute("""
+                UPDATE account_move SET card_date = %(from)s WHERE id = (
+                    SELECT m.id FROM account_move m
+                      JOIN account_move_line l ON l.move_id = m.id AND l.account_id = %(card)s AND l.credit > 0
+                      JOIN res_currency c ON c.id = l.currency_id AND trim(c.name) = %(cur)s
+                     WHERE m.state = 'posted' AND m.card_date IS NULL AND m.date < %(from)s
+                       AND abs(m.date - %(date)s) <= %(days)s AND -l.amount_currency = %(amount)s
+                       AND NOT EXISTS (SELECT 1 FROM account_installment_plan p WHERE p.move_id = m.id)
+                       -- salvo que el estado anterior también la traiga: entonces son dos compras
+                       AND NOT EXISTS (SELECT 1 FROM account_credit_card_statement_line s
+                                        WHERE s.card_account_id = %(card)s AND s.closing_date < %(closing)s
+                                          AND s.currency_id = l.currency_id AND s.amount = %(amount)s
+                                          AND abs(s.date - m.date) <= %(days)s)
+                     ORDER BY abs(m.date - %(date)s), m.id LIMIT 1)""",
+                         {"from": p.date_from, "card": card_id, "cur": b.currency, "date": b.date, "days": MATCH_DAYS,
+                          "amount": b.amount, "closing": p.closing_date})
+    conn.execute("SELECT realign_card_closings(%s)", (card_id,))
+    conn.execute("SELECT post_installment_billing()")
 
 
 # --- La cuota que cobró el banco, tras un pago dirigido -------------------------------------------
@@ -653,6 +727,7 @@ class Reconciliation:
     lines: list[StatementLine] = field(default_factory=list)
     unmatched: list[Unmatched] = field(default_factory=list)   # de PPM, sin par en el banco
     unread: list[str] = field(default_factory=list)            # del PDF, no se pudieron leer
+    deferred: list[Unmatched] = field(default_factory=list)    # de los últimos días: el banco las cobra en el siguiente
 
 
 def _money(v: Decimal, symbol: str) -> str:
@@ -735,71 +810,81 @@ def _match(bank: list[StatementLine], items: list[_Item]) -> tuple[list[Statemen
 
 
 def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliation:
-    from app import cards
     with user_transaction(user_id) as conn:
-        limit_cur_id, limit_cur, _ = _card(conn, card_id)
-        st = conn.execute("""
-            SELECT date_from, date_due, filename, credit_limit, bank_used, bank_available, unread
-              FROM account_credit_card_statement WHERE card_account_id = %s AND closing_date = %s""",
-                          (card_id, closing)).fetchone()
-        if st is None:
-            raise AccountError(404, "Ese corte no tiene estado de cuenta importado")
-        date_from, date_due, filename, limit, used, available, unread = st
-        last = scalar(conn, "SELECT card_last_closing(%s, user_today())", (card_id,))
-        nxt = scalar(conn, "SELECT card_closing_for(%s, %s + 1)", (card_id, last))
-        cycles = cards._cycles(conn, card_id, last, nxt, {})
-        cycle = next((c for c in cycles if c.closing_date == closing), None)
-        # Por moneda, lo que dice el banco y el total facturado del estado anterior en PPM (el de justo
-        # antes de este ciclo), que es lo que el BCP arrastra como «SALDO ANTERIOR»
-        bank_cur = conn.execute("""
-            SELECT trim(c.name), sc.bank_subtotal, sc.bank_billed, sc.bank_installments, sc.bank_previous,
-                   (SELECT p.bank_billed FROM account_credit_card_statement_currency p
-                     WHERE p.card_account_id = sc.card_account_id AND p.currency_id = sc.currency_id
-                       AND p.closing_date = %(from)s - 1),
-                   sc.subtotal_carries
-              FROM account_credit_card_statement_currency sc JOIN res_currency c ON c.id = sc.currency_id
-             WHERE sc.card_account_id = %(card)s AND sc.closing_date = %(closing)s
-             ORDER BY sc.currency_id <> %(cur)s, c.name""",
-                                {"card": card_id, "closing": closing, "cur": limit_cur_id, "from": date_from}).fetchall()
-        # Un estado del BCP importado antes de que se leyera el SALDO ANTERIOR: su subtotal igual lo arrastra
-        carries_by_bank = scalar(conn, """SELECT EXISTS (SELECT 1 FROM account_credit_card cc JOIN res_bank b ON b.id = cc.bank_id
-                                                          WHERE cc.account_id = %s AND b.name = 'BCP')""", (card_id,))
-        # El total facturado según PPM: lo que la tarjeta tenía por pagar en la fecha de corte (sin las
-        # cuotas de cortes futuros ni lo de después), por moneda
-        billed_ppm = dict(conn.execute("""
-            SELECT trim(c.name), s.to_pay FROM credit_card_status(%s) s JOIN res_currency c ON c.id = s.currency_id
-             WHERE s.account_id = %s""", (closing, card_id)).fetchall())
-        # Lo que debías al empezar sale de tu saldo inicial si antes del ciclo no hay nada más en PPM
-        earlier = {cur for (cur,) in conn.execute("""
-            SELECT DISTINCT trim(c.name) FROM account_move_line l
-              JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
-              JOIN res_currency c ON c.id = l.currency_id
-             WHERE l.account_id = %s AND m.date < %s
-               AND NOT EXISTS (SELECT 1 FROM account_move_line x
-                                WHERE x.move_id = m.id AND x.account_id = system_account('opening'))""",
-                                                  (card_id, date_from))}
-        openings = {o.currency: o.amount for o in rows_as(conn, cards.CardOpening, cards._OPENINGS_SQL, (card_id,))}
-        before_imported = conn.execute("""SELECT 1 FROM account_credit_card_statement
-                                           WHERE card_account_id = %s AND closing_date = %s""",
-                                       (card_id, date_from - dt.timedelta(days=1))).fetchone() is not None
-        before = next((c for c in cycles if c.closing_date == date_from - dt.timedelta(days=1)), None)
-        rows = conn.execute("""
-            SELECT l.date, l.name, l.amount, trim(c.name), l.kind, l.id, l.settled, l.move_id, m.ref, m.date,
-                   (SELECT abs(x.amount_currency) FROM account_move_line x
-                     WHERE x.move_id = m.id AND x.account_id = l.card_account_id LIMIT 1)
-              FROM account_credit_card_statement_line l
-              JOIN res_currency c ON c.id = l.currency_id
-              LEFT JOIN account_move m ON m.id = l.move_id
-             WHERE l.card_account_id = %s AND l.closing_date = %s ORDER BY l.date, l.id""", (card_id, closing)).fetchall()
-        saved = rows_as(conn, _BankInstallment, _BANK_INSTALLMENT_SQL
-                        + " WHERE s.card_account_id = %s AND s.closing_date = %s ORDER BY s.id", (card_id, closing))
-        taken: set[int] = {b.plan_id for b in saved if b.plan_id is not None}
-        plans = []
-        for b in saved:
-            guess = None if b.plan_id is not None else _guess(conn, card_id, b, taken)
-            if guess is not None:
-                taken.add(guess.plan_id)
-            plans.append(b.shown(guess))
+        return _reconcile(conn, card_id, closing)
+
+
+def _reconcile(conn: psycopg.Connection, card_id: int, closing: dt.date) -> Reconciliation:
+    from app import cards
+    limit_cur_id, limit_cur, _ = _card(conn, card_id)
+    st = conn.execute("""
+        SELECT date_from, date_due, filename, credit_limit, bank_used, bank_available, unread
+          FROM account_credit_card_statement WHERE card_account_id = %s AND closing_date = %s""",
+                      (card_id, closing)).fetchone()
+    if st is None:
+        raise AccountError(404, "Ese corte no tiene estado de cuenta importado")
+    date_from, date_due, filename, limit, used, available, unread = st
+    last = scalar(conn, "SELECT card_last_closing(%s, user_today())", (card_id,))
+    nxt = scalar(conn, "SELECT card_closing_for(%s, %s + 1)", (card_id, last))
+    cycles = cards._cycles(conn, card_id, last, nxt, {})
+    cycle = next((c for c in cycles if c.closing_date == closing), None)
+    # Por moneda, lo que dice el banco y el total facturado del estado anterior en PPM (el de justo
+    # antes de este ciclo), que es lo que el BCP arrastra como «SALDO ANTERIOR»
+    bank_cur = conn.execute("""
+        SELECT trim(c.name), sc.bank_subtotal, sc.bank_billed, sc.bank_installments, sc.bank_previous,
+               (SELECT p.bank_billed FROM account_credit_card_statement_currency p
+                 WHERE p.card_account_id = sc.card_account_id AND p.currency_id = sc.currency_id
+                   AND p.closing_date = %(from)s - 1),
+               sc.subtotal_carries
+          FROM account_credit_card_statement_currency sc JOIN res_currency c ON c.id = sc.currency_id
+         WHERE sc.card_account_id = %(card)s AND sc.closing_date = %(closing)s
+         ORDER BY sc.currency_id <> %(cur)s, c.name""",
+                            {"card": card_id, "closing": closing, "cur": limit_cur_id, "from": date_from}).fetchall()
+    # Un estado del BCP importado antes de que se leyera el SALDO ANTERIOR: su subtotal igual lo arrastra
+    carries_by_bank = scalar(conn, """SELECT EXISTS (SELECT 1 FROM account_credit_card cc JOIN res_bank b ON b.id = cc.bank_id
+                                                      WHERE cc.account_id = %s AND b.name = 'BCP')""", (card_id,))
+    # El total facturado según PPM: lo que la tarjeta tenía por pagar en la fecha de corte (sin las
+    # cuotas de cortes futuros ni lo de después), por moneda
+    billed_ppm = dict(conn.execute("""
+        SELECT trim(c.name), s.to_pay FROM credit_card_status(%s) s JOIN res_currency c ON c.id = s.currency_id
+         WHERE s.account_id = %s""", (closing, card_id)).fetchall())
+    # Lo que debías al empezar sale de tu saldo inicial si antes del ciclo no hay nada más en PPM
+    earlier = {cur for (cur,) in conn.execute("""
+        SELECT DISTINCT trim(c.name) FROM account_move_line l
+          JOIN account_move m ON m.id = l.move_id AND m.state = 'posted'
+          JOIN res_currency c ON c.id = l.currency_id
+         WHERE l.account_id = %s AND m.date < %s
+           AND NOT EXISTS (SELECT 1 FROM account_move_line x
+                            WHERE x.move_id = m.id AND x.account_id = system_account('opening'))""",
+                                              (card_id, date_from))}
+    openings = {o.currency: o.amount for o in rows_as(conn, cards.CardOpening, cards._OPENINGS_SQL, (card_id,))}
+    before_imported = conn.execute("""SELECT 1 FROM account_credit_card_statement
+                                       WHERE card_account_id = %s AND closing_date = %s""",
+                                   (card_id, date_from - dt.timedelta(days=1))).fetchone() is not None
+    before = next((c for c in cycles if c.closing_date == date_from - dt.timedelta(days=1)), None)
+    rows = conn.execute("""
+        SELECT l.date, l.name, l.amount, trim(c.name), l.kind, l.id, l.settled, l.move_id, m.ref, m.date,
+               (SELECT abs(x.amount_currency) FROM account_move_line x
+                 WHERE x.move_id = m.id AND x.account_id = l.card_account_id LIMIT 1)
+          FROM account_credit_card_statement_line l
+          JOIN res_currency c ON c.id = l.currency_id
+          LEFT JOIN account_move m ON m.id = l.move_id
+         WHERE l.card_account_id = %s AND l.closing_date = %s ORDER BY l.date, l.id""", (card_id, closing)).fetchall()
+    deferred = rows_as(conn, Unmatched, """
+        SELECT m.id AS move_id, m.date, coalesce(m.ref, 'Compra') AS ref, -l.amount_currency AS amount, trim(c.name) AS currency
+          FROM account_move m JOIN account_move_line l ON l.move_id = m.id AND l.account_id = %(card)s AND l.credit > 0
+          JOIN res_currency c ON c.id = l.currency_id
+         WHERE m.card_date = %(closing)s + 1 AND m.state = 'posted' ORDER BY m.date, m.id""",
+                       {"card": card_id, "closing": closing})
+    saved = rows_as(conn, _BankInstallment, _BANK_INSTALLMENT_SQL
+                    + " WHERE s.card_account_id = %s AND s.closing_date = %s ORDER BY s.id", (card_id, closing))
+    taken: set[int] = {b.plan_id for b in saved if b.plan_id is not None}
+    plans = []
+    for b in saved:
+        guess = None if b.plan_id is not None else _guess(conn, card_id, b, taken)
+        if guess is not None:
+            taken.add(guess.plan_id)
+        plans.append(b.shown(guess))
 
     fees = [StatementFee(n, a, c, *rest) for _, n, a, c, k, *rest in rows if k == "fee"]
     bank_lines = [StatementLine(d, n, a, c, payment=k == "payment") for d, n, a, c, k, *_ in rows if k != "fee"]
@@ -857,7 +942,7 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
     explain.extend(_prepaid_text(b) for b in saved if b.prepaid_as is not None)
     # Las cuotas en un periodo cerrado (not_split) las explica la app, con el nombre en negrita y la cuota en pastilla
     return Reconciliation(closing, date_from, date_due, filename, limit, limit_cur, used, available, currencies,
-                          fees, _cents(charges[limit_cur]), plans, explain, lines, unmatched, unread)
+                          fees, _cents(charges[limit_cur]), plans, explain, lines, unmatched, unread, deferred)
 
 
 _PREPAID_AS = {"next": "adelantó las próximas cuotas", "fewer": "quitó cuotas del final",

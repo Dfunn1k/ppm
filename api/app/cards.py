@@ -200,7 +200,7 @@ def _cycles(conn: psycopg.Connection, card_id: int, last: dt.date, nxt: dt.date,
         return closing, CycleItem(**item)
 
     for closing, item in rows_with(conn, by_closing, f"""
-        SELECT card_closing_for(%(card)s, m.date) AS closing, m.id AS move_id, m.date, m.ref,
+        SELECT card_closing_for(%(card)s, coalesce(m.card_date, m.date)) AS closing, m.id AS move_id, m.date, m.ref,
                m.state = 'posted' AS posted,
                CASE WHEN o.role = 'opening' THEN 'opening'
                     WHEN l.credit > 0 THEN 'charge'

@@ -83,10 +83,13 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
                 if not m.with_partner_set:
                     m = replace(m, with_partner_id=_with_partner(conn, move_id))
                 default_ref, lines = _build(conn, m, on, move_id)
+                charged = _card_charge(conn, move_id)
                 conn.execute("DELETE FROM account_move_line WHERE move_id = %s", (move_id,))
                 conn.execute("UPDATE account_move SET date = %s, ref = %s, state = %s WHERE id = %s",
                              (on, (m.ref or "").strip() or default_ref, state, move_id))
                 _write(conn, move_id, lines)
+                if _card_charge(conn, move_id) != charged:      # otra tarjeta u otro monto: su ciclo es el de su fecha
+                    conn.execute("UPDATE account_move SET card_date = NULL WHERE id = %s AND card_date IS NOT NULL", (move_id,))
                 if m.tag_ids is not None:
                     tags_.write_tags(conn, move_id, m.tag_ids)
                 if m.chosen_debts and m.kind in ("collect", "repay"):
@@ -94,6 +97,13 @@ def update(user_id: int, move_id: int, m: MoveInput) -> None:
                 reconcile(conn, before | _pairs(conn, move_id))
         except psycopg.Error as e:
             raise _translate(e) from None
+
+
+def _card_charge(conn: psycopg.Connection, move_id: int) -> list[tuple]:
+    """Lo que el movimiento le cobra a una tarjeta: cuál, la moneda y cuánto."""
+    return conn.execute("""SELECT l.account_id, l.currency_id, l.amount_currency FROM account_move_line l
+                             JOIN account_credit_card c ON c.account_id = l.account_id
+                            WHERE l.move_id = %s ORDER BY l.account_id, l.amount_currency""", (move_id,)).fetchall()
 
 
 def _with_partner(conn: psycopg.Connection, move_id: int) -> int | None:

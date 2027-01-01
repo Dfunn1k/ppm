@@ -8809,6 +8809,14 @@
             "title": "Date From",
             "type": "string"
           },
+          "deferred": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedOut"
+            },
+            "title": "Deferred",
+            "type": "array"
+          },
           "explanations": {
             "items": {
               "type": "string"
