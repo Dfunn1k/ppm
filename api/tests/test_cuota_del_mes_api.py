@@ -170,8 +170,7 @@ def test_el_centimo_del_redondeo_sin_pago_dirigido(caso: Caso):
 def test_en_un_mes_cerrado_la_cuota_no_cambia(caso: Caso):
     move = caso.cocina("expense")
     caso.hoy = "2026-12-31"
-    caso.detail(caso.visa)
-    caso.hoy = "2027-01-05"
+    caso.c.get("/me")                                      # al abrir la app, la cuota 1 queda en su corte (25/12)
     cierre = caso.c.put("/closing", json={"lock_date": "2026-12-30"})
     assert cierre.status_code == 200, cierre.text
     r = caso.importa()
