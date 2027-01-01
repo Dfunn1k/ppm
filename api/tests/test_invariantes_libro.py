@@ -339,7 +339,7 @@ class Libro(RuleBasedStateMachine):
             return None
         falta, acc = Decimal(plan["remaining"]), self.soles[cuenta]
         monto = max(Decimal("0.01"), redondo(falta * parte / 100))
-        cuerpo = {"amount": str(monto), "account_id": acc, "mode": modo, "date": HOY.isoformat()}
+        cuerpo = {"amount": str(monto), "account_id": acc, "mode": modo, "date": HOY.isoformat(), "bills_current": False}
         menos = CERO
         if plan["has_interest"] and modo != "next":
             sobra = sum((Decimal(x["principal"]) for x in plan["lines"]), CERO) - Decimal(plan["price"])

@@ -8,6 +8,7 @@ cuenta al tipo del ciclo abierto: el de venta del día o el escrito a mano."""
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
@@ -15,6 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from app import card_pdf
 from app.accounts import ZERO, AccountError, TodayRate, _currency_id, _today_rates, _translate
@@ -152,6 +154,10 @@ def _currency(conn: psycopg.Connection, code: str) -> int | None:
 
 def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, filename: str | None) -> None:
     key = (card_id, p.closing_date)
+    # Lo que se acomodó de un pago dirigido la vez anterior: al reimportar ya está hecho, y se sigue contando
+    noted: dict[tuple, str] = {(plan, seq): note for plan, seq, note in conn.execute("""
+        SELECT plan_id, sequence, prepaid_as FROM account_credit_card_statement_installment
+         WHERE card_account_id = %s AND closing_date = %s AND prepaid_as IS NOT NULL""", key)}
     conn.execute("DELETE FROM account_credit_card_statement WHERE card_account_id = %s AND closing_date = %s", key)
     conn.execute("""
         INSERT INTO account_credit_card_statement (card_account_id, closing_date, date_from, date_due, credit_limit,
@@ -206,19 +212,32 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
                                                    AND pl.sequence + p.prior_installments = %(seq)s
              WHERE p.card_account_id = %(card)s AND p.currency_id = %(cur)s
                AND p.n_installments + p.prior_installments = %(n)s
-               -- Con un pago dirigido, el banco puede mostrar la cuota entera o lo que quedó de ella
-               AND %(total)s IN (pl.principal, pl.principal - pl.prepaid) AND NOT (p.id = ANY(%(taken)s))
+               AND NOT (p.id = ANY(%(taken)s))
+               -- La cuota entera o lo que quedó de ella tras un pago dirigido. Si la cuota sale de dividir el
+               -- precio, el banco puede redondear el céntimo distinto. Con un pago dirigido y el mismo precio,
+               -- otro monto es que el banco lo aplicó de otra forma (_as_the_bank)
+               AND (%(total)s IN (pl.principal, pl.principal - pl.prepaid)
+                    OR (p.installment_amount IS NULL AND p.cancel_move_id IS NULL
+                        AND least(abs(%(total)s - pl.principal), abs(%(total)s - pl.principal + pl.prepaid)) <= 0.01)
+                    OR (coalesce(p.price, p.principal) = %(price)s AND p.cancel_move_id IS NULL
+                        AND EXISTS (SELECT 1 FROM account_installment_prepayment x WHERE x.plan_id = p.id AND x.applied)))
                -- Por la fecha de la compra; una de antes de PPM no la tiene (su fecha es la del saldo
                -- inicial): por el corte en que se factura esa cuota
                AND (abs(m.date - %(date)s) <= %(days)s
                     OR (pl.closing_date = %(closing)s
                         AND EXISTS (SELECT 1 FROM account_move_line o WHERE o.move_id = m.id
                                                                        AND o.account_id = system_account('opening'))))
-             ORDER BY coalesce(p.price, p.principal) = %(price)s DESC, abs(m.date - %(date)s), p.id
+             ORDER BY least(abs(%(total)s - pl.principal), abs(%(total)s - pl.principal + pl.prepaid)) <= 0.01 DESC,
+                      coalesce(p.price, p.principal) = %(price)s DESC, abs(m.date - %(date)s), p.id
              LIMIT 1""", {"seq": x.sequence, "card": card_id, "cur": cid, "n": x.n_installments, "total": x.total,
                           "date": x.date, "days": PLAN_DAYS, "taken": list(taken), "price": x.price,
                           "closing": p.closing_date}).fetchone()
         plan_id, mine, inner = plan if plan else (None, False, None)
+        note = None
+        if plan_id is not None and inner is not None:
+            note = _as_the_bank(conn, card_id, plan_id, inner, p.closing_date, x.total)
+            if not _agrees(conn, plan_id, inner, x.total):
+                plan_id, note = None, None     # no es esa compra, o no se pudo acomodar: queda a la vista
         if plan_id is not None:
             taken.add(plan_id)
             # Una cuota facturada en un periodo cerrado no se divide: queda la foto y se avisa
@@ -230,12 +249,104 @@ def _save(conn: psycopg.Connection, card_id: int, p: card_pdf.ParsedStatement, f
                              (plan_id, inner, x.capital, x.interest))
         conn.execute("""
             INSERT INTO account_credit_card_statement_installment (card_account_id, closing_date, date, name,
-                   currency_id, price, sequence, n_installments, capital, interest, plan_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                     (*key, x.date, x.name, cid, x.price, x.sequence, x.n_installments, x.capital, x.interest, plan_id))
+                   currency_id, price, sequence, n_installments, capital, interest, plan_id, prepaid_as)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                     (*key, x.date, x.name, cid, x.price, x.sequence, x.n_installments, x.capital, x.interest, plan_id,
+                      note or noted.get((plan_id, x.sequence))))
 
     # Al final, con las cuotas ya divididas: registrar un cargo revisa el cuadre de todo lo de antes
     _settle_fees(conn, card_id, p, fees)
+
+
+# --- La cuota que cobró el banco, tras un pago dirigido -------------------------------------------
+
+CENT = Decimal("0.01")
+
+
+def _agrees(conn: psycopg.Connection, plan_id: int, sequence: int, total: Decimal) -> bool:
+    """Si esa cuota en PPM es la del banco: entera o lo que quedó de ella."""
+    return scalar(conn, "SELECT %s IN (principal, principal - prepaid) FROM account_installment_plan_line"
+                        " WHERE plan_id = %s AND sequence = %s", (total, plan_id, sequence))
+
+
+def _as_the_bank(conn: psycopg.Connection, card_id: int, plan_id: int, sequence: int, closing: dt.date,
+                 total: Decimal) -> str | None:
+    """Deja la cuota como la cobró el banco: reparte de nuevo el pago dirigido si lo aplicó distinto y toma
+    su céntimo del redondeo. Lo que no se puede, queda como estaba. Devuelve qué cambió del pago."""
+    note = None
+    with contextlib.suppress(psycopg.Error, AccountError), conn.transaction():
+        note = _replan(conn, card_id, plan_id, sequence, closing, total)
+    row = conn.execute("""
+        SELECT pl.principal, pl.prepaid, p.installment_amount IS NULL AND sequence < p.n_installments
+               AND NOT EXISTS (SELECT 1 FROM account_move b JOIN res_users u ON u.id = b.user_id
+                                WHERE b.installment_plan_id = p.id AND b.installment_sequence = pl.sequence
+                                  AND b.date <= u.lock_date)
+          FROM account_installment_plan_line pl JOIN account_installment_plan p ON p.id = pl.plan_id
+         WHERE pl.plan_id = %s AND pl.sequence = %s""", (plan_id, sequence)).fetchone()
+    if row is None:
+        return note
+    principal, prepaid, free = row
+    target = min((total, total + prepaid), key=lambda v: abs(v - principal))
+    if free and target != principal and abs(target - principal) <= CENT:
+        with contextlib.suppress(psycopg.Error), conn.transaction():
+            conn.execute("SELECT adopt_installment_cent(%s, %s, %s)", (plan_id, sequence, target))
+    return note
+
+
+def _replan(conn: psycopg.Connection, card_id: int, plan_id: int, sequence: int, closing: dt.date,
+            total: Decimal) -> str | None:
+    from app.moves.prepay import MODES, split_with_interest
+    prepaid = conn.execute("""
+        SELECT id, mode, lines FROM account_installment_prepayment WHERE plan_id = %s AND applied ORDER BY id DESC""",
+                           (plan_id,)).fetchall()
+    lines = {seq: (principal, paid, later) for seq, principal, paid, later in conn.execute("""
+        SELECT sequence, principal, prepaid, closing_date > %(closing)s
+               -- una cuota que ya trajo otro estado de cuenta no se toca
+               AND NOT EXISTS (SELECT 1 FROM account_credit_card_statement s
+                                WHERE s.card_account_id = %(card)s AND s.closing_date = l.closing_date)
+          FROM account_installment_plan_line l WHERE plan_id = %(plan)s ORDER BY sequence""",
+                                                                      {"closing": closing, "card": card_id, "plan": plan_id})}
+    principal, paid, _ = lines[sequence]
+    if not prepaid or abs(total - (principal - paid)) <= CENT:
+        return None                      # sin pagos dirigidos, o el banco lo aplicó como dice PPM
+    interest_here = sum((Decimal(j.get("interest") or 0) for _, _, old in prepaid for j in old
+                         if j["sequence"] == sequence), ZERO)
+    whole = principal + interest_here    # la cuota antes de los pagos
+    later = {seq for seq, (_, _, after) in lines.items() if after}
+
+    def again(pid: int, old: list[dict], mode: str, into: set[int]) -> tuple[list[dict], dict[int, Decimal]]:
+        """El pago repartido de nuevo en `into`, y cuánto queda de cada una de esas cuotas."""
+        moving = [j for j in old if j["sequence"] in into | {sequence}]
+        back = {j["sequence"]: Decimal(j["amount"]) + Decimal(j.get("interest") or 0) for j in moving}
+        open_ = [(s, lines[s][0] - lines[s][1] + back.get(s, ZERO)) for s in sorted(into)]
+        amount = sum((Decimal(j["amount"]) for j in moving), ZERO)
+        interest = sum((Decimal(j.get("interest") or 0) for j in moving), ZERO)
+        parts = split_with_interest([(s, x) for s, x in open_ if x > 0], amount, interest, mode)
+        cut = {s: a + i for s, a, i in parts}
+        new = [j for j in old if j not in moving] + [{"sequence": s, "amount": str(a), "interest": str(i)} for s, a, i in parts]
+        return new, {s: x - cut.get(s, ZERO) for s, x in open_}
+
+    def save(pid: int, new: list[dict], mode: str) -> None:
+        conn.execute("SELECT replan_installment_prepayment(%s, %s, %s)",
+                     (pid, Jsonb([{**j, "interest": str(j.get("interest") or 0)} for j in new]), mode))
+
+    if abs(total - whole) <= CENT:       # la cobró entera: cada pago que la tachó pasa a las que siguen
+        for pid, mode, old in prepaid:
+            if any(j["sequence"] == sequence for j in old):
+                new, left = again(pid, old, mode, later)
+                save(pid, new, mode)
+                for s, x in left.items():
+                    lines[s] = (lines[s][0], lines[s][0] - x, True)
+        return "full"
+    if len(prepaid) == 1:                # ¿lo aplicó de otra de las formas?
+        pid, mine, old = prepaid[0]
+        if not any(Decimal(j.get("interest") or 0) for j in old):
+            for mode in sorted(MODES, key=lambda m: m != mine):
+                new, left = again(pid, old, mode, later | {sequence})
+                if abs(left[sequence] - total) <= CENT:
+                    save(pid, new, mode)
+                    return mode
+    return None
 
 
 # --- Los cargos del banco al importar ---------------------------------------------------------
@@ -493,6 +604,8 @@ class _BankInstallment:
     rejected: list[int]          # compras que la persona dijo que no son esta cuota
     plan_id: int | None          # la compra con la que ya cuadra
     not_split: bool = False
+    prepaid_as: str | None = None   # qué se acomodó de su pago dirigido al importar
+    ref: str | None = None          # el nombre de la compra en PPM
 
     def shown(self, differs: InstallmentGuess | None) -> StatementInstallment:
         return StatementInstallment(self.date, self.name, self.currency, self.price, self.sequence, self.n_installments,
@@ -504,7 +617,8 @@ _BANK_INSTALLMENT_SQL = """
     SELECT s.date, s.name, trim(c.name) AS currency, s.price, s.sequence, s.n_installments, s.capital, s.interest,
            p.move_id, coalesce(p.expense_account_id IS NOT NULL, false) AS mine, s.id, s.currency_id,
            s.rejected_plan_ids AS rejected, s.plan_id,
-           coalesce(p.expense_account_id IS NOT NULL AND pl.interest IS NULL AND s.interest > 0, false) AS not_split
+           coalesce(p.expense_account_id IS NOT NULL AND pl.interest IS NULL AND s.interest > 0, false) AS not_split,
+           s.prepaid_as, (SELECT m.ref FROM account_move m WHERE m.id = p.move_id) AS ref
       FROM account_credit_card_statement_installment s
       JOIN res_currency c ON c.id = s.currency_id
       LEFT JOIN account_installment_plan p ON p.id = s.plan_id
@@ -740,9 +854,24 @@ def reconciliation(user_id: int, card_id: int, closing: dt.date) -> Reconciliati
                        [Unmatched(i.move_id, i.date, i.ref, i.amount, i.currency) for i in free
                         if not (i.payment and any(b.payment for b in bank_lines))],
                        fees, charges, unread, near, unknown)
+    explain.extend(_prepaid_text(b) for b in saved if b.prepaid_as is not None)
     # Las cuotas en un periodo cerrado (not_split) las explica la app, con el nombre en negrita y la cuota en pastilla
     return Reconciliation(closing, date_from, date_due, filename, limit, limit_cur, used, available, currencies,
                           fees, _cents(charges[limit_cur]), plans, explain, lines, unmatched, unread)
+
+
+_PREPAID_AS = {"next": "adelantó las próximas cuotas", "fewer": "quitó cuotas del final",
+               "smaller": "achicó las cuotas que quedaban"}
+
+
+def _prepaid_text(b: _BankInstallment) -> str:
+    """Lo que PPM acomodó de un pago dirigido al importar, con las palabras de la gente."""
+    name = f"«{b.ref or b.name}»"
+    if b.prepaid_as == "full":
+        return (f"El banco cobró entera la cuota {b.sequence} de {b.n_installments} de {name}: tu pago dirigido pasó a las "
+                "cuotas que siguen.")
+    return (f"El banco aplicó tu pago dirigido de {name} de otra forma: {_PREPAID_AS[b.prepaid_as or 'next']}. "
+            "Ya lo dejamos igual en PPM.")
 
 
 def _guess(conn: psycopg.Connection, card_id: int, b: _BankInstallment, taken: set[int]) -> InstallmentGuess | None:

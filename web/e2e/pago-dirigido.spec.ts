@@ -49,6 +49,19 @@ test("pago dirigido a las cuotas de la cocina, y deshacerlo", async ({ page }) =
   await hoja.getByLabel("Lo que pagaste").fill("580");
   await expect(hoja).toContainText("Faltan S/ 870.23");
   await expect(hoja.getByRole("listitem", { name: /pagada/ })).toHaveCount(2);
+  // La cuota del mes el banco igual la cobra: el pago baja desde la 2, salvo que tu banco la haya descontado
+  const delMes = hoja.getByRole("switch", { name: /^El banco igual cobra la cuota del mes/ });
+  await expect(delMes).toBeChecked();
+  await expect(hoja.getByRole("listitem", { name: /^Cuota 1, .*: S\/ 241\.71$/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/pago-dirigido-del-mes.png" });
+  await delMes.uncheck();
+  await expect(hoja.getByRole("listitem", { name: /^Cuota 1, .*: pagada$/ })).toBeVisible();
+  await delMes.check();
+  // Con la del mes aparte, el pago no puede pasar de lo que suman las demás
+  await hoja.getByLabel("Lo que pagaste").fill("1300");
+  await hoja.getByRole("button", { name: "Registrar el pago" }).click();
+  await expect(hoja.getByRole("alert")).toContainText("no puede pasar de S/ 1,208.52");
+  await hoja.getByLabel("Lo que pagaste").fill("580");
   await hoja.getByRole("radio", { name: /Cuotas más chicas/ }).check();
   await expect(hoja.getByRole("listitem", { name: /pagada/ })).toHaveCount(0);
   await hoja.getByRole("radio", { name: /Adelanta las próximas/ }).check();
@@ -58,6 +71,8 @@ test("pago dirigido a las cuotas de la cocina, y deshacerlo", async ({ page }) =
   await expect(page.getByText(/Pago dirigido del/)).toBeVisible();
   await expect(page.getByText("Pagada", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Quedan S/ 870.23")).toBeVisible();
+  const cuotas = (await (await page.request.get(`/api/moves/${id}`)).json()).plan.lines as { prepaid: string }[];
+  expect(cuotas.map((x) => x.prepaid)).toEqual(["0.00", "241.71", "241.71", "96.58", "0.00", "0.00"]);
   await page.screenshot({ path: "test-results/pago-dirigido-hecho.png", fullPage: true });
   let have = (await (await page.request.get("/api/accounts")).json()).have as { name: string; balances: { amount: string }[] }[];
   expect(have.find((a) => a.name === "BCP")!.balances[0]!.amount).toBe("2420.00");
@@ -90,6 +105,7 @@ test("con interés se escribe la cuota nueva del banco y se ve lo que te ahorras
   await hoja.getByRole("radio", { name: /Cuotas más chicas/ }).check();
   await hoja.getByRole("button", { name: "Registrar el pago" }).click();
   await expect(hoja.getByRole("alert")).toHaveText(/Escribe la cuota nueva que dice el banco/);
+  await hoja.getByRole("switch", { name: /^El banco igual cobra la cuota del mes/ }).uncheck();   // aquí el banco bajó las cuatro
   await hoja.getByLabel("La cuota nueva, según el banco").fill("140");
   await expect(hoja).toContainText("Faltan S/ 560.00");
   await expect(hoja).toContainText("Te ahorras S/ 60.00 de interés.");

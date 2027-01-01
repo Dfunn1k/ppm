@@ -268,6 +268,9 @@ def anotar_pago_dirigido(
         ge=0, max_digits=14, decimal_places=2,
         description="Solo si la compra tiene interés y no es next: lo que el banco aún va a cobrar en total después "
                     "de este pago. Es dato del banco: pregúntalo, no lo calcules")] = None,
+    banco_cobra_la_del_mes: Annotated[bool, Field(
+        description="El banco igual cobra entera la cuota del ciclo en que se pagó, y el pago baja las que siguen: lo "
+                    "normal. Falso solo si la persona dice que el banco se la descontó")] = True,
 ) -> moves_routes.MoveDetailOut:
     """Anota un pago a la tarjeta dirigido a las cuotas de una compra («Dirigir pago» del BCP). Queda «Por
     confirmar»: las cuotas cambian recién cuando la persona lo confirma en PPM. No se corrige: bórralo y anótalo
@@ -277,7 +280,7 @@ def anotar_pago_dirigido(
     if plan is None or plan.plan_id is None:
         raise ToolError("Ese movimiento no es una compra en cuotas")
     _, pay = _run(moves.prepay_plan, who.user_id, plan.plan_id, monto, fecha, cuenta_id, como, falta_segun_banco,
-                  True, who.client_id)
+                  True, who.client_id, banco_cobra_la_del_mes)
     return _detail(pay)
 
 

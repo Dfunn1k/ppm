@@ -2,6 +2,8 @@
 // que se le dice al banco para qué compra fue. Se pide lo que pagaste, la fecha, de qué cuenta y cómo lo
 // aplicó el banco; «Así quedan» muestra cada cuota que falta facturar como una barra antes de registrar.
 // El cronograma de la compra (y lo que te debe la otra persona) no cambia.
+// La cuota del ciclo en que pagas el banco igual la cobra entera: el pago baja las que siguen. Si tu banco la
+// descontó, se apaga el interruptor (decisión «Pago dirigido y la cuota del mes», 31-dic).
 // Con interés, pagar antes hace que el banco cobre menos: se pide lo que dice el banco (la cuota nueva, o
 // cuánto falta si quita cuotas) y se ve el interés que ya no llega. PPM no lo calcula.
 import { useState } from "react";
@@ -10,7 +12,7 @@ import { Link } from "react-router";
 import { type MoveDetail, useAccounts, useDeleteMove, useMe, usePrepayPlan } from "@/api/hooks";
 import { DateField } from "@/components/DateSheet";
 import { Sheet, SheetSelect } from "@/components/Sheet";
-import { ErrorAlert, Icon, LineField, PrimaryButton, Status } from "@/components/ui";
+import { ErrorAlert, Icon, LineField, PrimaryButton, Status, SwitchRow } from "@/components/ui";
 import { amountInput } from "@/lib/amountInput";
 import { shortDate, todayISO } from "@/lib/dates";
 import { add, decimalsOf, formatAmount, isNegative, multiply, parseAmount, subtract, symbolOf } from "@/lib/money";
@@ -37,6 +39,7 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
   const [accountId, setAccountId] = useState<string | null>(null);
   const [mode, setMode] = useState<PrepayMode>("next");
   const [bank, setBank] = useState("");     // con interés: lo que dice el banco
+  const [billsCurrent, setBillsCurrent] = useState(true);   // el banco igual cobra la cuota del ciclo en que pagaste
   const [problem, setProblem] = useState<string | null>(null);
 
   const sources = (overview?.have ?? []).filter((a) => ["cash", "bank"].includes(a.kind) && a.currency === cur)
@@ -45,16 +48,22 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
 
   // Las cuotas que el banco aún va a cobrar (la API las numera con su número real)
   const open_ = plan.lines.filter((x) => !x.billed && !x.canceled && Number(x.principal) > Number(x.prepaid ?? "0"))
-    .map((x) => ({ seq: x.sequence, month: shortDate(x.closing_date).split(" ").at(-1) ?? "", left: subtract(x.principal, x.prepaid ?? "0.00") }));
+    .map((x) => ({ seq: x.sequence, month: shortDate(x.closing_date).split(" ").at(-1) ?? "", left: subtract(x.principal, x.prepaid ?? "0.00"), closing: x.closing_date }));
   const amount = parseAmount(typed, lang);
+  // La del ciclo de la fecha del pago: la primera que cierra ese día o después. Si es la única, no hay a cuál pasarlo
+  const first = plan.lines.find((x) => x.closing_date >= date)?.sequence;
+  const current = open_.length > 1 ? open_.find((x) => x.seq === first) : undefined;
+  const aside = billsCurrent ? current : undefined;
+  const payable = open_.filter((x) => x !== aside);
+  const room = aside ? subtract(plan.remaining, aside.left) : plan.remaining;
   const top = Math.max(...open_.map((x) => Number(x.left)), 0.01);
   const plain = amount && Number(amount) <= Number(plan.remaining) ? subtract(plan.remaining, amount) : plan.remaining;
   // Al adelantar las próximas el banco no recalcula: solo se pide en las otras dos
   const asks = plan.has_interest && mode !== "next";
   const said = asks ? parseAmount(bank, lang) : null;
-  const remaining = said && (mode === "smaller" ? multiply(said, String(open_.length)) : said);
+  const remaining = said && (mode === "smaller" ? add(multiply(said, String(payable.length)), aside?.left ?? "0.00") : said);
   const saved = remaining && !isNegative(subtract(plain, remaining)) ? subtract(plain, remaining) : "0.00";
-  const cut = new Map(amount ? splitPrepayment(open_.map((x) => [x.seq, x.left]), add(amount, saved), mode) : []);
+  const cut = new Map(amount ? splitPrepayment(payable.map((x) => [x.seq, x.left]), add(amount, saved), mode) : []);
   const after = cut.size ? subtract(plain, saved) : plan.remaining;
 
   const submit = (e: React.FormEvent) => {
@@ -62,10 +71,11 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
     setProblem(null);
     if (!amount || Number(amount) <= 0) return setProblem("Escribe lo que pagaste");
     if (Number(amount) > Number(plan.remaining)) return setProblem(`No puede pasar de lo que falta facturar: ${money(plan.remaining)}`);
+    if (Number(amount) > Number(room)) return setProblem(`Con la cuota del mes aparte, no puede pasar de ${money(room)}`);
     if (!source) return setProblem(`No tienes una cuenta en ${cur} para pagar`);
     if (asks && !remaining) return setProblem(mode === "smaller" ? "Escribe la cuota nueva que dice el banco" : "Escribe cuánto falta según el banco");
     if (remaining && isNegative(subtract(plain, remaining))) return setProblem(`Con ese pago no pueden faltar más de ${money(plain)}`);
-    prepay.mutate({ amount, date, account_id: Number(source), mode, remaining: remaining ?? undefined }, { onSuccess: onClose });
+    prepay.mutate({ amount, date, account_id: Number(source), mode, remaining: remaining ?? undefined, bills_current: !!aside }, { onSuccess: onClose });
   };
 
   return (
@@ -104,6 +114,12 @@ export function PrepayPlanSheet({ plan, since, open, onClose }: { plan: Plan; si
           <LineField label={mode === "smaller" ? "La cuota nueva, según el banco" : "Lo que falta en total, según el banco"}
             hint="Al pagar antes, el banco te cobra menos interés. El monto sale en su app."
             {...amountInput(bank, (v) => { setBank(v); setProblem(null); }, { lang, decimals: decimalsOf(cur) })} placeholder="0.00" />
+        )}
+
+        {current && (
+          <SwitchRow title="El banco igual cobra la cuota del mes" strong
+            hint={`${money(current.left)} en el corte del ${shortDate(current.closing)}. Es lo normal: tu pago baja las que siguen.`}
+            checked={billsCurrent} onChange={(v) => { setBillsCurrent(v); setProblem(null); }} />
         )}
 
         <section aria-label="Así quedan las cuotas" className="flex flex-col gap-2 rounded-lg bg-muted p-3.5">

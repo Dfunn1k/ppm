@@ -6,6 +6,9 @@ debe la otra persona): cada cuota guarda aparte lo que ya le pagaste al banco (`
 falta facturar en la tarjeta lo resta. Como tachar con lápiz en el cuaderno de letras lo que ya
 pagaste, sin arrancar ninguna hoja. Borrar el pago lo deshace (0054).
 
+La cuota del ciclo en que pagas el banco igual la cobra entera (ya la tiene puesta en el estado que viene):
+el pago baja las que siguen, salvo que la persona diga que su banco la descontó (0057).
+
 Con interés, pagar antes hace que el banco cobre menos: se escribe lo que falta según el banco y la
 diferencia es interés que ya no llega, que sale de las cuotas que faltan (0056). PPM no lo calcula.
 Por confirmar (lo anota Claude), el pago lleva apuntado qué tacharía; se tacha al confirmarlo."""
@@ -119,10 +122,11 @@ def _saved(currency: str, left: Decimal, amount: Decimal, remaining: Decimal | N
 
 def prepay_plan(user_id: int, plan_id: int, amount: Decimal, on: dt.date | None, account_id: int | None,
                 mode: str, remaining: Decimal | None = None, pending: bool = False,
-                app_id: int | None = None) -> tuple[int, int]:
+                app_id: int | None = None, bills_current: bool = True) -> tuple[int, int]:
     """Registrar un pago dirigido: el pago de la tarjeta desde tu cuenta y lo que tacha de cada cuota.
     `remaining`: lo que falta según el banco, si la compra tiene interés. `pending`: por confirmar, sin
-    tachar todavía. `app_id`: lo anota una app conectada. Devuelve (la compra, el pago)."""
+    tachar todavía. `app_id`: lo anota una app conectada. `bills_current`: el banco igual cobra entera la
+    cuota del ciclo en que se pagó, y el pago baja las que siguen. Devuelve (la compra, el pago)."""
     if mode not in MODES:
         raise AccountError(400, "Di cómo lo aplicó el banco")
     with user_transaction(user_id) as conn:
@@ -157,6 +161,15 @@ def prepay_plan(user_id: int, plan_id: int, amount: Decimal, on: dt.date | None,
             raise AccountError(400, "No quedan cuotas por facturar")
         if amount > left:
             raise AccountError(400, f"No puede pasar de lo que falta facturar: {fmt(currency, left)}")
+        if bills_current:
+            current = min((x.closing_date for x in lines if x.closing_date >= when), default=None)
+            kept = next((x for x in lines if x.closing_date == current and x.sequence in dict(open_)), None)
+            if kept is not None:
+                open_ = [(seq, x) for seq, x in open_ if seq != kept.sequence]
+                rest = sum((x for _, x in open_), ZERO)
+                if amount > rest:
+                    raise AccountError(400, "Solo queda la cuota del mes, y el banco ya la va a cobrar" if rest == 0 else
+                                       f"Con la cuota del mes aparte, no puede pasar de {fmt(currency, rest)}")
         room = max(ZERO, sum((x.principal for x in lines), ZERO) - (price if price is not None else principal))
         saved = _saved(currency, left, amount, remaining, mode, with_interest, room)
         accs = _accounts(conn, [account_id] if account_id is not None else [])
