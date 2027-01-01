@@ -390,6 +390,21 @@ class Libro(RuleBasedStateMachine):
         signo = -1 if cuerpo["kind"] == "expense" else 1
         m["cuerpo"], m["efecto"] = cuerpo, self.dinero(cuerpo["account_id"], signo * monto)
 
+    @rule(mid=movs, monto=st.decimals(min_value=Decimal("12"), max_value=Decimal("3000"), places=2),
+          meses=st.one_of(st.none(), st.integers(2, 12)), inicio=st.dates(min_value=dt.date(2026, 1, 5), max_value=HOY))
+    def editar_lo_repartido(self, mid, monto, meses, inicio):
+        """Otro monto, otra fecha y otro reparto, o sin repartir: las partes se rehacen y el libro sigue cuadrando."""
+        m = self.vivos.get(mid) if mid is not None else None
+        if m is None or not m["cuerpo"].get("deferral"):
+            return
+        cuerpo = {**m["cuerpo"], "amount": str(monto), "date": inicio.isoformat(), "pending": False,
+                  "splits": [{**m["cuerpo"]["splits"][0], "amount": str(monto)}],
+                  "deferral": {"method": "months", "months": meses} if meses else None}
+        self.ok(self.c.put(f"/moves/{mid}", json=cuerpo), f"editar el reparto de {mid}")
+        if not meses:
+            del cuerpo["deferral"]               # desde ahora es un gasto como los demás
+        m["cuerpo"], m["efecto"] = cuerpo, self.dinero(cuerpo["account_id"], -monto)
+
     @rule(mid=movs)
     def editar_sin_cambiar_nada(self, mid):
         m = self.vivos.get(mid) if mid is not None else None
@@ -398,9 +413,8 @@ class Libro(RuleBasedStateMachine):
         antes = self.foto()
         m["cuerpo"]["pending"] = m["por_confirmar"]     # tal como está ahora (pudo pasar a por confirmar)
         r = self.c.put(f"/moves/{mid}", json=m["cuerpo"])
-        if "deferral" in m["cuerpo"] or "installments" in m["cuerpo"]:
-            # Lo repartido en el tiempo y las compras en cuotas no se editan (se borran y se registran de
-            # nuevo): PPM lo rechaza sin tocar nada
+        if "installments" in m["cuerpo"]:
+            # Las compras en cuotas no se editan (se borran y se registran de nuevo): PPM lo rechaza sin tocar nada
             self.rechazado(r, f"editar {m['cuerpo']}")
         else:
             self.ok(r, f"editar igual {mid}")

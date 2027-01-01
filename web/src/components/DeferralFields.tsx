@@ -26,9 +26,10 @@ export function deferralBody(v: DeferralState, date: string) {
   return v.method === "days" ? { method: v.method, start, end, months: null } : { method: v.method, start, end: null, months };
 }
 
-export function DeferralFields({ value: v, onChange, kind, date, total, symbol, lang }: {
+export function DeferralFields({ value: v, onChange, kind, date, total, symbol, lang, redo }: {
   value: DeferralState; onChange: (v: DeferralState) => void; kind: "expense" | "income"; date: string;
   total: string | null; symbol: string; lang: string;
+  redo?: boolean;   // ya estaba repartido: al guardar se rehacen sus partes
 }) {
   const set = (patch: Partial<DeferralState>) => onChange({ ...v, ...patch });
   const { start, end, months } = deferralValues(v, date);
@@ -89,6 +90,7 @@ export function DeferralFields({ value: v, onChange, kind, date, total, symbol, 
             {kind === "expense"
               ? "Lo que aún no usaste espera en «Pagos por adelantado» y cada parte pasa a su categoría cuando llega su fecha."
               : "Lo que aún no ganaste espera en «Cobrado por adelantado» (es algo que debes) y cada parte pasa a ingreso cuando llega su fecha."}
+            {redo && " Si cambias el monto, las fechas o la categoría, también cambian las partes que ya contaron."}
           </span>
         </div>
       )}

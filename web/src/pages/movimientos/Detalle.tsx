@@ -109,7 +109,7 @@ export function DetalleMovimiento() {
   const openingCard = s.kind === "opening" && !s.partner && !locked
     ? (accounts?.owe ?? []).find((a) => a.card && d.lines.some((l) => l.account_id === a.id))?.id : undefined;
   const editable = s.kind !== "offset" && s.kind !== "write_off" && (s.kind !== "opening" || !!s.partner) && !unclassified && !plan && !cancels
-    && !deferral && !of && !d.prepays && !locked;
+    && !of && !d.prepays && !locked;
   const canceled = plan?.canceled;
   // Solo una compra tuya (con su categoría) que aún tiene cuotas por facturar
   const cancelable = !!plan && transfer && !!plan.category && !canceled && Number(plan.remaining) > 0 && s.posted;   // aunque la compra esté en un mes cerrado: la cancelación va con su propia fecha

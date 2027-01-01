@@ -1,9 +1,24 @@
 // Repartir en el tiempo: el mismo calendario que arma la API (app/moves.py · deferral_schedule), para
 // mostrar en Registrar cómo se reparte antes de guardar. Por días: una parte por mes según los días
 // que cubre; por meses: partes iguales el mismo día de cada mes. La última cierra el redondeo.
+import type { MoveDetail } from "@/api/hooks";
+
 import { add, divide, proportion, subtract } from "./money";
 
 export type DeferralMethod = "days" | "months";
+
+/** Un movimiento repartido, como se escribió: el gasto (o el ingreso) desde su cuenta, no el pase a «Pagos por
+ *  adelantado» que guarda PPM. Así lo llena el formulario de editar. */
+export function asWritten(d: MoveDetail): MoveDetail {
+  const f = d.deferral;
+  if (!f) return d;
+  return {
+    ...d, account_id: f.account_id, to_account_id: null, rate: f.rate,
+    splits: [{ category: f.category, amount: f.paid, partner_id: null, partner: null }],
+    summary: { ...d.summary, kind: f.kind, amount: f.paid, currency: f.currency, to_amount: null, to_currency: null },
+  };
+}
+
 export type DeferralPart = { date: string; days: number | null; amount: string };
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;

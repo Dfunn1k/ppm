@@ -69,8 +69,7 @@ def _deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date)
     start = d.start or on
     lock = scalar(conn, "SELECT lock_date FROM res_users WHERE id = current_user_id()")
     if lock is not None and start <= lock:     # lo cerrado no se toca: la parte quedaría colgada
-        raise AccountError(400, f"El periodo está cerrado hasta el {lock:%d/%m/%Y}: que cubra desde el "
-                                f"{lock + dt.timedelta(days=1):%d/%m/%Y} o después")
+        raise AccountError(400, _closed_start(lock))
     parts = deferral_schedule(total, d, start)
     deferral_id = scalar(conn, """
         INSERT INTO account_deferral (move_id, kind, method, date_start, date_end, n_months, amount, category_account_id)
@@ -85,9 +84,90 @@ def _deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date)
 
 
 DEFERRAL_NOT_EDITABLE = {
-    "original": "Un movimiento repartido en el tiempo no se edita: bórralo y regístralo de nuevo",
-    "part": "Una parte de un reparto se arma sola: para cambiarla, cancela lo que falta o borra el movimiento original",
+    "part": "Una parte de un reparto se arma sola: para cambiarla, edita el movimiento original",
     "cancel": "Una cancelación de un reparto no se edita: bórrala para deshacerla y vuelve a cancelar"}
+
+
+def _saved_deferral(conn: psycopg.Connection, move_id: int) -> DeferralInput | None:
+    """Cómo está repartido hoy."""
+    return row_as(conn, DeferralInput, "SELECT method, date_start AS start, date_end AS \"end\", n_months AS months"
+                                       " FROM account_deferral WHERE move_id = %s", (move_id,))
+
+
+def _edit_deferral(conn: psycopg.Connection, m: MoveInput, move_id: int, on: dt.date, state: str) -> None:
+    """Al editar el original, sus partes se rehacen: la que ya contó cambia en su sitio (conserva sus etiquetas, sus
+    adjuntos y con quién fue) y la que ya no va se borra; sus adjuntos y recordatorios quedan en el original. Si una
+    parte ya cayó en un mes cerrado, o lo que faltaba se canceló, solo cambia lo que no mueve las partes (decisión
+    «Editar lo repartido», opción A, elegida por Dany)."""
+    old = conn.execute("SELECT id, kind, method, date_start, date_end, n_months, amount, category_account_id, cancel_move_id"
+                       "  FROM account_deferral WHERE move_id = %s", (move_id,)).fetchone()
+    if old is None:
+        raise RuntimeError("_edit_deferral sin reparto")     # no pasa: solo se llama en el original
+    did, *before, canceled = old
+    d, after, parts = m.deferral, None, []
+    if d is not None:
+        total = scalar(conn, "SELECT abs(balance) FROM account_move_line WHERE move_id = %s"
+                             " AND account_id = system_account(%s)", (move_id, DEFERRAL_ROLE[m.kind]))
+        start = d.start or on
+        after = [m.kind, d.method, start, d.end if d.method == "days" else None, d.months if d.method == "months" else None,
+                 total, m.splits[0].category_id]
+        parts = deferral_schedule(total, d, start)
+    conn.execute("UPDATE account_move SET ref = (SELECT ref FROM account_move WHERE id = %s) WHERE deferral_id = %s",
+                 (move_id, did))
+    if after == before and state == "posted":
+        conn.execute("SELECT post_deferrals()")              # si estaba por confirmar: lo que ya tocaba
+        return
+    if canceled is not None:
+        raise AccountError(400, "Cancelaste lo que faltaba: puedes cambiar la cuenta, la nota y las etiquetas. Para cambiar el"
+                                " monto, las fechas o la categoría, primero deshaz la cancelación")
+    lock = scalar(conn, "SELECT lock_date FROM res_users WHERE id = current_user_id()")
+    if lock is not None and conn.execute("""
+            SELECT 1 FROM account_move x
+              JOIN account_deferral_line l ON l.deferral_id = x.deferral_id AND l.sequence = x.deferral_sequence
+             WHERE x.deferral_id = %s AND least(x.date, l.date) <= %s LIMIT 1""", (did, lock)).fetchone():
+        raise AccountError(400, f"Una parte ya está en un mes cerrado (hasta el {lock:%d/%m/%Y}): puedes cambiar la cuenta, la"
+                                " nota y las etiquetas, pero no el monto, las fechas ni la categoría")
+    today = scalar(conn, "SELECT user_today()")
+    due = sum(1 for when, _, _ in parts if when <= today) if state == "posted" else 0
+    gone = [x for (x,) in conn.execute("SELECT id FROM account_move WHERE deferral_id = %s AND deferral_sequence > %s",
+                                       (did, due))]
+    conn.execute("UPDATE ir_attachment SET res_id = %s WHERE res_model = 'account.move' AND res_id = ANY(%s)", (move_id, gone))
+    conn.execute("UPDATE mail_activity SET move_id = %s WHERE move_id = ANY(%s)", (move_id, gone))
+    conn.execute("DELETE FROM account_move WHERE id = ANY(%s)", (gone,))
+    conn.execute("DELETE FROM account_deferral_line WHERE deferral_id = %s AND sequence > %s", (did, len(parts)))
+    if d is None or after is None:
+        conn.execute("DELETE FROM account_deferral WHERE id = %s", (did,))      # ya no se reparte
+        return
+    if lock is not None and after[2] <= lock:
+        raise AccountError(400, _closed_start(lock))
+    conn.execute("UPDATE account_deferral SET kind = %s, method = %s, date_start = %s, date_end = %s, n_months = %s, amount = %s,"
+                 " category_account_id = %s WHERE id = %s", (*after, did))
+    with conn.cursor() as cur:
+        cur.executemany("INSERT INTO account_deferral_line (deferral_id, sequence, date, days, amount)"
+                        " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (deferral_id, sequence) DO UPDATE"
+                        " SET date = EXCLUDED.date, days = EXCLUDED.days, amount = EXCLUDED.amount",
+                        [(did, i, when, days, amount) for i, (when, days, amount) in enumerate(parts, 1)])
+    base_id = scalar(conn, "SELECT currency_id FROM res_users WHERE id = current_user_id()")
+    conn.execute("SET CONSTRAINTS ALL DEFERRED")             # cada parte se vacía y se vuelve a armar: cuadra al final
+    for part, seq in conn.execute("SELECT id, deferral_sequence FROM account_move WHERE deferral_id = %s", (did,)).fetchall():
+        when, _, amount = parts[seq - 1]
+        who = scalar(conn, "SELECT max(partner_id) FROM account_move_line WHERE move_id = %s", (part,))
+        conn.execute("DELETE FROM account_move_line WHERE move_id = %s", (part,))
+        conn.execute("UPDATE account_move SET date = %s, state = 'posted' WHERE id = %s", (when, part))
+        conn.execute("""
+            INSERT INTO account_move_line (move_id, account_id, partner_id, debit, credit, currency_id, amount_currency)
+            VALUES (%(m)s, %(cat)s, %(who)s, %(a)s * %(out)s, %(a)s * (1 - %(out)s), %(cur)s, %(a)s * (2 * %(out)s - 1)),
+                   (%(m)s, system_account(%(hold)s), NULL, %(a)s * (1 - %(out)s), %(a)s * %(out)s, %(cur)s,
+                    %(a)s * (1 - 2 * %(out)s))""",
+                     {"m": part, "cat": after[6], "who": who, "a": amount, "out": 1 if m.kind == "expense" else 0,
+                      "cur": base_id, "hold": DEFERRAL_ROLE[m.kind]})
+    conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    conn.execute("SELECT post_deferrals()")
+
+
+def _closed_start(lock: dt.date) -> str:
+    return (f"El periodo está cerrado hasta el {lock:%d/%m/%Y}: que cubra desde el "
+            f"{lock + dt.timedelta(days=1):%d/%m/%Y} o después")
 
 
 def _deferral_link(conn: psycopg.Connection, move_id: int) -> str | None:
@@ -142,8 +222,13 @@ def _deferral_detail(conn: psycopg.Connection, move_id: int) -> DeferralDetail |
         canceled = DeferralCancel(cancel_id, on, _round(refund), account, _round(rest), cur,
                                   _round(refund_cur) if refund_cur is not None else None, _round(fx))
     remaining = sum((x.amount for x in parts if x.move_id is None and not x.canceled), ZERO)
+    account_id, paid, currency, rate = one(conn, """
+        SELECT l.account_id, abs(l.amount_currency), trim(c.name),
+               CASE WHEN l.currency_id <> u.currency_id THEN round(l.balance / l.amount_currency, 6) END
+          FROM account_move_line l JOIN res_currency c ON c.id = l.currency_id JOIN res_users u ON u.id = l.user_id
+         WHERE l.move_id = %s AND l.account_id <> system_account(%s)""", (move_id, DEFERRAL_ROLE[kind]))
     return DeferralDetail(kind, method, start, end, months, amount, Category(cid, cname, icon, color),
-                          parts, remaining, canceled)
+                          parts, remaining, account_id, paid, currency, rate, canceled)
 
 
 def _deferral_of(conn: psycopg.Connection, move_id: int) -> DeferralOf | None:

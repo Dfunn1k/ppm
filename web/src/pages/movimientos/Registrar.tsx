@@ -23,7 +23,7 @@ import { ErrorAlert, Facts, Icon, Optional, PrimaryButton, Spinner, SwitchRow } 
 import { DateField, DateSheet, dateLabel } from "@/components/DateSheet";
 import { Installments } from "@/components/Installments";
 import { DeferralFields, NO_DEFERRAL, type DeferralState, deferralBody, deferralValues } from "@/components/DeferralFields";
-import { deferralSchedule } from "@/lib/deferral";
+import { asWritten, deferralSchedule } from "@/lib/deferral";
 import { TagField } from "@/components/Tags";
 import { WithPartnerField } from "@/components/WithPartner";
 import { NO_SHARED, SharedBlock, type SharedState, shares } from "@/components/Shared";
@@ -64,7 +64,7 @@ export function EditarMovimiento() {
   if (k === "refund") return <Reembolso editing={move.data} />;
   if (k === "other") return <AsientoManual editing={move.data} />;
   if (k === "opening" && move.data.summary.partner_id) return <YaDebia editing={move.data} />;
-  return <Registrar editing={move.data} />;
+  return <Registrar editing={asWritten(move.data)} />;
 }
 
 /** Editar una recurrente: el mismo formulario con «Se repite» ya puesto. */
@@ -164,7 +164,10 @@ export function Registrar({ editing, recurring, reminder }: {
   const [mas, setMas] = useState(false);
   const [later, setLater] = useState(false);   // «Lo clasifico después»: a Por clasificar
   const [files, setFiles] = useState<File[]>([]);   // adjuntos: se suben al guardar
-  const [defer, setDefer] = useState<DeferralState>(NO_DEFERRAL);   // repartir en el tiempo
+  const [defer, setDefer] = useState<DeferralState>(() => {   // repartir en el tiempo
+    const f = editing?.deferral;
+    return f ? { on: true, method: f.method, start: f.start, end: f.end, months: String(f.months ?? 12) } : NO_DEFERRAL;
+  });
   const [tagIds, setTagIds] = useState<number[]>((editing?.tags ?? source?.tags ?? []).map((t) => t.id));
   const [withPartner, setWithPartner] = useState<number | null>(editing?.with_partner_id ?? null);
   const upload = useUploadAttachment();
@@ -205,8 +208,8 @@ export function Registrar({ editing, recurring, reminder }: {
   const crossCurrency = kind === "transfer" && toAccount && toCurrency !== currency;
   const repeating = repeat && !editing;
   // «Lo clasifico después» va en un gasto o ingreso entero, pagado por ti, sin cuotas y sin repetir
-  // Repartir en el tiempo: un gasto o un ingreso entero, pagado por ti, sin cuotas, sin repetir y nuevo
-  const canDefer = (kind === "expense" || kind === "income") && !split && !sharing && !(card && inInstallments) && !repeating && !editing && !later;
+  // Repartir en el tiempo: un gasto o un ingreso entero, pagado por ti, sin cuotas y sin repetir
+  const canDefer = (kind === "expense" || kind === "income") && !split && !sharing && !(card && inInstallments) && !repeating && !later;
   const deferring = canDefer && defer.on;
   const canLater = (kind === "expense" || kind === "income") && !split && !sharing && !(card && inInstallments) && !repeating && !editing && !deferring;
   const isLater = later && canLater;
@@ -264,6 +267,7 @@ export function Registrar({ editing, recurring, reminder }: {
       installments: card && inInstallments && kind === "expense" ? installments : null,
       installment_amount: card && inInstallments && kind === "expense" ? cuotaValue : null,
       tag_ids: tagIds,
+      deferral: null,   // al editar: si ya no se reparte, sus partes se van
       ...(kind === "expense" || kind === "income" ? { with_partner_id: sharing ? null : withPartner } : {}),
     };
     // De otra persona: no es tu gasto, le prestaste la tarjeta en cuotas (te debe el precio y, con
@@ -578,7 +582,7 @@ export function Registrar({ editing, recurring, reminder }: {
           {canDefer && !recurring && (
             <DeferralFields value={defer} onChange={setDefer} kind={kind as "expense" | "income"} date={date}
               total={total && Number(total) > 0 ? (foreign ? (Number(rate.value) > 0 ? multiply(total, rate.value) : null) : total) : null}
-              symbol={symbolOf(base)} lang={lang} />
+              symbol={symbolOf(base)} lang={lang} redo={!!editing?.deferral} />
           )}
           {(kind === "expense" || kind === "income") && !repeating && !recurring && !(card && inInstallments) && !deferring && !sharing && (
             <WithPartnerField value={withPartner} onChange={setWithPartner} />

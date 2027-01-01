@@ -71,7 +71,7 @@ class MoveIn(BaseModel):
     # cobrar o pagar en otra moneda: la de la deuda…
     debt_currency: Annotated[str, Field(min_length=3, max_length=3)] | None = None
     debt_amount: Positive | None = None  # …y cuánto de ella cancela
-    deferral: DeferralIn | None = None   # gasto o ingreso: repartirlo en el tiempo
+    deferral: DeferralIn | None = None   # gasto o ingreso: repartirlo en el tiempo; al editar, sin él sigue como estaba
     tag_ids: list[int] | None = None     # etiquetas; al editar, sin ellas se quedan las que tenía
     with_partner_id: int | None = None   # gasto o ingreso: con quién fue (informativo); al editar, sin él se queda
 
@@ -85,7 +85,7 @@ class MoveIn(BaseModel):
             self.debt_currency, self.debt_amount,
             moves.DeferralInput(self.deferral.method, self.deferral.start, self.deferral.end, self.deferral.months)
             if self.deferral else None, self.tag_ids, self.with_partner_id,
-            "with_partner_id" in self.model_fields_set, self.debt_line_ids or [])
+            "with_partner_id" in self.model_fields_set, self.debt_line_ids or [], "deferral" in self.model_fields_set)
 
 
 class PendingIn(BaseModel):
@@ -271,6 +271,10 @@ class DeferralOut(BaseModel):
     category: CategoryOut
     parts: list[DeferralPartOut]
     remaining: Decimal               # lo que todavía espera
+    account_id: int                    # para editarlo: de dónde salió (o adónde entró),…
+    paid: Decimal                      # …cuánto, en la moneda de esa cuenta…
+    currency: str
+    rate: Decimal | None               # …y a qué tipo, si no es la base
     canceled: DeferralCancelOut | None = None
 
 

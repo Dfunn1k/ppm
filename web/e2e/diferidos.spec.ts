@@ -85,3 +85,43 @@ test("cancelar con lo devuelto en dólares: el tipo de cambio y la diferencia de
   // US$ 275 valían S/ 1,017.50 al tipo de entonces: S/ 27.50 de ganancia
   await expect(page.getByRole("region", { name: "Partes" })).toContainText("Te devolvieron US$ 275.00 (S/ 1,045.00) a BBVA dólares. El cambio te dejó S/ 27.50 de ganancia.");
 });
+
+test("editar lo repartido: el monto y los meses rehacen las partes, y al apagarlo vuelve a ser un gasto", async ({ page }) => {
+  await newUser(page);
+  const cats: Record<string, number> = {};
+  for (const g of (await (await page.request.get("/api/categories?kind=expense")).json()).groups) for (const k of g.children) cats[k.name] = k.id;
+  const cash = (await (await page.request.get("/api/accounts")).json()).have[0].id as number;
+  const d = await (await page.request.post("/api/moves", { data: {
+    kind: "expense", account_id: cash, amount: "1200", ref: "SOAT",
+    splits: [{ category_id: cats["Seguro vehicular"], amount: "1200" }], deferral: { method: "months", months: 12 } } })).json();
+  await page.goto(`/movimientos/${d.summary.id}`);
+  const partes = page.getByRole("region", { name: "Partes" });
+  await expect(partes).toContainText("Faltan S/ 1,100.00");
+
+  await page.getByRole("link", { name: "Editar" }).click();
+  const monto = page.getByRole("textbox", { name: "¿Cuánto gastaste?" });
+  await expect(monto).toHaveValue("1,200.00");
+  await expect(page.getByText("Seguro vehicular")).toBeVisible();
+  await expect(page.getByLabel("Nota")).toHaveValue("SOAT");
+  const reparto = page.getByRole("region", { name: "Así se reparte" });
+  await expect(reparto).toContainText("12 partes iguales");
+  await monto.fill("600");
+  await page.getByLabel("¿En cuántos meses?").fill("6");
+  await expect(reparto).toContainText("6 partes iguales");
+  await expect(page.getByText("también cambian las partes que ya contaron")).toBeVisible();
+  await reparto.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/editar-repartido-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+
+  await expect(page).toHaveURL(`/movimientos/${d.summary.id}`);
+  await expect(partes).toContainText("6 partes: 1 contó");
+  await expect(partes).toContainText("Faltan S/ 500.00");
+
+  // Sin repartir: un gasto normal, entero el día del pago
+  await page.getByRole("link", { name: "Editar" }).click();
+  await page.getByRole("switch", { name: /Repartir en el tiempo/ }).click();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).toHaveURL(`/movimientos/${d.summary.id}`);
+  await expect(page.getByText("Gasto repartido")).toHaveCount(0);
+  await expect(partes).toHaveCount(0);
+});
